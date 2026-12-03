@@ -181,21 +181,3 @@ export function GamesPage({
     </section>
   );
 }
-
-/** Until stage 2: where a game's achievements will go. */
-export function GamePlaceholder({ title }: { title: Title | undefined }) {
-  return (
-    <section>
-      <a class="back" href="/">
-        <Icon name="arrow-left" />
-        Games
-      </a>
-      <h1>{title?.name ?? "Game not found"}</h1>
-      <p class="muted">
-        {title
-          ? "This game's achievements arrive here in the next stage."
-          : "This game isn't in your history."}
-      </p>
-    </section>
-  );
-}

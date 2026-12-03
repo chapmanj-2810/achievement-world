@@ -6,13 +6,42 @@ import { isSignInRedirect } from "./auth/microsoft";
 import type { XboxSession } from "./auth/xbox";
 import { SignInError, XboxApiError } from "./errors";
 import type { Store } from "./storage";
+import type { Achievement, TitleDetails } from "./xbox/achievements";
 import { type Profile, XboxApi } from "./xbox/api";
-import type { Title } from "./xbox/titles";
+import { art, legacyMarketplaceImage, type Title } from "./xbox/titles";
 
 export const OVERVIEW_KEY = "overview";
 /** How long a saved copy counts as fresh. After that it's still shown, while a new one loads. */
 export const FRESH_FOR_MS = 5 * 60 * 1000;
+/** A game's achievements only change when its progress does; rarity drifts, so re-check daily. */
+export const ACHIEVEMENTS_FOR_MS = 24 * 60 * 60 * 1000;
+/** Store descriptions and screenshots rarely change. */
+export const DETAILS_FOR_MS = 24 * 60 * 60 * 1000;
+const ACHIEVEMENTS_KEY = "achievements:";
+const DETAILS_KEY = "details:";
+/** Everything kept for whoever is signed in, forgotten when they sign out. */
+const SIGNED_IN_KEYS = [OVERVIEW_KEY, ACHIEVEMENTS_KEY, DETAILS_KEY];
+export const SCREENSHOT_WIDTH = 1600; // px: about twice the banner's height-cropped width
+// 360 Marketplace backgrounds are 1280x720 JPEGs, 47-150 KB when they show real artwork.
+// Skyrim's, black but for a small logo, is 16 KB: anything this small isn't worth showing.
+export const MIN_MARKETPLACE_BACKGROUND_BYTES = 30_000;
 export const EXPIRED_MESSAGE = "Your sign-in has run out. Please sign in again.";
+
+interface Kept<T> {
+  xuid: string;
+  fetchedAt: number;
+  progress?: string;
+  value: T;
+}
+
+/** What a game's progress is, so its kept achievements are dropped when it changes. */
+const progressOf = (title: Title) => `${title.currentAchievements}/${title.currentGamerscore}`;
+
+/** A game page's banner and description. The banner is a store screenshot if there is one. */
+export interface GameDetails {
+  description: string | undefined;
+  bannerUrl: string | undefined;
+}
 
 /** Your profile and games, as saved on this device. */
 export interface Overview {
@@ -58,9 +87,91 @@ export class Library {
     return overview;
   }
 
+  /** Every achievement in a game, kept until the game's progress changes (or for a day). */
+  async achievements(title: Title): Promise<Achievement[]> {
+    const { api, xuid } = await this.api();
+    const key = `${ACHIEVEMENTS_KEY}${title.titleId}`;
+    const kept = await this.store.get<Kept<Achievement[]>>(key);
+    if (
+      kept?.xuid === xuid &&
+      kept.progress === progressOf(title) &&
+      this.now() - kept.fetchedAt < ACHIEVEMENTS_FOR_MS
+    ) {
+      return kept.value;
+    }
+    const achievements = await api.achievements(title);
+    await this.store.set(key, {
+      xuid,
+      fetchedAt: this.now(),
+      progress: progressOf(title),
+      value: achievements,
+    } satisfies Kept<Achievement[]>);
+    return achievements;
+  }
+
+  /**
+   * A game's description and banner. These are nice-to-haves, so this never fails: anything
+   * that couldn't load is left out, and tried again next time.
+   */
+  async details(title: Title): Promise<GameDetails> {
+    const key = `${DETAILS_KEY}${title.titleId}`;
+    let connection: { api: XboxApi; xuid: string };
+    try {
+      connection = await this.api();
+    } catch {
+      return { description: undefined, bannerUrl: undefined };
+    }
+    const { api, xuid } = connection;
+    const kept = await this.store.get<Kept<GameDetails>>(key);
+    if (kept?.xuid === xuid && this.now() - kept.fetchedAt < DETAILS_FOR_MS) return kept.value;
+
+    let complete = true;
+    let store: TitleDetails = { description: undefined, screenshotUrl: undefined };
+    try {
+      store = await api.titleDetails(title.titleId);
+    } catch {
+      complete = false;
+    }
+    let bannerUrl = art(store.screenshotUrl, SCREENSHOT_WIDTH);
+    // Delisted Xbox 360 games have no store screenshots: use the 360 Marketplace's official
+    // background, unless it's missing or nearly empty.
+    if (!bannerUrl && title.generation === "xbox360") {
+      const background = art(legacyMarketplaceImage(title.titleId, "background.jpg"), 0);
+      try {
+        if (background && (await this.isWorthShowing(background))) bannerUrl = background;
+      } catch {
+        complete = false;
+      }
+    }
+    const details = { description: store.description, bannerUrl };
+    if (complete) {
+      await this.store.set(key, {
+        xuid,
+        fetchedAt: this.now(),
+        value: details,
+      } satisfies Kept<GameDetails>);
+    }
+    return details;
+  }
+
+  private async isWorthShowing(imageUrl: string): Promise<boolean> {
+    const response = await this.fetcher(imageUrl);
+    if (response.status === 404) return false;
+    if (!response.ok) throw new Error(`Image check failed (${response.status}).`);
+    return (await response.blob()).size >= MIN_MARKETPLACE_BACKGROUND_BYTES;
+  }
+
+  private async api(): Promise<{ api: XboxApi; xuid: string }> {
+    const credentials = await this.session.credentials();
+    if (!credentials) throw new XboxApiError("sign-in", 401);
+    return { api: new XboxApi(credentials, this.fetcher), xuid: credentials.xuid };
+  }
+
   /** Forgets the sign-in and everything saved with it. */
   async signOut(): Promise<void> {
-    await this.store.delete(OVERVIEW_KEY);
+    const keys = await this.store.keys();
+    const mine = keys.filter((key) => SIGNED_IN_KEYS.some((start) => key.startsWith(start)));
+    await Promise.all(mine.map((key) => this.store.delete(key)));
     await this.session.signOut();
   }
 }

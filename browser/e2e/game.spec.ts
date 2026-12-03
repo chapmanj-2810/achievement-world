@@ -1,0 +1,105 @@
+import { expect, type Page, test } from "@playwright/test";
+import { collectErrors, fakeMicrosoftAndXbox } from "./fakes";
+
+async function openGame(page: Page, name: string) {
+  await fakeMicrosoftAndXbox(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("link", { name: new RegExp(name) }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expect(page.locator(".achievement-list")).toBeVisible();
+}
+
+const rowNames = (page: Page) => page.locator(".achievement h3").allTextContents();
+
+test("a modern game: banner, progress, rarity and secrets", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openGame(page, "Halo Infinite");
+
+  await expect(
+    page.getByText("Master Chief returns in the most expansive Halo yet."),
+  ).toBeVisible();
+  await expect(page.locator(".hero-backdrop")).toHaveAttribute(
+    "src",
+    "https://store-images.s-microsoft.com/image/shot?w=1600",
+  );
+  await expect(page.locator(".game-hero .figures")).toContainText("2 / 4 achievements");
+  await expect(page.locator(".game-hero .figures")).toContainText("100 / 200");
+
+  // Unlocked first, newest first; then locked in game order.
+  expect(await rowNames(page)).toEqual([
+    "Legendary",
+    "First Steps",
+    "Collector",
+    "Secret achievement",
+  ]);
+  const legendary = page.locator(".achievement", { hasText: "Legendary" });
+  await expect(legendary).toContainText("Ultra rare");
+  await expect(legendary).toContainText("0.50% of gamers unlocked this");
+  await expect(legendary).toContainText("30 Nov 2026");
+  await expect(page.locator(".achievement", { hasText: "Collector" })).toContainText(
+    "Collector: how to.",
+  );
+
+  // The secret stays hidden until asked, and can be hidden again.
+  await expect(page.getByText("Learn who you really are.")).toBeHidden();
+  await page.getByRole("button", { name: "Reveal" }).click();
+  await expect(page.getByText("Learn who you really are.")).toBeVisible();
+  await page.getByRole("button", { name: "Hide" }).click();
+  await expect(page.getByText("Learn who you really are.")).toBeHidden();
+  await page.getByText("Hidden to avoid spoilers. Click to reveal.").click(); // the whole row works
+  await expect(page.getByText("Learn who you really are.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Locked", exact: true }).click();
+  expect(await rowNames(page)).toEqual(["Collector", "The Twist Secret"]);
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("combobox", { name: "Sort achievements" }).selectOption("rarest");
+  expect((await rowNames(page))[0]).toBe("Legendary");
+
+  expect(errors).toEqual([]);
+});
+
+test("an Xbox 360 game that's no longer sold", async ({ page }) => {
+  await openGame(page, "NASCAR 09");
+  // No store screenshot, so the Xbox 360 Marketplace background, through the relay.
+  await expect(page.locator(".hero-backdrop")).toHaveAttribute(
+    "src",
+    "/relay/download.xbox.com/content/images/66acd000-77fe-1000-9115-d80245410879/1033/background.jpg",
+  );
+  await expect(page.getByText("Not backward compatible: you'll need an Xbox 360")).toBeVisible();
+  // Unlocked offline: Xbox doesn't know when.
+  await expect(page.locator(".achievement", { hasText: "Rookie" })).toContainText("Unlocked");
+  await expect(page.locator(".achievement", { hasText: "Champion" })).toContainText("Locked");
+  await expect(page.locator(".achievement img").first()).toHaveAttribute(
+    "src",
+    "https://image-ssl.xboxlive.com/global/t.45410879/ach/0/1",
+  );
+});
+
+test("a game's achievements are kept on the device", async ({ page }) => {
+  let requests = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/relay/achievements.xboxlive.com/")) requests++;
+  });
+  await openGame(page, "Halo Infinite");
+  expect(requests).toBe(1);
+  await page.goBack();
+  await page.getByRole("link", { name: /Halo Infinite/ }).click();
+  await expect(page.locator(".achievement-list")).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".achievement-list")).toBeVisible();
+  expect(requests).toBe(1);
+});
+
+test("a game Xbox can't load says so", async ({ page }) => {
+  await fakeMicrosoftAndXbox(page);
+  await page.route("**/relay/achievements.xboxlive.com/**", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("link", { name: /Halo Infinite/ }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Couldn't load this game's achievements: Xbox Live request failed (503).",
+  );
+});

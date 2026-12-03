@@ -1,0 +1,211 @@
+import { describe, expect, it } from "vitest";
+import { MicrosoftAuth, TOKENS_KEY } from "../src/auth/microsoft";
+import { XboxSession } from "../src/auth/xbox";
+import {
+  ACHIEVEMENTS_FOR_MS,
+  DETAILS_FOR_MS,
+  Library,
+  MIN_MARKETPLACE_BACKGROUND_BYTES,
+} from "../src/session";
+import { MemoryStore } from "../src/storage";
+import { parseTitleHistory, type Title } from "../src/xbox/titles";
+import {
+  fakeFetch,
+  json,
+  type Route,
+  SITE,
+  TITLE_HISTORY,
+  TOKEN_URL,
+  tokenResponse,
+  USER_AUTH_URL,
+  XSTS_URL,
+  xstsResponse,
+} from "./fakes";
+
+const NOW = Date.parse("2026-12-03T12:00:00Z");
+const XBOX = `${SITE}/relay/achievements.xboxlive.com/users/xuid(2535)`;
+const DETAILS = `${SITE}/relay/titlehub.xboxlive.com/users/xuid(2535)/titles/titleid(`;
+const MARKETPLACE = `${SITE}/relay/download.xbox.com/content/images/`;
+const [HALO, NASCAR] = parseTitleHistory(TITLE_HISTORY) as [Title, Title];
+
+const modernAchievement = (id: string, achieved: boolean) => ({
+  id,
+  name: `Achievement ${id}`,
+  progressState: achieved ? "Achieved" : "NotStarted",
+  progression: { timeUnlocked: achieved ? "2026-11-30T21:00:00Z" : null },
+  rewards: [{ type: "Gamerscore", value: "10" }],
+});
+
+const legacyAchievement = (id: number, timeUnlocked?: string) => ({
+  id,
+  titleId: 1161889913,
+  name: `Achievement ${id}`,
+  gamerscore: 10,
+  ...(timeUnlocked ? { timeUnlocked } : {}),
+});
+
+async function setUp(routes: Record<string, Route>) {
+  const store = new MemoryStore();
+  await store.set(TOKENS_KEY, { accessToken: "a", refreshToken: "r", expiresAt: NOW + 3_600_000 });
+  const fetcher = fakeFetch({
+    [TOKEN_URL]: () => tokenResponse(),
+    [USER_AUTH_URL]: () => json({ Token: "user-token" }),
+    [XSTS_URL]: () => xstsResponse(),
+    ...routes,
+  });
+  let time = NOW;
+  const now = () => time;
+  const session = new XboxSession(new MicrosoftAuth(store, fetcher, now), store, fetcher, now);
+  const library = new Library(session, store, fetcher, now);
+  const relayed = () => fetcher.mock.calls.filter(([url]) => String(url).startsWith("/relay/"));
+  return {
+    store,
+    fetcher,
+    library,
+    relayed,
+    later: (ms: number) => {
+      time += ms;
+    },
+  };
+}
+
+describe("achievements", () => {
+  it("reads every page of a modern game's achievements", async () => {
+    const { library, relayed } = await setUp({
+      [`${XBOX}/achievements`]: (request) =>
+        new URL(request.url).searchParams.get("continuationToken")
+          ? json({ achievements: [modernAchievement("2", false)], pagingInfo: {} })
+          : json({
+              achievements: [modernAchievement("1", true)],
+              pagingInfo: { continuationToken: "next" },
+            }),
+    });
+    const achievements = await library.achievements(HALO);
+    expect(achievements.map((a) => [a.id, a.isUnlocked])).toEqual([
+      ["1", true],
+      ["2", false],
+    ]);
+    const [first] = relayed();
+    expect(new URL(String(first?.[0]), SITE).searchParams.get("titleId")).toBe(HALO.titleId);
+    expect(new Headers(first?.[1]?.headers).get("x-xbl-contract-version")).toBe("4");
+  });
+
+  it("puts an Xbox 360 game's full list together with your unlocks", async () => {
+    const { library, relayed } = await setUp({
+      [`${XBOX}/titleachievements`]: () =>
+        json({ achievements: [legacyAchievement(1), legacyAchievement(2)] }),
+      [`${XBOX}/achievements`]: () =>
+        json({ achievements: [legacyAchievement(2, "2009-06-01T12:00:00Z")] }),
+    });
+    const achievements = await library.achievements(NASCAR);
+    expect(achievements.map((a) => [a.id, a.isUnlocked, a.unlockedAt])).toEqual([
+      ["1", false, undefined],
+      ["2", true, "2009-06-01T12:00:00Z"],
+    ]);
+    for (const [, init] of relayed()) {
+      expect(new Headers(init?.headers).get("x-xbl-contract-version")).toBe("3");
+    }
+  });
+
+  it("are kept until the game's progress changes, or for a day", async () => {
+    const { library, relayed, later } = await setUp({
+      [`${XBOX}/achievements`]: () => json({ achievements: [modernAchievement("1", true)] }),
+    });
+    await library.achievements(HALO);
+    await library.achievements(HALO);
+    expect(relayed()).toHaveLength(1);
+
+    await library.achievements({ ...HALO, currentAchievements: HALO.currentAchievements + 1 });
+    expect(relayed()).toHaveLength(2);
+
+    later(ACHIEVEMENTS_FOR_MS);
+    await library.achievements({ ...HALO, currentAchievements: HALO.currentAchievements + 1 });
+    expect(relayed()).toHaveLength(3);
+  });
+
+  it("aren't kept when Xbox fails", async () => {
+    const { library, store } = await setUp({ [`${XBOX}/achievements`]: () => json({}, 503) });
+    await expect(library.achievements(HALO)).rejects.toThrow("Xbox Live request failed (503).");
+    expect((await store.keys()).some((key) => key.startsWith("achievements:"))).toBe(false);
+  });
+});
+
+describe("details", () => {
+  const listing = (screenshot: boolean) => () =>
+    json({
+      titles: [
+        {
+          name: "x",
+          detail: { shortDescription: "A game about driving very fast cars." },
+          images: screenshot
+            ? [{ type: "Screenshot", url: "http://store-images.s-microsoft.com/image/shot" }]
+            : [],
+        },
+      ],
+    });
+  const image =
+    (bytes: number, status = 200) =>
+    () =>
+      new Response(new Uint8Array(bytes), {
+        status,
+        headers: { "Content-Type": "image/jpeg" },
+      });
+
+  it("uses the store's description and first screenshot, sized for the banner", async () => {
+    const { library } = await setUp({ [DETAILS]: listing(true) });
+    expect(await library.details(HALO)).toEqual({
+      description: "A game about driving very fast cars.",
+      bannerUrl: "https://store-images.s-microsoft.com/image/shot?w=1600",
+    });
+  });
+
+  it("uses the Xbox 360 Marketplace background for a delisted 360 game", async () => {
+    const { library } = await setUp({
+      [DETAILS]: listing(false),
+      [MARKETPLACE]: image(MIN_MARKETPLACE_BACKGROUND_BYTES),
+    });
+    expect((await library.details(NASCAR)).bannerUrl).toBe(
+      "/relay/download.xbox.com/content/images/66acd000-77fe-1000-9115-d80245410879/1033/background.jpg",
+    );
+  });
+
+  it("skips a nearly empty or missing Marketplace background", async () => {
+    for (const background of [image(MIN_MARKETPLACE_BACKGROUND_BYTES - 1), image(0, 404)]) {
+      const { library } = await setUp({ [DETAILS]: listing(false), [MARKETPLACE]: background });
+      expect((await library.details(NASCAR)).bannerUrl).toBeUndefined();
+    }
+  });
+
+  it("are kept for a day", async () => {
+    const { library, relayed, later } = await setUp({ [DETAILS]: listing(true) });
+    await library.details(HALO);
+    await library.details(HALO);
+    expect(relayed()).toHaveLength(1);
+    later(DETAILS_FOR_MS);
+    await library.details(HALO);
+    expect(relayed()).toHaveLength(2);
+  });
+
+  it("never fail the page: what couldn't load is left out, and tried again next time", async () => {
+    const { library, relayed } = await setUp({
+      [DETAILS]: () => json({}, 503),
+      [MARKETPLACE]: image(0, 503),
+    });
+    expect(await library.details(NASCAR)).toEqual({ description: undefined, bannerUrl: undefined });
+    const calls = relayed().length;
+    await library.details(NASCAR);
+    expect(relayed().length).toBe(calls * 2);
+  });
+});
+
+it("signing out forgets every game's achievements and details too", async () => {
+  const { library, store } = await setUp({
+    [`${XBOX}/achievements`]: () => json({ achievements: [] }),
+    [DETAILS]: () => json({ titles: [] }),
+  });
+  await library.achievements(HALO);
+  await library.details(HALO);
+  await store.set("settings", { keep: true }); // not tied to the sign-in
+  await library.signOut();
+  expect(await store.keys()).toEqual(["settings"]);
+});

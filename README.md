@@ -25,6 +25,7 @@ browser/
   src/xbox/          Xbox data requests, through the relay
   src/session.ts     Start-up, and your profile and games kept on the device
   src/games.ts       Games page search, filters and sorting
+  src/xbox/achievements.ts  Achievements (modern and Xbox 360), rarity, store details
   src/ui/            Screens (Preact)
   functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox
   public/            Styles, fonts, icons and security headers
@@ -34,9 +35,12 @@ Merging to `main` deploys it, once CI passes. Deploys use the `CLOUDFLARE_API_TO
 (Cloudflare Pages: Edit, made 2026-12-03, **expires after a year**) and
 `CLOUDFLARE_ACCOUNT_ID` repository secrets.
 
-So far it has sign-in and the Games page. Your games are kept on the device, so the app
-opens instantly; a copy over five minutes old is shown while a new one loads, and
-**Refresh** fetches one straight away. Old Xbox 360 box art is only on plain http, so it
+So far it has sign-in, the Games page and each game's page. Your games are kept on the
+device, so the app opens instantly; a copy over five minutes old is shown while a new one
+loads, and **Refresh** fetches one straight away. Each game's achievements are kept until
+its progress changes (or for a day), and its description and banner for a day. Banners
+come from the game's store screenshots, or for delisted Xbox 360 games the 360
+Marketplace background; searching other stores by name is still to come. Old Xbox 360 box art is only on plain http, so it
 comes through the relay too (images only, from the Xbox 360 Marketplace).
 
 The Python app below keeps working until the browser version replaces it.
