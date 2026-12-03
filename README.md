@@ -62,7 +62,10 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   `/titleachievements` lists every achievement, `/achievements` lists only unlocked ones.
   Modern titles use contract v2 on `/achievements`.
 - **Title history often reports `totalAchievements: 0`** for modern titles even when they
-  have achievements — don't filter on it.
+  have achievements — don't filter on it alone.
+- **Apps are hidden** by leaving out titles with no gamerscore and no achievements. Title
+  history can't be trusted to tell apps apart: Halo Waypoint has `type: "Game"`, while real
+  games like The Witcher 3 have `mediaItemType: "Application"`.
 - **No rarity data** is returned by the v2 achievements endpoint for our account.
 - **Placeholder unlock dates** (e.g. `1753-01-01`) mean "unlocked offline, time unknown".
 - **Xbox 360 achievement icons** come from

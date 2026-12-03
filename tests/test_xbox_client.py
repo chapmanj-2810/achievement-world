@@ -132,11 +132,16 @@ def test_title_history(client: XboxClient) -> None:
                         },
                         "titleHistory": {"lastTimePlayed": "2026-11-30T20:15:00.1230000Z"},
                     },
-                    {"titleId": "222", "name": "App With No Achievements"},
+                    {
+                        "titleId": "222",
+                        "name": "Sparse Game",
+                        "achievement": {"totalGamerscore": 1000},
+                    },
                     {
                         "titleId": "333",
                         "name": "Play Anywhere Game",
                         "devices": ["PC"],
+                        "achievement": {"totalGamerscore": 1000},
                         "productIdsWithDeviceTypes": [
                             {"productId": "pc", "devices": ["PC"]},
                             {"productId": "xbox", "devices": ["XboxOne", "XboxSeries"]},
@@ -168,6 +173,39 @@ def test_title_history(client: XboxClient) -> None:
 
 
 @respx.mock
+def test_title_history_leaves_out_titles_with_nothing_to_earn(client: XboxClient) -> None:
+    respx.get(TITLE_HISTORY_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "titles": [
+                    # Halo Waypoint: an Xbox 360 app that titlehub still types as a "Game".
+                    {
+                        "titleId": "1297287374",
+                        "name": "Halo Waypoint",
+                        "type": "Game",
+                        "achievement": {"totalAchievements": 0, "totalGamerscore": 0},
+                    },
+                    {"titleId": "444", "name": "No Summary At All"},
+                    # Modern titles report totalAchievements as 0; gamerscore still counts.
+                    {
+                        "titleId": "555",
+                        "name": "Modern Game",
+                        "achievement": {"totalGamerscore": 1000},
+                    },
+                    {
+                        "titleId": "666",
+                        "name": "360 Game",
+                        "achievement": {"totalAchievements": 12},
+                    },
+                ]
+            },
+        )
+    )
+    assert [t.name for t in client.title_history()] == ["Modern Game", "360 Game"]
+
+
+@respx.mock
 def test_delisted_360_game_gets_marketplace_box_art(client: XboxClient) -> None:
     respx.get(TITLE_HISTORY_URL.format(xuid=XUID)).mock(
         return_value=httpx.Response(
@@ -178,9 +216,14 @@ def test_delisted_360_game_gets_marketplace_box_art(client: XboxClient) -> None:
                         "titleId": "1161889913",  # NASCAR 09 EU: titlehub has no image
                         "name": "NASCAR® 09 EU",
                         "displayImage": None,
-                        "achievement": {"sourceVersion": 1},
+                        "achievement": {"sourceVersion": 1, "totalAchievements": 50},
                     },
-                    {"titleId": "222", "name": "Modern App", "displayImage": None},
+                    {
+                        "titleId": "222",
+                        "name": "Modern Game",
+                        "displayImage": None,
+                        "achievement": {"totalGamerscore": 1000},
+                    },
                 ]
             },
         )
