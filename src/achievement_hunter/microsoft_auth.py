@@ -9,6 +9,7 @@ app is shared with anyone.
 
 import time
 from collections.abc import Callable
+from enum import StrEnum
 
 import httpx
 from pydantic import BaseModel
@@ -24,6 +25,12 @@ DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
 EXPIRY_MARGIN_SECONDS = 60
 SLOW_DOWN_SECONDS = 5
+
+
+class DeviceLoginStatus(StrEnum):
+    PENDING = "authorization_pending"
+    SLOW_DOWN = "slow_down"
+    COMPLETE = "complete"
 
 
 class DeviceCode(BaseModel):
@@ -58,6 +65,9 @@ class MicrosoftAuth:
         self._store = store
         self._clock = clock
         self._sleep = sleep
+
+    def has_saved_credentials(self) -> bool:
+        return self._store.load() is not None
 
     def access_token(self) -> str:
         """Return a valid access token, refreshing silently if needed."""
@@ -95,15 +105,20 @@ class MicrosoftAuth:
         deadline = self._clock() + code.expires_in
         while self._clock() < deadline:
             self._sleep(interval)
-            try:
-                self._request_tokens(
-                    {"grant_type": DEVICE_CODE_GRANT, "device_code": code.device_code}
-                )
+            status = self.poll_device_login(code)
+            if status is DeviceLoginStatus.COMPLETE:
                 return
-            except _PendingAuthorization as pending:
-                if pending.error == "slow_down":
-                    interval += SLOW_DOWN_SECONDS
+            if status is DeviceLoginStatus.SLOW_DOWN:
+                interval += SLOW_DOWN_SECONDS
         raise AuthError("Sign-in timed out. Please try again.")
+
+    def poll_device_login(self, code: DeviceCode) -> DeviceLoginStatus:
+        """Check once whether the user has finished signing in; saves tokens if so."""
+        try:
+            self._request_tokens({"grant_type": DEVICE_CODE_GRANT, "device_code": code.device_code})
+        except _PendingAuthorization as pending:
+            return DeviceLoginStatus(pending.error)
+        return DeviceLoginStatus.COMPLETE
 
     def logout(self) -> None:
         self._store.clear()

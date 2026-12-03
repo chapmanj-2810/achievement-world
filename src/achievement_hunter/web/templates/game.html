@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "macros.html" import meter, platform, completed %}
+{% block title %}{{ title.name }} · Achievement Hunter{% endblock %}
+{% block page %}game{% endblock %}
+{% block content %}
+<a class="back" href="/">← All games</a>
+<section class="game-hero">
+  {% if title.image_url %}<img src="{{ title.image_url }}" alt="">{% endif %}
+  <div>
+    <h1>{{ title.name }}</h1>
+    <div class="game-card-meta">{{ platform(title) }}{% if title.last_played %}<span class="muted">Last played {{ title.last_played|date }}</span>{% endif %}</div>
+    {% set percent = (100 * unlocked_count / achievements|length) if achievements else 0 %}
+    {{ meter(percent, "Achievements unlocked") }}
+    <p class="figures">
+      {% if achievements and unlocked_count == achievements|length %}{{ completed() }}{% endif %}
+      <span><strong>{{ unlocked_count }}</strong> / {{ achievements|length }} achievements</span>
+      <span class="muted"><strong>{{ earned_gamerscore|number }}</strong> / {{ total_gamerscore|number }} G</span>
+    </p>
+  </div>
+</section>
+
+{% if achievements %}
+<div class="segmented" role="group" aria-label="Show">
+  <button type="button" data-filter="all" aria-pressed="true">All</button>
+  <button type="button" data-filter="unlocked" aria-pressed="false">Unlocked</button>
+  <button type="button" data-filter="locked" aria-pressed="false">Locked</button>
+</div>
+<ul class="achievement-list">
+  {% for a in achievements %}
+  {% set hidden_secret = a.is_secret and not a.is_unlocked %}
+  <li class="achievement {{ 'is-locked' if not a.is_unlocked }}" data-state="{{ 'unlocked' if a.is_unlocked else 'locked' }}">
+    {% if a.icon_url and not hidden_secret %}<img src="{{ a.icon_url }}" alt="" loading="lazy">{% else %}<div class="icon-placeholder" aria-hidden="true">?</div>{% endif %}
+    <div class="achievement-text">
+      <h3>{{ "Secret achievement" if hidden_secret else a.name }}</h3>
+      <p class="muted">{{ "Keep playing to find out." if hidden_secret else a.description }}</p>
+    </div>
+    <div class="achievement-meta">
+      <strong>{{ a.gamerscore }} G</strong>
+      <span class="muted">{% if a.unlocked_at %}🏆 {{ a.unlocked_at|date }}{% elif a.is_unlocked %}🏆 Unlocked{% else %}🔒 Locked{% endif %}</span>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">This game has no achievements.</p>
+{% endif %}
+{% endblock %}

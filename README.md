@@ -8,6 +8,12 @@ Requires [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync
+uv run achievement-hunter serve     # web app at http://localhost:8000 (sign in from the browser)
+```
+
+Or from the terminal:
+
+```sh
 uv run achievement-hunter login     # enter the code shown at microsoft.com/link
 uv run achievement-hunter summary   # gamerscore + recently played games
 uv run achievement-hunter game "borderlands 2"
@@ -31,6 +37,8 @@ uv run ruff check . && uv run ruff format . && uv run mypy src tests
 ```
 src/achievement_hunter/
   cli.py             Typer CLI (entry point: `achievement-hunter`)
+  web/               FastAPI + Jinja web UI (`achievement-hunter serve`)
+  session.py         Sign-in state + cached Xbox credentials, shared by CLI and web
   microsoft_auth.py  Microsoft account sign-in (device-code flow) + token refresh
   token_store.py     Keychain-backed token storage
   xbox_auth.py       Microsoft token -> Xbox Live XSTS credentials
@@ -50,6 +58,15 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
 - **Title history often reports `totalAchievements: 0`** for modern titles even when they
   have achievements — don't filter on it.
 - **No rarity data** is returned by the v2 achievements endpoint for our account.
+- **Placeholder unlock dates** (e.g. `1753-01-01`) mean "unlocked offline, time unknown".
+- **Xbox 360 achievement icons** come from
+  `https://image-ssl.xboxlive.com/global/t.{titleId:x}/ach/0/{imageId:x}`.
+
+## Web app security
+
+The web app is single-user and only listens on `127.0.0.1`. Tokens stay in the keychain and
+never reach the browser. It rejects unexpected `Host` headers (DNS rebinding) and
+cross-origin `POST`s (CSRF), and sends a strict Content-Security-Policy.
 
 ## Sign-in caveat
 

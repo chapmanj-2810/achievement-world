@@ -6,7 +6,7 @@ modern titles use v2.
 """
 
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -25,6 +25,10 @@ ACHIEVEMENTS_URL = "https://achievements.xboxlive.com/users/xuid({xuid})/achieve
 TITLE_ACHIEVEMENTS_URL = "https://achievements.xboxlive.com/users/xuid({xuid})/titleachievements"
 PAGE_SIZE = 1000
 SOURCE_VERSION_360 = 1
+# Xbox reports placeholder dates (e.g. 1753-01-01) for offline 360 unlocks; anything
+# before the Xbox 360 launched means "unlocked, time unknown".
+EARLIEST_REAL_UNLOCK = datetime(2005, 11, 1, tzinfo=UTC)
+LEGACY_ICON_URL = "https://image-ssl.xboxlive.com/global/t.{title_id:x}/ach/0/{image_id:x}"
 
 
 class _ApiModel(BaseModel):
@@ -50,6 +54,7 @@ class _TitleHistory(_ApiModel):
 class _Title(_ApiModel):
     title_id: str
     name: str
+    display_image: str | None = None
     achievement: _TitleAchievementSummary | None = None
     title_history: _TitleHistory | None = None
 
@@ -66,6 +71,11 @@ class _Reward(_ApiModel):
     value: str
 
 
+class _MediaAsset(_ApiModel):
+    type: str
+    url: str
+
+
 class _Progression(_ApiModel):
     time_unlocked: datetime | None = None
 
@@ -78,6 +88,7 @@ class _ModernAchievement(_ApiModel):
     progress_state: str
     progression: _Progression
     rewards: list[_Reward] = []
+    media_assets: list[_MediaAsset] = []
     is_secret: bool = False
 
 
@@ -86,12 +97,14 @@ class _ModernAchievement(_ApiModel):
 
 class _LegacyAchievement(_ApiModel):
     id: int
+    title_id: int
     name: str
     description: str = ""
     locked_description: str = ""
     gamerscore: int = 0
     unlocked: bool = False
     is_secret: bool = False
+    image_id: int | None = None
     time_unlocked: datetime | None = None
 
 
@@ -194,6 +207,7 @@ def _to_title_progress(title: _Title) -> TitleProgress:
         total_gamerscore=summary.total_gamerscore,
         progress_percentage=summary.progress_percentage,
         last_played=title.title_history.last_time_played if title.title_history else None,
+        image_url=title.display_image,
     )
 
 
@@ -204,8 +218,10 @@ def _from_modern(raw: _ModernAchievement) -> Achievement:
         name=raw.name,
         description=raw.description if unlocked else raw.locked_description or raw.description,
         gamerscore=sum(int(r.value) for r in raw.rewards if r.type == "Gamerscore"),
-        unlocked_at=raw.progression.time_unlocked if unlocked else None,
+        is_unlocked=unlocked,
+        unlocked_at=_real_unlock_time(raw.progression.time_unlocked) if unlocked else None,
         is_secret=raw.is_secret,
+        icon_url=next((m.url for m in raw.media_assets if m.type == "Icon"), None),
     )
 
 
@@ -215,6 +231,16 @@ def _from_legacy(raw: _LegacyAchievement, unlocked: _LegacyAchievement | None) -
         name=raw.name,
         description=raw.description if unlocked else raw.locked_description or raw.description,
         gamerscore=raw.gamerscore,
-        unlocked_at=unlocked.time_unlocked if unlocked else None,
+        is_unlocked=unlocked is not None,
+        unlocked_at=_real_unlock_time(unlocked.time_unlocked) if unlocked else None,
         is_secret=raw.is_secret,
+        icon_url=(
+            LEGACY_ICON_URL.format(title_id=raw.title_id, image_id=raw.image_id)
+            if raw.image_id is not None
+            else None
+        ),
     )
+
+
+def _real_unlock_time(value: datetime | None) -> datetime | None:
+    return value if value and value >= EARLIEST_REAL_UNLOCK else None

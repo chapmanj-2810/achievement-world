@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -22,6 +23,7 @@ def test_authenticate(http: httpx.Client) -> None:
             200,
             json={
                 "Token": "xsts-token",
+                "NotAfter": "2026-12-04T06:00:00.1234567Z",
                 "DisplayClaims": {"xui": [{"uhs": "uhs123", "xid": "2535", "gtg": "Tester"}]},
             },
         )
@@ -37,6 +39,7 @@ def test_authenticate(http: httpx.Client) -> None:
     ]
     assert creds.xuid == "2535"
     assert creds.gamertag == "Tester"
+    assert creds.expires_at == datetime(2026, 12, 4, 6, 0, 0, 123456, tzinfo=UTC)
     assert creds.authorization_header == "XBL3.0 x=uhs123;xsts-token"
 
 

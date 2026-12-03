@@ -72,9 +72,11 @@ class FakeXbox:
 
     def achievements(self, title: TitleProgress) -> list[Achievement]:
         return [
-            Achievement("1", "Finish the fight", "Beat the game", 50, None, False),
-            Achievement("2", "Hidden", "Shh", 10, None, True),
-            Achievement("3", "First steps", "Start", 5, datetime(2024, 3, 1, tzinfo=UTC), False),
+            Achievement("1", "Finish the fight", "Beat the game", 50, False, None, False),
+            Achievement("2", "Hidden", "Shh", 10, False, None, True),
+            Achievement(
+                "3", "First steps", "Start", 5, True, datetime(2024, 3, 1, tzinfo=UTC), False
+            ),
         ]
 
 
