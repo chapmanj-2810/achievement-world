@@ -18,9 +18,7 @@ from achievement_hunter.models import Achievement, Generation, Profile, TitlePro
 from achievement_hunter.xbox_auth import XboxCredentials
 
 PROFILE_URL = "https://profile.xboxlive.com/users/xuid({xuid})/profile/settings"
-TITLE_HISTORY_URL = (
-    "https://titlehub.xboxlive.com/users/xuid({xuid})/titles/titlehistory/decoration/achievement"
-)
+TITLE_HISTORY_URL = "https://titlehub.xboxlive.com/users/xuid({xuid})/titles/titlehistory/decoration/achievement,productid"
 ACHIEVEMENTS_URL = "https://achievements.xboxlive.com/users/xuid({xuid})/achievements"
 TITLE_ACHIEVEMENTS_URL = "https://achievements.xboxlive.com/users/xuid({xuid})/titleachievements"
 PAGE_SIZE = 1000
@@ -53,11 +51,18 @@ class _TitleHistory(_ApiModel):
     last_time_played: datetime | None = None
 
 
+class _ProductDevices(_ApiModel):
+    devices: list[str] = []
+
+
 class _Title(_ApiModel):
     title_id: str
     name: str
     display_image: str | None = None
+    # Top-level `devices` only covers the title's primary store product (e.g. MCC's PC
+    # listing), so we merge in the devices of every product (MCC's Xbox listing).
     devices: list[str] = []
+    product_ids_with_device_types: list[_ProductDevices] = []
     achievement: _TitleAchievementSummary | None = None
     title_history: _TitleHistory | None = None
 
@@ -213,8 +218,15 @@ def _to_title_progress(title: _Title) -> TitleProgress:
         image_url=title.display_image,
         is_mythic=summary.is_mythic,
         mythic_eligible=summary.base_game_count > 0,
-        devices=tuple(title.devices),
+        devices=_all_devices(title),
     )
+
+
+def _all_devices(title: _Title) -> tuple[str, ...]:
+    devices = [*title.devices]
+    for product in title.product_ids_with_device_types:
+        devices += product.devices
+    return tuple(dict.fromkeys(devices))  # de-duplicate, keeping order
 
 
 def _from_modern(raw: _ModernAchievement) -> Achievement:

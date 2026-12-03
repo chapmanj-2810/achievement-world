@@ -65,6 +65,8 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   unlocked. Xbox computes it server-side; DLC doesn't count, so a game can be Mythic below 100%.
 - **Backward compatibility** comes from title history `devices`: a 360 title that lists
   `XboxSeries` (or `XboxOne`) plays on current consoles; one that lists only `Xbox360` doesn't.
+  Top-level `devices` only describes the primary store product (MCC reports just `PC`), so we
+  request the `productid` decoration and merge every product's devices.
 
 ## Web app security
 
