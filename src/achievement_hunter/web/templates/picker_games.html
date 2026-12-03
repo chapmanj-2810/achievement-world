@@ -1,0 +1,15 @@
+{# Hall of fame picker, step 1: choose a game. #}
+{% from "macros.html" import icon with context %}
+<input type="search" class="picker-search" placeholder="Search your games" aria-label="Search your games" data-picker-search>
+<ul class="picker-list" data-picker-games>
+  {% for t in titles %}
+  <li data-name="{{ t.name|lower }}">
+    <button type="button" class="picker-row" data-picker-game="{{ t.title_id }}">
+      {% if t.image_url %}<img src="{{ t.image_url }}" alt="" loading="lazy">{% else %}<div class="icon-placeholder" aria-hidden="true">{{ icon("gamepad") }}</div>{% endif %}
+      <span class="picker-row-text"><strong>{{ t.name }}</strong><span class="muted">{{ t.current_achievements|number }} unlocked</span></span>
+      {{ icon("chevron-right") }}
+    </button>
+  </li>
+  {% endfor %}
+</ul>
+<p class="muted" data-picker-empty hidden>No games match.</p>

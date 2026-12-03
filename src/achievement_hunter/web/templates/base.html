@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Achievement Hunter{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', path='favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}">
   <script src="{{ url_for('static', path='app.js') }}" defer></script>
 </head>
@@ -22,5 +23,6 @@
   <main class="container">
     {% block content %}{% endblock %}
   </main>
+  <div class="toast" role="status" aria-live="polite" data-toast hidden></div>
 </body>
 </html>

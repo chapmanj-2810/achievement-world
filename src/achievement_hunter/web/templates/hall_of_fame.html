@@ -1,0 +1,18 @@
+{# The hall of fame row: on the dashboard, and re-fetched by app.js after changes.
+   Empty slots fill out the first row, and there's always one at the end to add more. #}
+{% from "macros.html" import icon, achievement_card, achievement_menu with context %}
+{% set count = hall_of_fame|length %}
+{% set empty_slots = 0 if count >= hall_of_fame_slots else [4 - count, 1]|max %}
+<ol class="carousel" data-carousel="hall-of-fame">
+  {% for e in hall_of_fame %}
+  <li class="ach-card ach-card-hof">
+    {{ achievement_card(e.title_id, e.title_name, e.achievement) }}
+    {{ achievement_menu(e.title_id, e.achievement, true, "/") }}
+  </li>
+  {% endfor %}
+  {% for _ in range(empty_slots) %}
+  <li class="ach-card ach-card-empty">
+    <button type="button" class="hof-add" data-open-picker>{{ icon("plus") }}<span>Add an achievement</span></button>
+  </li>
+  {% endfor %}
+</ol>
