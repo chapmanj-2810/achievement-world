@@ -13,7 +13,7 @@ class NotSignedInError(AuthError):
     """No usable saved credentials; the user needs to sign in."""
 
     def __init__(self) -> None:
-        super().__init__("Not signed in. Run `achievement-hunter login` first.")
+        super().__init__("Not signed in. Run `achievement-world login` first.")
 
 
 class XboxAccountError(AuthError):

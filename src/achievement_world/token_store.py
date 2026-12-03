@@ -7,7 +7,9 @@ import keyring
 import keyring.errors
 from pydantic import BaseModel, ValidationError
 
-KEYRING_SERVICE = "achievement-hunter"
+from achievement_world.old_name import NEW_NAME, OLD_NAME
+
+KEYRING_SERVICE = NEW_NAME
 KEYRING_ACCOUNT = "microsoft-account"
 
 
@@ -29,12 +31,18 @@ class TokenStore(Protocol):
 class KeyringTokenStore:
     """Stores tokens in the macOS Keychain / Windows Credential Manager / Secret Service."""
 
-    def __init__(self, service: str = KEYRING_SERVICE, account: str = KEYRING_ACCOUNT) -> None:
+    def __init__(
+        self,
+        service: str = KEYRING_SERVICE,
+        account: str = KEYRING_ACCOUNT,
+        old_service: str | None = OLD_NAME,
+    ) -> None:
         self._service = service
         self._account = account
+        self._old_service = old_service
 
     def load(self) -> StoredTokens | None:
-        raw = keyring.get_password(self._service, self._account)
+        raw = keyring.get_password(self._service, self._account) or self._take_old_entry()
         if raw is None:
             return None
         try:
@@ -48,3 +56,13 @@ class KeyringTokenStore:
     def clear(self) -> None:
         with contextlib.suppress(keyring.errors.PasswordDeleteError):  # Nothing stored.
             keyring.delete_password(self._service, self._account)
+
+    def _take_old_entry(self) -> str | None:
+        """Move a sign-in saved under the app's old name to the new one."""
+        if self._old_service is None:
+            return None
+        raw = keyring.get_password(self._old_service, self._account)
+        if raw is not None:
+            keyring.set_password(self._service, self._account, raw)
+            keyring.delete_password(self._old_service, self._account)
+        return raw

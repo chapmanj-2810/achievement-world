@@ -14,8 +14,8 @@ from enum import StrEnum
 import httpx
 from pydantic import BaseModel
 
-from achievement_hunter.errors import AuthError, NotSignedInError
-from achievement_hunter.token_store import StoredTokens, TokenStore
+from achievement_world.errors import AuthError, NotSignedInError
+from achievement_world.token_store import StoredTokens, TokenStore
 
 CLIENT_ID = "000000004C12AE6F"
 SCOPE = "service::user.auth.xboxlive.com::MBI_SSL"

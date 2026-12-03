@@ -6,11 +6,11 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from achievement_hunter import __version__, xbox_auth
-from achievement_hunter.microsoft_auth import DeviceCode, DeviceLoginStatus, MicrosoftAuth
-from achievement_hunter.token_store import TokenStore
-from achievement_hunter.xbox_auth import XboxCredentials
-from achievement_hunter.xbox_client import XboxClient
+from achievement_world import __version__, xbox_auth
+from achievement_world.microsoft_auth import DeviceCode, DeviceLoginStatus, MicrosoftAuth
+from achievement_world.token_store import TokenStore
+from achievement_world.xbox_auth import XboxCredentials
+from achievement_world.xbox_client import XboxClient
 
 CREDENTIAL_EXPIRY_MARGIN = timedelta(minutes=5)
 HTTP_TIMEOUT_SECONDS = 15
@@ -19,7 +19,7 @@ HTTP_TIMEOUT_SECONDS = 15
 def make_http_client() -> httpx.Client:
     return httpx.Client(
         timeout=HTTP_TIMEOUT_SECONDS,
-        headers={"User-Agent": f"achievement-hunter/{__version__}"},
+        headers={"User-Agent": f"achievement-world/{__version__}"},
     )
 
 

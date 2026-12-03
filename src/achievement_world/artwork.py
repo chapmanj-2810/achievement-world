@@ -28,7 +28,7 @@ from urllib.parse import quote
 
 import httpx
 
-from achievement_hunter.xbox_client import legacy_marketplace_image
+from achievement_world.xbox_client import legacy_marketplace_image
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +39,7 @@ STEAM_DETAILS_URL = "https://store.steampowered.com/api/appdetails"
 WIKIPEDIA_API_URL = "https://en.wikipedia.org/w/api.php"
 WIKIPEDIA_MEDIA_URL = "https://en.wikipedia.org/api/rest_v1/page/media-list/{title}"
 
-DEFAULT_CACHE_PATH = Path.home() / ".cache" / "achievement-hunter" / "screenshots.json"
+DEFAULT_CACHE_PATH = Path.home() / ".cache" / "achievement-world" / "screenshots.json"
 MISS_TTL_SECONDS = 30 * 24 * 3600
 SCREENSHOT_WIDTH = 1600
 # An exact-name match to a newer release is usually a different game that happens to share

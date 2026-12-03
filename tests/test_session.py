@@ -3,10 +3,10 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from achievement_hunter import xbox_auth
-from achievement_hunter.session import CREDENTIAL_EXPIRY_MARGIN, XboxSession
-from achievement_hunter.token_store import StoredTokens
-from achievement_hunter.xbox_auth import XboxCredentials
+from achievement_world import xbox_auth
+from achievement_world.session import CREDENTIAL_EXPIRY_MARGIN, XboxSession
+from achievement_world.token_store import StoredTokens
+from achievement_world.xbox_auth import XboxCredentials
 from tests.conftest import MemoryTokenStore
 
 NOW = datetime(2026, 12, 3, 12, tzinfo=UTC)

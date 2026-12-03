@@ -9,10 +9,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from achievement_hunter.errors import AuthError, XboxApiError
-from achievement_hunter.hall_of_fame import HallOfFameStore
-from achievement_hunter.microsoft_auth import DeviceCode, DeviceLoginStatus
-from achievement_hunter.models import (
+from achievement_world.errors import AuthError, XboxApiError
+from achievement_world.hall_of_fame import HallOfFameStore
+from achievement_world.microsoft_auth import DeviceCode, DeviceLoginStatus
+from achievement_world.models import (
     Achievement,
     Generation,
     Profile,
@@ -20,7 +20,7 @@ from achievement_hunter.models import (
     TitleProgress,
     format_percent,
 )
-from achievement_hunter.web.app import (
+from achievement_world.web.app import (
     GAME_ART_WIDTH,
     OVERVIEW_CACHE_SECONDS,
     TILE_ART_WIDTH,
@@ -215,7 +215,7 @@ def test_games_page(client: TestClient) -> None:
 
 def test_profile_page_has_stats_showcase_and_hall_of_fame(client: TestClient) -> None:
     html = page(client, "/profile")
-    assert "<title>Tester · Achievement Hunter</title>" in html
+    assert "<title>Tester · Achievement World</title>" in html
     assert "65,900" in html
     assert "Your rarest achievements" in html
     assert "Hall of fame" in html

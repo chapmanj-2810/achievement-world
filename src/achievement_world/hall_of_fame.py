@@ -12,11 +12,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from achievement_hunter.models import Achievement, TitleProgress
+from achievement_world.models import Achievement, TitleProgress
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_HALL_OF_FAME_PATH = Path.home() / ".config" / "achievement-hunter" / "hall-of-fame.json"
+DEFAULT_HALL_OF_FAME_PATH = Path.home() / ".config" / "achievement-world" / "hall-of-fame.json"
 HALL_OF_FAME_SLOTS = 50  # a generous cap; the row on the profile page scrolls
 
 

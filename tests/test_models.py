@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from achievement_hunter.models import (
+from achievement_world.models import (
     Achievement,
     Generation,
     PlayOn,
