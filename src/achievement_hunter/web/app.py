@@ -138,9 +138,19 @@ class _AppState:
 
 
 def require_same_origin(request: Request) -> None:
-    """Reject state-changing requests from other sites (CSRF)."""
-    origin = request.headers.get("origin")
-    if origin is None or urlsplit(origin).netloc != request.headers.get("host"):
+    """Reject state-changing requests from other sites (CSRF).
+
+    Browsers set Sec-Fetch-Site themselves and pages can't forge it. Prefer it over
+    Origin: with our no-referrer policy, form posts send `Origin: null` even from our
+    own pages. Origin remains the fallback for browsers without Fetch Metadata.
+    """
+    site = request.headers.get("sec-fetch-site")
+    if site is not None:
+        allowed = site == "same-origin"
+    else:
+        origin = request.headers.get("origin")
+        allowed = origin is not None and urlsplit(origin).netloc == request.headers.get("host")
+    if not allowed:
         raise HTTPException(status_code=403, detail="Cross-origin request blocked.")
 
 
