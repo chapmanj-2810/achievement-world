@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Settings · Achievement Hunter{% endblock %}
 {% block page %}settings{% endblock %}
+{% from "macros.html" import icon with context %}
 {% block content %}
-<a class="back" href="/">← All games</a>
+<a class="back" href="/">{{ icon("arrow-left") }}All games</a>
 <section class="settings-card">
   <h1>Settings</h1>
   <form method="post" action="/settings">
@@ -18,7 +19,7 @@
     </fieldset>
     <div class="settings-actions">
       <button class="button-primary" type="submit">Save</button>
-      {% if saved %}<span class="saved" role="status">✓ Saved</span>{% endif %}
+      {% if saved %}<span class="saved" role="status">{{ icon("check") }}Saved</span>{% endif %}
     </div>
   </form>
 </section>

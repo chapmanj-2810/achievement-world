@@ -1,3 +1,13 @@
+{# Line icons from static/icons.svg. Decorative unless given a label for screen readers. #}
+{% macro icon(name, label=none, class="") -%}
+<svg class="icon {{ class }}" {% if label %}role="img" aria-label="{{ label }}"{% else %}aria-hidden="true"{% endif %} focusable="false"><use href="{{ url_for('static', path='icons.svg') }}#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{# Gamerscore symbol + a figure, e.g. "[G] 520 / 1,000". #}
+{% macro gamerscore(value, total=none, class="gs") -%}
+<span class="{{ class }}">{{ icon("gamerscore", "Gamerscore", "icon-gs") }}{{ caller() if caller else value|number }}{% if total %} / {{ total|number }}{% endif %}</span>
+{%- endmacro %}
+
 {% macro meter(percent, label) -%}
 <progress class="meter" max="100" value="{{ percent }}" aria-label="{{ label }}">{{ percent|round|int }}%</progress>
 {%- endmacro %}
@@ -6,9 +16,9 @@
 {%- if title.generation == XBOX_360 -%}
 <span class="badge">Xbox 360</span>
 {%- if title.play_on == PlayOn.SERIES -%}
-<span class="badge badge-bc" title="Plays on Xbox Series X|S and Xbox One">✓ Backward compatible</span>
+<span class="badge badge-bc" title="Plays on Xbox Series X|S and Xbox One">{{ icon("check") }}Backward compatible</span>
 {%- elif title.play_on == PlayOn.XBOX_360 -%}
-<span class="badge badge-360-only" title="Needs an Xbox 360">✕ Not backward compatible</span>
+<span class="badge badge-360-only" title="Needs an Xbox 360">{{ icon("cross") }}Not backward compatible</span>
 {%- endif -%}
 {%- elif title.play_on == PlayOn.PC -%}
 <span class="badge">PC</span>
@@ -18,7 +28,7 @@
 {%- endmacro %}
 
 {% macro completed() -%}
-<span class="completed">✓ Completed</span>
+<span class="completed">{{ icon("check") }}Completed</span>
 {%- endmacro %}
 
 {# Original emblem (star in a laurel), in the spirit of Xbox's Mythic styling. #}
@@ -27,5 +37,5 @@
 {%- endmacro %}
 
 {% macro mythic_label() -%}
-<span class="badge badge-mythic">★ Mythic</span>
+<span class="badge badge-mythic">{{ icon("star") }}Mythic</span>
 {%- endmacro %}
