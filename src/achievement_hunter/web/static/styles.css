@@ -13,6 +13,8 @@
   --mythic: #2fc94b;
   --mythic-ink: #006c10; /* text on the page surface */
   --mythic-glow: rgba(47, 201, 75, 0.35);
+  --rare-ink: #6b3fc0; /* Rare: purple */
+  --ultra-rare-ink: #9a5a00; /* Ultra rare: amber */
   --radius: 12px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -32,6 +34,8 @@
     --mythic: #3ddc58;
     --mythic-ink: #53c556;
     --mythic-glow: rgba(61, 220, 88, 0.35);
+    --rare-ink: #b79cf2;
+    --ultra-rare-ink: #f2b84b;
   }
 }
 
@@ -212,6 +216,34 @@ input[type="search"], select {
 .achievement.is-hidden-secret:not(.is-revealed) .achievement-text h3 { color: var(--ink-2); font-style: italic; }
 .secret-toggle { flex-shrink: 0; font-size: 0.85rem; padding: 0.35rem 0.75rem; }
 .badge-secret { font-size: 0.7rem; vertical-align: middle; font-weight: 400; }
+/* Rarity */
+.rarity { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+.achievement-text .rarity { margin-top: 0.35rem; font-size: 0.85rem; }
+.badge-rarity { font-weight: 600; border-color: currentColor; }
+.badge-rare { color: var(--rare-ink); }
+.badge-ultra-rare { color: var(--ultra-rare-ink); }
+.badge-ultra-rare .icon { width: 1.25em; height: 1.25em; }
+.list-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 1rem; }
+.list-controls .segmented { margin-bottom: 0; }
+
+/* Rarest achievements showcase (dashboard) */
+.showcase { margin-bottom: 2rem; }
+.showcase-list {
+  list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+.showcase-item a {
+  display: flex; gap: 0.85rem; align-items: flex-start; height: 100%; box-sizing: border-box;
+  padding: 0.85rem; text-decoration: none; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
+.showcase-item a:hover { border-color: var(--ink-2); }
+.showcase-item img, .showcase-item .icon-placeholder { width: 64px; height: 64px; border-radius: 8px; flex-shrink: 0; object-fit: cover; }
+.showcase-text { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+.showcase-text h3 { font-size: 0.95rem; }
+.showcase-text p { margin: 0; font-size: 0.85rem; }
+.showcase-game { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
 .achievement-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; white-space: nowrap; font-size: 0.9rem; }
 
 /* Login */

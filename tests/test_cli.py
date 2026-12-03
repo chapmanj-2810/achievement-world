@@ -80,10 +80,26 @@ class FakeXbox:
 
     def achievements(self, title: TitleProgress) -> list[Achievement]:
         return [
-            Achievement("1", "Finish the fight", "Beat the game", 50, False, None, False),
-            Achievement("2", "Hidden", "Shh", 10, False, None, True),
             Achievement(
-                "3", "First steps", "Start", 5, True, datetime(2024, 3, 1, tzinfo=UTC), False
+                "1",
+                "Finish the fight",
+                "Beat the game",
+                50,
+                False,
+                None,
+                False,
+                unlocked_by_percent=4.12,
+            ),
+            Achievement("2", "Hidden", "Shh", 10, False, None, True, unlocked_by_percent=0.35),
+            Achievement(
+                "3",
+                "First steps",
+                "Start",
+                5,
+                True,
+                datetime(2024, 3, 1, tzinfo=UTC),
+                False,
+                unlocked_by_percent=41.43,
             ),
         ]
 
@@ -129,3 +145,20 @@ def test_game_follows_the_always_show_secrets_setting(settings: SettingsStore) -
     settings.save(Settings(always_show_secrets=True))
     assert "Shh" in runner.invoke(cli.app, ["game", "forza"]).output
     assert "Shh" not in runner.invoke(cli.app, ["game", "forza", "--hide-secrets"]).output
+
+
+@pytest.mark.usefixtures("fake_xbox")
+def test_game_shows_how_many_gamers_unlocked_each() -> None:
+    result = runner.invoke(cli.app, ["game", "forza"], env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    assert "41.4%" in result.output
+    assert "4.1% Rare" in result.output
+    assert "0.35% Ultra rare" in result.output
+
+
+@pytest.mark.usefixtures("fake_xbox")
+def test_game_sorted_rarest_first() -> None:
+    result = runner.invoke(cli.app, ["game", "forza", "--rarest"], env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    out = result.output
+    assert out.index("Ultra rare") < out.index("Finish the fight") < out.index("First steps")

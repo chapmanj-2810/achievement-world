@@ -6,7 +6,7 @@ import pytest
 import respx
 
 from achievement_hunter.errors import XboxApiError
-from achievement_hunter.models import Generation, PlayOn, Profile, TitleProgress
+from achievement_hunter.models import Generation, PlayOn, Profile, Rarity, TitleProgress
 from achievement_hunter.xbox_auth import XboxCredentials
 from achievement_hunter.xbox_client import (
     ACHIEVEMENTS_URL,
@@ -49,6 +49,7 @@ def modern_achievement(id_: str, state: str, unlocked: str = NEVER, **extra: Any
         "rewards": [{"type": "Gamerscore", "value": "15", "valueType": "Int"}],
         "mediaAssets": [{"name": "icon", "type": "Icon", "url": f"https://img.example/{id_}.png"}],
         "isSecret": False,
+        "rarity": {"currentCategory": "Rare", "currentPercentage": 4.12},
         **extra,
     }
 
@@ -65,6 +66,7 @@ def legacy_achievement(id_: int, *, unlocked: bool = False, gamerscore: int = 10
         "isSecret": False,
         "imageId": 255,
         "timeUnlocked": "2010-06-01T12:00:00Z" if unlocked else NEVER,
+        "rarity": {"currentCategory": "Common", "currentPercentage": 36.57},
     }
 
 
@@ -252,7 +254,9 @@ def test_modern_achievements(client: XboxClient) -> None:
     )
     unlocked, locked = client.achievements(title("999", Generation.MODERN))
 
-    assert route.calls.last.request.headers["x-xbl-contract-version"] == "2"
+    # Contract 4 is the one that includes rarity.
+    assert route.calls.last.request.headers["x-xbl-contract-version"] == "4"
+    assert "unlockedOnly" not in route.calls.last.request.url.params
     assert unlocked.is_unlocked
     assert unlocked.unlocked_at == datetime(2025, 1, 27, 14, 8, 17, 289000, tzinfo=UTC)
     assert unlocked.description == "Unlocked description"
@@ -261,6 +265,53 @@ def test_modern_achievements(client: XboxClient) -> None:
     assert not locked.is_unlocked
     assert locked.unlocked_at is None
     assert locked.description == "Locked description"
+    assert unlocked.unlocked_by_percent == 4.12
+    assert unlocked.rarity is Rarity.RARE
+
+
+@respx.mock
+def test_achievement_without_rarity(client: XboxClient) -> None:
+    respx.get(ACHIEVEMENTS_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(
+            200, json={"achievements": [modern_achievement("1", "NotStarted", rarity=None)]}
+        )
+    )
+    [achievement] = client.achievements(title("999", Generation.MODERN))
+    assert achievement.unlocked_by_percent is None
+    assert achievement.rarity is None
+
+
+@respx.mock
+def test_modern_unlocked_achievements_asks_for_unlocked_only(client: XboxClient) -> None:
+    route = respx.get(ACHIEVEMENTS_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(
+            200,
+            json={"achievements": [modern_achievement("1", "Achieved", "2025-01-27T14:08:17Z")]},
+        )
+    )
+    [achievement] = client.unlocked_achievements(title("999", Generation.MODERN))
+    request = route.calls.last.request
+    assert request.url.params["unlockedOnly"] == "true"
+    assert request.headers["x-xbl-contract-version"] == "4"
+    assert achievement.is_unlocked
+    assert achievement.unlocked_by_percent == 4.12
+
+
+@respx.mock
+def test_xbox_360_unlocked_achievements_is_one_request(client: XboxClient) -> None:
+    full_list = respx.get(TITLE_ACHIEVEMENTS_URL.format(xuid=XUID))
+    unlocked_route = respx.get(ACHIEVEMENTS_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(
+            200, json={"achievements": [legacy_achievement(2, unlocked=True)]}
+        )
+    )
+    [achievement] = client.unlocked_achievements(title("111", Generation.XBOX_360))
+    assert not full_list.called
+    assert unlocked_route.calls.last.request.headers["x-xbl-contract-version"] == "3"
+    assert achievement.is_unlocked
+    assert achievement.unlocked_at == datetime(2010, 6, 1, 12, tzinfo=UTC)
+    assert achievement.unlocked_by_percent == 36.57
+    assert achievement.rarity is Rarity.COMMON
 
 
 @respx.mock
@@ -325,7 +376,9 @@ def test_xbox_360_achievements_merge_unlocked_into_full_list(client: XboxClient)
 
     first, second = client.achievements(title("111", Generation.XBOX_360))
 
-    assert unlocked_route.calls.last.request.headers["x-xbl-contract-version"] == "1"
+    # Contract 3 is the one that includes rarity.
+    assert unlocked_route.calls.last.request.headers["x-xbl-contract-version"] == "3"
+    assert first.unlocked_by_percent == 36.57  # locked ones get rarity too
     assert not first.is_unlocked
     assert first.description == "Locked description"
     assert second.is_unlocked
