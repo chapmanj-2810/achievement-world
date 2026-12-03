@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% from "macros.html" import meter, platform, completed, mythic_emblem, mythic_label with context %}
+{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, mythic_label with context %}
 {% block page %}dashboard{% endblock %}
 {% block content %}
 <section class="kpis" aria-label="Your stats">
-  <div class="tile tile-hero"><span class="tile-label">Gamerscore</span><span class="tile-value">{{ stats.gamerscore|number }}</span></div>
+  <div class="tile tile-hero"><span class="tile-label">Gamerscore</span>{{ gamerscore(stats.gamerscore, class="gs tile-value") }}</div>
   <div class="tile"><span class="tile-label">Games played</span><span class="tile-value">{{ stats.games_played|number }}</span></div>
   <div class="tile tile-mythic">
     <span class="tile-label">Mythic games</span>
@@ -58,7 +58,7 @@
         data-gamerscore="{{ t.current_gamerscore }}">
       <a href="/games/{{ t.title_id }}">
         <div class="art">
-          {% if t.image_url %}<img class="art-image" src="{{ t.image_url }}" alt="" loading="lazy">{% else %}<div class="art-placeholder" aria-hidden="true">🎮</div>{% endif %}
+          {% if t.image_url %}<img class="art-image" src="{{ t.image_url }}" alt="" loading="lazy">{% else %}<div class="art-placeholder" aria-hidden="true">{{ icon("gamepad") }}</div>{% endif %}
           {% if t.is_mythic %}{{ mythic_emblem() }}{% endif %}
         </div>
         <div class="game-card-body">
@@ -67,9 +67,7 @@
           {{ meter(t.progress_percentage, t.name ~ " progress") }}
           <p class="figures">
             {% if t.is_completed %}{{ completed() }}{% else %}<span>{{ t.progress_percentage|round|int }}%</span>{% endif %}
-            <span class="muted">
-              {{ t.current_gamerscore|number }}{% if t.total_gamerscore %} / {{ t.total_gamerscore|number }}{% endif %} G
-            </span>
+            {{ gamerscore(t.current_gamerscore, t.total_gamerscore, class="gs muted") }}
           </p>
         </div>
       </a>

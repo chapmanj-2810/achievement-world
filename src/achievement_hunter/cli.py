@@ -105,7 +105,7 @@ def summary(
 
     mythics = sum(t.is_mythic for t in titles)
     console.print(
-        f"\n🎮 [bold]{profile.gamertag}[/bold] — {profile.gamerscore:,} G · ★ {mythics} Mythic\n"
+        f"\n[bold]{profile.gamertag}[/bold] — {profile.gamerscore:,} G · ★ {mythics} Mythic\n"
     )
     table = Table(title="Recently played")
     table.add_column("Game", min_width=20)
@@ -154,13 +154,13 @@ def game(
         f"{sum(a.gamerscore for a in unlocked)}/{sum(a.gamerscore for a in achievements)} G\n"
     )
     table = Table()
-    table.add_column("")
+    table.add_column("Status")
     table.add_column("Achievement")
     table.add_column("G", justify="right")
     table.add_column("Unlocked")
     for a in achievements:
         table.add_row(
-            "🏆" if a.is_unlocked else "🔒",
+            "[green]Unlocked[/green]" if a.is_unlocked else "[dim]Locked[/dim]",
             _achievement_label(a, show),
             str(a.gamerscore),
             a.unlocked_at.strftime("%d %b %Y") if a.unlocked_at else "",  # unknown or locked
