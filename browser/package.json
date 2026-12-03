@@ -1,0 +1,27 @@
+{
+  "name": "achievement-world-browser",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "preview": "vite build && wrangler pages dev --port 5173 --ip 127.0.0.1",
+    "check": "biome check . && tsc --noEmit && vitest run",
+    "fix": "biome check --write .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "deploy": "wrangler pages deploy --branch main"
+  },
+  "dependencies": {
+    "idb-keyval": "6.3.0",
+    "preact": "11.2.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@playwright/test": "1.65.2",
+    "@preact/preset-vite": "2.10.6",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.0"
+  }
+}
