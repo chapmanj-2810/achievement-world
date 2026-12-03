@@ -1,4 +1,4 @@
-{# The hall of fame row: on the dashboard, and re-fetched by app.js after changes.
+{# The hall of fame row: on the profile page, and re-fetched by app.js after changes.
    Empty slots fill out the first row, and there's always one at the end to add more. #}
 {% from "macros.html" import icon, achievement_card, achievement_menu with context %}
 {% set count = hall_of_fame|length %}
@@ -7,7 +7,7 @@
   {% for e in hall_of_fame %}
   <li class="ach-card ach-card-hof">
     {{ achievement_card(e.title_id, e.title_name, e.achievement) }}
-    {{ achievement_menu(e.title_id, e.achievement, true, "/") }}
+    {{ achievement_menu(e.title_id, e.achievement, true, "/profile") }}
   </li>
   {% endfor %}
   {% for _ in range(empty_slots) %}

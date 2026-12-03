@@ -1,6 +1,6 @@
 """The achievements the user is proudest of, saved as a small JSON file.
 
-Each entry keeps a copy of the achievement's details, so the dashboard can show the hall
+Each entry keeps a copy of the achievement's details, so the profile page can show the hall
 of fame without asking Xbox for every game in it.
 """
 
@@ -17,7 +17,7 @@ from achievement_hunter.models import Achievement, TitleProgress
 logger = logging.getLogger(__name__)
 
 DEFAULT_HALL_OF_FAME_PATH = Path.home() / ".config" / "achievement-hunter" / "hall-of-fame.json"
-HALL_OF_FAME_SLOTS = 50  # a generous cap; the dashboard row scrolls
+HALL_OF_FAME_SLOTS = 50  # a generous cap; the row on the profile page scrolls
 
 
 class HallOfFameFullError(Exception):
