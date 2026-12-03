@@ -26,8 +26,9 @@ or Secret Service on Linux), and refreshed automatically.
 The web app has two pages, linked from the top bar:
 
 - **Games** (the start page): every game you've played, with search, filters and sorting.
-- **Profile** (or click your gamertag): your stats, your rarest achievements, your gamerscore
-  and achievements over time, and your hall of fame.
+- **Profile** (or click your gamertag): your stats, your rarest achievements, your hall of
+  fame, and a chart of your progress over time (gamerscore, achievements, games played,
+  games completed or Mythic games).
 
 Locked secret achievements are hidden until you click them. To always show them, turn on
 **Settings → Always show secret achievements**. Settings are saved in
@@ -116,7 +117,10 @@ Xbox 360 achievements earned offline have no unlock date (Xbox returns a placeho
 true places, so each undated unlock happened between the dated unlocks either side of it. With
 no dated unlock on one side, the bounds are **when you got your first Xbox** (Settings; the
 earliest dated unlock if not set) and when the game was last played. The chart shades the band
-between the highest and lowest the totals could have been. See `timeline.py`.
+between the highest and lowest the totals could have been. A game counts as played from its
+first unlock and completed at its last. Mythic is looser: Xbox doesn't mark which achievements
+are DLC (360 `flags` don't separate them, and modern ones share one `productId`), so a game
+became Mythic sometime between its first unlock and its last. See `timeline.py`.
 
 Things that don't help: the activity feed (`avty.xboxlive.com`, "posts") only goes back two
 years and has nothing Xbox doesn't already date; store release dates for 360 games are often

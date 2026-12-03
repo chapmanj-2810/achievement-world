@@ -41,6 +41,7 @@ from achievement_hunter.models import (
 from achievement_hunter.session import XboxSession, make_http_client
 from achievement_hunter.settings import Settings, SettingsStore
 from achievement_hunter.timeline import (
+    Measure,
     Timeline,
     build_timeline,
     month_input,
@@ -316,6 +317,7 @@ class RarestShowcase:
 class ProgressTimeline:
     timeline: Timeline
     failed_games: int  # games Xbox couldn't load, so the totals miss their unlocks
+    games_with_unlocks: int
 
 
 class ProgressHistory:
@@ -338,23 +340,19 @@ class ProgressHistory:
         return ProgressTimeline(
             build_timeline(unlock_windows(games, first_xbox, now)),
             failed_games=len(played) - len(games),
+            games_with_unlocks=sum(1 for _, a in games if any(x.is_unlocked for x in a)),
         )
 
 
-def _chart_points(timeline: Timeline) -> list[list[int]]:
-    """The timeline for app.js, one point per day (its closing totals) to keep it small:
-    [days since 1970, gamerscore high, gamerscore low, achievements high, low]."""
-    by_day: dict[int, list[int]] = {}
-    for p in timeline.points:
-        day = int(p.at.timestamp() // 86400)
-        by_day[day] = [
-            day,
-            p.gamerscore_high,
-            p.gamerscore_low,
-            p.achievements_high,
-            p.achievements_low,
-        ]
-    return list(by_day.values())
+def _chart_points(timeline: Timeline) -> dict[str, list[list[int]]]:
+    """Each measure for app.js, one point per day (its closing totals) to keep it small:
+    [days since 1970, high, low]."""
+    return {
+        measure.value: list(
+            {(day := int(t.at.timestamp() // 86400)): [day, t.high, t.low] for t in totals}.values()
+        )
+        for measure, totals in timeline.series.items()
+    }
 
 
 def _start_thread(work: Callable[[], None]) -> None:
@@ -581,7 +579,12 @@ def create_app(
                 "timeline": progress.timeline,
                 "failed_games": progress.failed_games,
                 "points": _chart_points(progress.timeline),
+                "measures": list(Measure),
+                # Every measure shares one timeline, from the earliest possible unlock.
+                "start_day": int(progress.timeline.start.timestamp() // 86400),
                 "first_xbox": first_xbox,
+                # Played, but with nothing unlocked to date them by.
+                "games_without_unlocks": len(titles) - progress.games_with_unlocks,
             },
         )
 

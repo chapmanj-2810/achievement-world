@@ -428,29 +428,37 @@ async function initProgress() {
   }
   const root = slot.querySelector("[data-timeline]");
   if (!root) return;
-  // [day, gamerscore high, low, achievements high, low]; carry the totals on to today.
-  const points = JSON.parse(root.dataset.points);
+  // {measure: [[day, high, low], ...]}; each carries its totals on to today.
   const today = Math.floor(Date.now() / DAY_MS);
-  if (points.at(-1)[0] < today) points.push([today, ...points.at(-1).slice(1)]);
+  const data = JSON.parse(root.dataset.points);
+  const start = Number(root.dataset.start);
+  const figure = root.querySelector(".chart");
+  const buttons = root.querySelectorAll("[data-measure]");
+  let measure = buttons[0].dataset.measure;
 
-  const charts = Array.from(root.querySelectorAll("[data-chart]"), (figure) => {
-    const offset = figure.dataset.chart === "gamerscore" ? 1 : 3;
-    const series = points.map((p) => ({ day: p[0], high: p[offset], low: p[offset + 1] }));
-    return { figure, series, draw: () => drawChart(figure, series) };
-  });
-  const observer = new ResizeObserver((entries) => {
-    for (const entry of entries) charts.find((c) => c.figure === entry.target)?.draw();
-  });
-  for (const chart of charts) observer.observe(chart.figure);
-
-  const toggles = root.querySelectorAll("[data-chart-toggle]");
-  for (const toggle of toggles) {
-    toggle.addEventListener("change", () => {
-      // Keep at least one chart showing.
-      if (![...toggles].some((t) => t.checked)) toggle.checked = true;
-      for (const t of toggles) root.querySelector(`[data-chart="${t.value}"]`).hidden = !t.checked;
+  const draw = () => {
+    const points = data[measure];
+    if (!points.length) return figure.querySelector("[data-chart-plot]").replaceChildren();
+    const series = points.map(([day, high, low]) => ({ day, high, low }));
+    if (series[0].day > start) series.unshift({ day: start, high: 0, low: 0 });
+    if (series.at(-1).day < today) series.push({ ...series.at(-1), day: today });
+    drawChart(figure, series);
+  };
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      measure = button.dataset.measure;
+      for (const b of buttons) b.setAttribute("aria-pressed", String(b === button));
+      figure.dataset.label = button.dataset.label;
+      figure.querySelector("[data-chart-label]").textContent = button.dataset.label;
+      figure.querySelector("[data-chart-total]").textContent = button.dataset.total;
+      for (const note of root.querySelectorAll("[data-note-for]")) {
+        note.hidden = !note.dataset.noteFor.split(" ").includes(measure);
+      }
+      draw();
     });
   }
+  figure.dataset.label = buttons[0].dataset.label;
+  new ResizeObserver(draw).observe(figure);
 }
 
 function drawChart(figure, series) {
