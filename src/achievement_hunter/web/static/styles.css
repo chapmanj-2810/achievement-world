@@ -96,6 +96,8 @@ input[type="search"], select {
   white-space: nowrap; font-size: 0.75rem; padding: 0.1rem 0.5rem; border-radius: 999px;
   border: 1px solid var(--border); color: var(--ink-2);
 }
+/* Console badges keep full wording, so let them wrap on narrow cards rather than overflow. */
+.game-card-meta > .badge-bc, .game-card-meta > .badge-360-only { white-space: normal; border-radius: 0.75rem; }
 .badge-bc { color: var(--success-ink); border-color: currentColor; }
 .badge-360-only { border-style: dashed; }
 .console-note { margin: 0; }

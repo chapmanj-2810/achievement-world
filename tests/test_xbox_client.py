@@ -117,11 +117,20 @@ def test_title_history(client: XboxClient) -> None:
                         "titleHistory": {"lastTimePlayed": "2026-11-30T20:15:00.1230000Z"},
                     },
                     {"titleId": "222", "name": "App With No Achievements"},
+                    {
+                        "titleId": "333",
+                        "name": "Play Anywhere Game",
+                        "devices": ["PC"],
+                        "productIdsWithDeviceTypes": [
+                            {"productId": "pc", "devices": ["PC"]},
+                            {"productId": "xbox", "devices": ["XboxOne", "XboxSeries"]},
+                        ],
+                    },
                 ]
             },
         )
     )
-    old, app = client.title_history()
+    old, app, anywhere = client.title_history()
 
     assert old.generation is Generation.XBOX_360
     assert old.image_url == "https://img.example/box.jpg"
@@ -132,6 +141,9 @@ def test_title_history(client: XboxClient) -> None:
     assert old.is_backward_compatible
     assert old.play_on is PlayOn.SERIES
     assert app.play_on is PlayOn.UNKNOWN
+    # The primary product is the PC one, but the Xbox product makes it console-playable.
+    assert anywhere.devices == ("PC", "XboxOne", "XboxSeries")
+    assert anywhere.play_on is PlayOn.SERIES
     assert (old.current_achievements, old.total_achievements) == (8, 44)
     assert old.last_played == datetime(2026, 11, 30, 20, 15, 0, 123000, tzinfo=UTC)
     assert app.generation is Generation.MODERN

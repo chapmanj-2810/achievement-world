@@ -6,9 +6,9 @@
 {%- if title.generation == XBOX_360 -%}
 <span class="badge">Xbox 360</span>
 {%- if title.play_on == PlayOn.SERIES -%}
-<span class="badge badge-bc" title="Backward compatible: plays on Xbox Series X|S and Xbox One">✓ Back compat</span>
+<span class="badge badge-bc" title="Plays on Xbox Series X|S and Xbox One">✓ Backward compatible</span>
 {%- elif title.play_on == PlayOn.XBOX_360 -%}
-<span class="badge badge-360-only" title="Not backward compatible: needs an Xbox 360">✕ No back compat</span>
+<span class="badge badge-360-only" title="Needs an Xbox 360">✕ Not backward compatible</span>
 {%- endif -%}
 {%- elif title.play_on == PlayOn.PC -%}
 <span class="badge">PC</span>

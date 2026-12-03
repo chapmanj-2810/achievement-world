@@ -246,8 +246,8 @@ def test_game_page_for_eligible_non_mythic_game(client: TestClient) -> None:
 
 def test_dashboard_marks_backward_compatibility(client: TestClient) -> None:
     html = client.get("/").text
-    assert html.count("✓ Back compat<") == 2
-    assert html.count("✕ No back compat<") == 1
+    assert html.count("✓ Backward compatible<") == 2
+    assert html.count("✕ Not backward compatible<") == 1
     assert 'data-play-on="xbox360"' in html
     assert html.count('data-play-on="series"') == 2
 
