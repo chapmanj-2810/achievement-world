@@ -64,7 +64,12 @@ class FakeClient:
         self.backend.calls.append("profile")
         if self.backend.fail_with:
             raise self.backend.fail_with
-        return Profile(xuid="1", gamertag="Tester", gamerscore=65900)
+        return Profile(
+            xuid="1",
+            gamertag="Tester",
+            gamerscore=65900,
+            gamerpic_url=self.backend.gamerpic_url,
+        )
 
     def title_history(self) -> list[TitleProgress]:
         self.backend.calls.append("title_history")
@@ -88,6 +93,7 @@ class FakeBackend:
             description="Shoot and loot.", screenshot_url="https://img.example/shot.jpg"
         )
         self.details_error: Exception | None = None
+        self.gamerpic_url: str | None = "https://img.example/gamerpic.png"
         self.poll_results: list[DeviceLoginStatus | Exception] = []
 
     def is_signed_in(self) -> bool:
@@ -299,6 +305,22 @@ def test_security_headers(client: TestClient) -> None:
 def test_static_assets_served(client: TestClient) -> None:
     assert client.get("/static/app.js").status_code == 200
     assert client.get("/static/styles.css").status_code == 200
+
+
+def test_topbar_shows_gamerpic_next_to_gamertag(client: TestClient) -> None:
+    html = client.get("/").text
+    assert (
+        '<img class="gamerpic" src="https://img.example/gamerpic.png" alt="" '
+        'width="32" height="32">'
+        '<span class="gamertag">Tester</span>'
+    ) in html
+
+
+def test_topbar_without_gamerpic(backend: FakeBackend, client: TestClient) -> None:
+    backend.gamerpic_url = None
+    html = client.get("/").text
+    assert 'class="gamerpic"' not in html
+    assert '<span class="gamertag">Tester</span>' in html
 
 
 def test_dashboard_marks_mythic_games(client: TestClient) -> None:
