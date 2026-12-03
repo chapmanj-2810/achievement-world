@@ -389,8 +389,13 @@ def test_game_page_survives_details_failure(backend: FakeBackend, client: TestCl
 
 
 class FakeScreenshots:
-    def __init__(self) -> None:
+    def __init__(self, marketplace: str | None = None) -> None:
         self.asked: list[str] = []
+        self.marketplace = marketplace
+
+    def marketplace_background(self, title_id: str) -> str | None:
+        self.asked.append(f"marketplace:{title_id}")
+        return self.marketplace
 
     def find(self, game: str) -> str | None:
         self.asked.append(game)
@@ -403,7 +408,17 @@ def test_game_without_store_screenshot_uses_fallback_source(backend: FakeBackend
     backend.details = TitleDetails(description="Old game.")
     html = client.get("/games/2").text
     assert 'class="hero-backdrop " src="https://img.example/found.jpg"' in html
-    assert screenshots.asked == ["Serious Sam HD"]
+    # No official 360 Marketplace art, so it searched by name.
+    assert screenshots.asked == ["marketplace:2", "Serious Sam HD"]
+
+
+def test_360_game_prefers_official_marketplace_art(backend: FakeBackend) -> None:
+    screenshots = FakeScreenshots(marketplace="http://download.example/background.jpg")
+    client = TestClient(create_app(backend, screenshots=screenshots), base_url="http://localhost")
+    backend.details = TitleDetails(description="Old game.")
+    html = client.get("/games/2").text
+    assert 'class="hero-backdrop " src="http://download.example/background.jpg"' in html
+    assert screenshots.asked == ["marketplace:2"]
 
 
 def test_store_screenshot_skips_fallback_source(backend: FakeBackend) -> None:
