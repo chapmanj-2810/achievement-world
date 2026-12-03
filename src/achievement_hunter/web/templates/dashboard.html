@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "macros.html" import meter, platform, completed %}
+{% block page %}dashboard{% endblock %}
+{% block content %}
+<section class="kpis" aria-label="Your stats">
+  <div class="tile tile-hero"><span class="tile-label">Gamerscore</span><span class="tile-value">{{ stats.gamerscore|number }}</span></div>
+  <div class="tile"><span class="tile-label">Games played</span><span class="tile-value">{{ stats.games_played|number }}</span></div>
+  <div class="tile"><span class="tile-label">Games completed</span><span class="tile-value">{{ stats.games_completed|number }}</span></div>
+  <div class="tile"><span class="tile-label">Achievements unlocked</span><span class="tile-value">{{ stats.achievements_unlocked|number }}</span></div>
+</section>
+
+<section aria-labelledby="games-heading">
+  <div class="section-head">
+    <h2 id="games-heading">Your games</h2>
+    <p class="muted" data-count aria-live="polite"></p>
+  </div>
+  <div class="filters">
+    <input type="search" placeholder="Search games" aria-label="Search games" data-search>
+    <select aria-label="Platform" data-platform>
+      <option value="">All platforms</option>
+      <option value="modern">Xbox</option>
+      <option value="xbox360">Xbox 360</option>
+    </select>
+    <select aria-label="Sort by" data-sort>
+      <option value="recent">Recently played</option>
+      <option value="progress">Closest to complete</option>
+      <option value="gamerscore">Most gamerscore</option>
+      <option value="name">Name</option>
+    </select>
+  </div>
+
+  {% if titles %}
+  <ul class="game-grid" data-grid>
+    {% for t in titles %}
+    <li class="game-card"
+        data-order="{{ loop.index0 }}"
+        data-name="{{ t.name|lower }}"
+        data-generation="{{ t.generation.value }}"
+        data-progress="{{ t.progress_percentage }}"
+        data-completed="{{ 1 if t.is_completed else 0 }}"
+        data-gamerscore="{{ t.current_gamerscore }}">
+      <a href="/games/{{ t.title_id }}">
+        {% if t.image_url %}<img src="{{ t.image_url }}" alt="" loading="lazy">{% else %}<div class="art-placeholder" aria-hidden="true">🎮</div>{% endif %}
+        <div class="game-card-body">
+          <h3>{{ t.name }}</h3>
+          <div class="game-card-meta">{{ platform(t) }}{% if t.last_played %}<span class="muted">{{ t.last_played|date }}</span>{% endif %}</div>
+          {{ meter(t.progress_percentage, t.name ~ " progress") }}
+          <p class="figures">
+            {% if t.is_completed %}{{ completed() }}{% else %}<span>{{ t.progress_percentage|round|int }}%</span>{% endif %}
+            <span class="muted">
+              {{ t.current_gamerscore|number }}{% if t.total_gamerscore %} / {{ t.total_gamerscore|number }}{% endif %} G
+            </span>
+          </p>
+        </div>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="empty" data-empty hidden>No games match your filters.</p>
+  {% else %}
+  <p class="empty">No games in your history yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

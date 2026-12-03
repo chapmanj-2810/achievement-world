@@ -1,0 +1,253 @@
+"""Local, single-user web UI.
+
+Bound to localhost by `achievement-hunter serve`. Tokens stay server-side (in the OS
+keychain); the browser only ever sees rendered achievement data.
+"""
+
+import threading
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Protocol
+from urllib.parse import urlsplit
+
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from achievement_hunter.errors import AchievementHunterError, AuthError, NotSignedInError
+from achievement_hunter.microsoft_auth import DeviceCode, DeviceLoginStatus
+from achievement_hunter.models import (
+    Achievement,
+    Generation,
+    Profile,
+    TitleProgress,
+    sort_for_display,
+)
+from achievement_hunter.session import XboxSession, make_http_client
+from achievement_hunter.token_store import KeyringTokenStore
+
+HERE = Path(__file__).parent
+OVERVIEW_CACHE_SECONDS = 300
+# Rejecting other Host headers blocks DNS-rebinding attacks against this local server.
+ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' https: http:; script-src 'self'; "
+        "style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+class XboxReader(Protocol):
+    def profile(self) -> Profile: ...
+    def title_history(self) -> list[TitleProgress]: ...
+    def achievements(self, title: TitleProgress) -> list[Achievement]: ...
+
+
+class Backend(Protocol):
+    def is_signed_in(self) -> bool: ...
+    def client(self) -> XboxReader: ...
+    def start_device_login(self) -> DeviceCode: ...
+    def poll_device_login(self, code: DeviceCode) -> DeviceLoginStatus: ...
+    def sign_out(self) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class DashboardStats:
+    gamerscore: int
+    games_played: int
+    games_completed: int
+    achievements_unlocked: int
+
+    @classmethod
+    def from_overview(cls, profile: Profile, titles: list[TitleProgress]) -> "DashboardStats":
+        return cls(
+            gamerscore=profile.gamerscore,
+            games_played=len(titles),
+            games_completed=sum(t.is_completed for t in titles),
+            achievements_unlocked=sum(t.current_achievements for t in titles),
+        )
+
+
+class _AppState:
+    """Per-process state: the in-flight sign-in and a short-lived overview cache."""
+
+    def __init__(self, backend: Backend, clock: Callable[[], float] = time.monotonic) -> None:
+        self.backend = backend
+        self.pending_login: DeviceCode | None = None
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._overview: tuple[float, Profile, list[TitleProgress]] | None = None
+
+    def overview(self) -> tuple[Profile, list[TitleProgress]]:
+        with self._lock:
+            cached = self._overview
+        if cached and self._clock() - cached[0] < OVERVIEW_CACHE_SECONDS:
+            return cached[1], cached[2]
+        client = self.backend.client()
+        profile, titles = client.profile(), client.title_history()
+        with self._lock:
+            self._overview = (self._clock(), profile, titles)
+        return profile, titles
+
+    def clear_cache(self) -> None:
+        with self._lock:
+            self._overview = None
+
+
+def require_same_origin(request: Request) -> None:
+    """Reject state-changing requests from other sites (CSRF)."""
+    origin = request.headers.get("origin")
+    if origin is None or urlsplit(origin).netloc != request.headers.get("host"):
+        raise HTTPException(status_code=403, detail="Cross-origin request blocked.")
+
+
+def _format_date(value: datetime | None) -> str:
+    return value.strftime("%d %b %Y") if value else ""
+
+
+def create_app(backend: Backend, on_shutdown: Callable[[], None] | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        if on_shutdown:
+            on_shutdown()
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    state = _AppState(backend)
+    templates = Jinja2Templates(directory=HERE / "templates")
+    templates.env.filters["date"] = _format_date
+    templates.env.filters["number"] = lambda n: f"{n:,}"
+    templates.env.globals["XBOX_360"] = Generation.XBOX_360
+
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+
+    @app.middleware("http")
+    async def security_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        response.headers.update(SECURITY_HEADERS)
+        return response
+
+    def error_page(request: Request, message: str, status_code: int) -> Response:
+        return templates.TemplateResponse(
+            request, "error.html", {"message": message}, status_code=status_code
+        )
+
+    @app.exception_handler(NotSignedInError)
+    async def not_signed_in(request: Request, _: Exception) -> Response:
+        return RedirectResponse("/login", status_code=303)
+
+    @app.exception_handler(AchievementHunterError)
+    async def app_error(request: Request, error: Exception) -> Response:
+        return error_page(request, str(error), 502)
+
+    @app.exception_handler(httpx.HTTPError)
+    async def network_error(request: Request, _: Exception) -> Response:
+        return error_page(request, "Couldn't reach Xbox Live. Check your connection.", 502)
+
+    @app.get("/", response_class=HTMLResponse)
+    def dashboard(request: Request) -> Response:
+        if not backend.is_signed_in():
+            return RedirectResponse("/login", status_code=303)
+        profile, titles = state.overview()
+        return templates.TemplateResponse(
+            request,
+            "dashboard.html",
+            {
+                "profile": profile,
+                "titles": titles,
+                "stats": DashboardStats.from_overview(profile, titles),
+            },
+        )
+
+    @app.get("/games/{title_id}", response_class=HTMLResponse)
+    def game(request: Request, title_id: str) -> Response:
+        if not backend.is_signed_in():
+            return RedirectResponse("/login", status_code=303)
+        profile, titles = state.overview()
+        title = next((t for t in titles if t.title_id == title_id), None)
+        if title is None:
+            return error_page(request, "That game isn't in your history.", 404)
+        achievements = sort_for_display(backend.client().achievements(title))
+        unlocked = [a for a in achievements if a.is_unlocked]
+        return templates.TemplateResponse(
+            request,
+            "game.html",
+            {
+                "profile": profile,
+                "title": title,
+                "achievements": achievements,
+                "unlocked_count": len(unlocked),
+                "earned_gamerscore": sum(a.gamerscore for a in unlocked),
+                "total_gamerscore": sum(a.gamerscore for a in achievements),
+            },
+        )
+
+    @app.get("/login", response_class=HTMLResponse)
+    def login_page(request: Request) -> Response:
+        if backend.is_signed_in():
+            return RedirectResponse("/", status_code=303)
+        return templates.TemplateResponse(request, "login.html")
+
+    @app.post("/login/start", dependencies=[Depends(require_same_origin)])
+    def login_start() -> JSONResponse:
+        try:
+            code = backend.start_device_login()
+        except AuthError as error:
+            return JSONResponse({"message": str(error)}, status_code=502)
+        state.pending_login = code
+        return JSONResponse(
+            {
+                "user_code": code.user_code,
+                "verification_uri": code.verification_uri,
+                "interval": code.interval,
+            }
+        )
+
+    @app.post("/login/poll", dependencies=[Depends(require_same_origin)])
+    def login_poll() -> JSONResponse:
+        code = state.pending_login
+        if code is None:
+            return JSONResponse(
+                {"status": "error", "message": "No sign-in in progress."}, status_code=409
+            )
+        try:
+            status = backend.poll_device_login(code)
+        except AuthError as error:
+            state.pending_login = None
+            return JSONResponse({"status": "error", "message": str(error)}, status_code=400)
+        if status is DeviceLoginStatus.COMPLETE:
+            state.pending_login = None
+            state.clear_cache()
+        return JSONResponse({"status": status.value})
+
+    @app.post("/refresh", dependencies=[Depends(require_same_origin)])
+    def refresh() -> Response:
+        state.clear_cache()
+        return RedirectResponse("/", status_code=303)
+
+    @app.post("/logout", dependencies=[Depends(require_same_origin)])
+    def logout() -> Response:
+        backend.sign_out()
+        state.clear_cache()
+        return RedirectResponse("/login", status_code=303)
+
+    return app
+
+
+def create_default_app() -> FastAPI:
+    """Factory used by `achievement-hunter serve` (uvicorn --factory)."""
+    http = make_http_client()
+    return create_app(XboxSession(http, KeyringTokenStore()), on_shutdown=http.close)
