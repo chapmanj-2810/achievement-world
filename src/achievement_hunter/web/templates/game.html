@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, mythic_label, rarity, achievement_menu, hall_of_fame_badge with context %}
+{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, mythic_label, rarity, achievement_menu, hall_of_fame_badge, select_wrapper with context %}
 {% block title %}{{ title.name }} · Achievement Hunter{% endblock %}
 {% block page %}game{% endblock %}
 {% block content %}
@@ -21,9 +21,10 @@
     {% if details.description %}<p class="game-description">{{ details.description }}</p>{% endif %}
     <div class="game-card-meta">{{ platform(title) }}{% if title.is_mythic %}{{ mythic_label() }}{% endif %}{% if title.last_played %}<span class="muted">Last played {{ title.last_played|date }}</span>{% endif %}</div>
     {% set percent = (100 * unlocked_count / achievements|length) if achievements else 0 %}
-    {{ meter(percent, "Achievements unlocked") }}
+    {% set all_unlocked = achievements and unlocked_count == achievements|length %}
+    {% if not all_unlocked %}{{ meter(percent, "Achievements unlocked") }}{% endif %}
     <p class="figures">
-      {% if achievements and unlocked_count == achievements|length %}{{ completed() }}{% endif %}
+      {% if all_unlocked %}{{ completed() }}{% endif %}
       <span><strong>{{ unlocked_count }}</strong> / {{ achievements|length }} achievements</span>
       {% call gamerscore(none, total_gamerscore, class="gs muted") %}<strong>{{ earned_gamerscore|number }}</strong>{% endcall %}
     </p>
@@ -42,11 +43,11 @@
     <button type="button" data-filter="unlocked" aria-pressed="false">Unlocked</button>
     <button type="button" data-filter="locked" aria-pressed="false">Locked</button>
   </div>
-  <select aria-label="Sort achievements" data-achievement-sort>
+  {% call select_wrapper() %}<select aria-label="Sort achievements" data-achievement-sort>
     <option value="default">Unlocked first</option>
     <option value="rarest">Rarest first</option>
     <option value="common">Most common first</option>
-  </select>
+  </select>{% endcall %}
 </div>
 <ul class="achievement-list" data-achievements>
   {% for a in achievements %}

@@ -12,10 +12,12 @@
 <progress class="meter" max="100" value="{{ percent }}" aria-label="{{ label }}">{{ percent|round|int }}%</progress>
 {%- endmacro %}
 
-{% macro platform(title) -%}
+{# Platform badge; with show_play_on, also whether a 360 game plays on current consoles. #}
+{% macro platform(title, show_play_on=true) -%}
 {%- if title.generation == XBOX_360 -%}
 <span class="badge">Xbox 360</span>
-{%- if title.play_on == PlayOn.SERIES -%}
+{%- if not show_play_on -%}
+{%- elif title.play_on == PlayOn.SERIES -%}
 <span class="badge badge-bc" title="Plays on Xbox Series X|S and Xbox One">{{ icon("check") }}Backward compatible</span>
 {%- elif title.play_on == PlayOn.XBOX_360 -%}
 <span class="badge badge-360-only" title="Needs an Xbox 360">{{ icon("cross") }}Not backward compatible</span>
@@ -96,6 +98,25 @@
     {% if a.unlocked_by_percent is not none %}<p><strong>{{ a.unlocked_by_percent|percent }}</strong> <span class="muted">of gamers unlocked this</span></p>{% endif %}
   </div>
 </a>
+{%- endmacro %}
+
+{# A dropdown of checkboxes that filters the game grid. Nothing ticked means no filter.
+   app.js updates the button text ("All platforms", "Xbox 360", "2 platforms"). #}
+{% macro filter_dropdown(key, label, all_text, noun, options) -%}
+<details class="menu dropdown" data-menu data-filter-group="{{ key }}" data-all="{{ all_text }}" data-noun="{{ noun }}">
+  <summary class="dropdown-button"><span class="visually-hidden">{{ label }}: </span><span data-filter-summary>{{ all_text }}</span></summary>
+  <fieldset class="menu-items dropdown-items">
+    <legend class="visually-hidden">{{ label }}</legend>
+    {% for value, text in options %}
+    <label class="menu-item dropdown-option"><input type="checkbox" value="{{ value }}">{{ text }}</label>
+    {% endfor %}
+  </fieldset>
+</details>
+{%- endmacro %}
+
+{# A native select with our own chevron, set in from the border. #}
+{% macro select_wrapper() -%}
+<span class="select">{{ caller() }}</span>
 {%- endmacro %}
 
 {# Previous / next arrows for a one-row carousel; app.js shows them when the row overflows. #}
