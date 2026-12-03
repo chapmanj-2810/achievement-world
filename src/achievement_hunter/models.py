@@ -82,6 +82,14 @@ class TitleProgress:
 
 
 @dataclass(frozen=True, slots=True)
+class TitleDetails:
+    """Store details for a game page. Either may be missing (e.g. delisted 360 games)."""
+
+    description: str | None = None
+    screenshot_url: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Achievement:
     id: str
     name: str

@@ -12,8 +12,10 @@ from achievement_hunter.xbox_client import (
     ACHIEVEMENTS_URL,
     PROFILE_URL,
     TITLE_ACHIEVEMENTS_URL,
+    TITLE_DETAILS_URL,
     TITLE_HISTORY_URL,
     XboxClient,
+    _brief,
 )
 
 XUID = "2535"
@@ -250,3 +252,69 @@ def test_placeholder_unlock_dates_mean_unknown_time(client: XboxClient) -> None:
     (achievement,) = client.achievements(title("111", Generation.XBOX_360))
     assert achievement.is_unlocked
     assert achievement.unlocked_at is None
+
+
+@respx.mock
+def test_title_details_prefers_short_description_and_first_screenshot(
+    client: XboxClient,
+) -> None:
+    shot = "http://store-images.s-microsoft.com/image/apps.1.shot"
+    respx.get(TITLE_DETAILS_URL.format(xuid=XUID, title_id="1")).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "titles": [
+                    {
+                        "detail": {"shortDescription": "Brief.", "description": "Long.\nMore."},
+                        "images": [
+                            {"type": "BoxArt", "url": "http://img.example/box"},
+                            {"type": "Screenshot", "url": shot},
+                            {"type": "Screenshot", "url": "http://img.example/second"},
+                        ],
+                    }
+                ]
+            },
+        )
+    )
+    details = client.title_details("1")
+    assert details.description == "Brief."
+    assert details.screenshot_url == (
+        "https://store-images.s-microsoft.com/image/apps.1.shot?w=1600"
+    )
+
+
+@respx.mock
+def test_title_details_for_delisted_360_game(client: XboxClient) -> None:
+    respx.get(TITLE_DETAILS_URL.format(xuid=XUID, title_id="1")).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "titles": [
+                    {
+                        "detail": {
+                            "description": "The Games on Demand version supports English. "
+                            "Explore Skyrim.\nBuy now."
+                        },
+                        "images": [{"type": "WideBackgroundImage", "url": "http://img.example/bg"}],
+                    }
+                ]
+            },
+        )
+    )
+    details = client.title_details("1")
+    assert details.description == "Explore Skyrim."
+    assert details.screenshot_url is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("One. Two.", "One. Two."),
+        ("A" * 450, "A" * 400 + "…"),
+        ("Short sentence. " + "x" * 450, "Short sentence."),
+    ],
+)
+def test_brief(text: str | None, expected: str | None) -> None:
+    assert _brief(text) == expected

@@ -4,9 +4,11 @@ Bound to localhost by `achievement-hunter serve`. Tokens stay server-side (in th
 keychain); the browser only ever sees rendered achievement data.
 """
 
+import logging
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -28,6 +30,7 @@ from achievement_hunter.models import (
     Generation,
     PlayOn,
     Profile,
+    TitleDetails,
     TitleProgress,
     sort_for_display,
 )
@@ -48,10 +51,23 @@ SECURITY_HEADERS = {
 }
 
 
+logger = logging.getLogger(__name__)
+
+
+def _details_or_empty(xbox: "XboxReader", title_id: str) -> TitleDetails:
+    """Description and screenshot are nice-to-haves: never fail the page over them."""
+    try:
+        return xbox.title_details(title_id)
+    except (AchievementHunterError, httpx.HTTPError):
+        logger.warning("Couldn't load store details for title %s", title_id, exc_info=True)
+        return TitleDetails()
+
+
 class XboxReader(Protocol):
     def profile(self) -> Profile: ...
     def title_history(self) -> list[TitleProgress]: ...
     def achievements(self, title: TitleProgress) -> list[Achievement]: ...
+    def title_details(self, title_id: str) -> TitleDetails: ...
 
 
 class Backend(Protocol):
@@ -184,7 +200,12 @@ def create_app(backend: Backend, on_shutdown: Callable[[], None] | None = None) 
         title = next((t for t in titles if t.title_id == title_id), None)
         if title is None:
             return error_page(request, "That game isn't in your history.", 404)
-        achievements = sort_for_display(backend.client().achievements(title))
+        xbox = backend.client()
+        # Fetch store details alongside achievements; both are separate Xbox requests.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            details = pool.submit(_details_or_empty, xbox, title.title_id)
+            achievements = sort_for_display(xbox.achievements(title))
+            details_result = details.result()
         unlocked = [a for a in achievements if a.is_unlocked]
         return templates.TemplateResponse(
             request,
@@ -192,6 +213,7 @@ def create_app(backend: Backend, on_shutdown: Callable[[], None] | None = None) 
             {
                 "profile": profile,
                 "title": title,
+                "details": details_result,
                 "achievements": achievements,
                 "unlocked_count": len(unlocked),
                 "earned_gamerscore": sum(a.gamerscore for a in unlocked),
