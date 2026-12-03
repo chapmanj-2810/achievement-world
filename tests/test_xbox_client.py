@@ -1,0 +1,206 @@
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+import pytest
+import respx
+
+from achievement_hunter.errors import XboxApiError
+from achievement_hunter.models import Generation, Profile, TitleProgress
+from achievement_hunter.xbox_auth import XboxCredentials
+from achievement_hunter.xbox_client import (
+    ACHIEVEMENTS_URL,
+    PROFILE_URL,
+    TITLE_ACHIEVEMENTS_URL,
+    TITLE_HISTORY_URL,
+    XboxClient,
+)
+
+XUID = "2535"
+NEVER = "0001-01-01T00:00:00Z"
+
+
+def title(title_id: str, generation: Generation) -> TitleProgress:
+    return TitleProgress(
+        title_id=title_id,
+        name="Game",
+        generation=generation,
+        current_achievements=0,
+        total_achievements=0,
+        current_gamerscore=0,
+        total_gamerscore=0,
+        progress_percentage=0,
+        last_played=None,
+    )
+
+
+def modern_achievement(id_: str, state: str, unlocked: str = NEVER, **extra: Any) -> dict[str, Any]:
+    return {
+        "id": id_,
+        "name": f"Achievement {id_}",
+        "description": "Unlocked description",
+        "lockedDescription": "Locked description",
+        "progressState": state,
+        "progression": {"requirements": [], "timeUnlocked": unlocked},
+        "rewards": [{"type": "Gamerscore", "value": "15", "valueType": "Int"}],
+        "isSecret": False,
+        **extra,
+    }
+
+
+def legacy_achievement(id_: int, *, unlocked: bool = False, gamerscore: int = 10) -> dict[str, Any]:
+    return {
+        "id": id_,
+        "titleId": 1,
+        "name": f"Legacy {id_}",
+        "description": "Unlocked description",
+        "lockedDescription": "Locked description",
+        "gamerscore": gamerscore,
+        "unlocked": unlocked,
+        "isSecret": False,
+        "timeUnlocked": "2010-06-01T12:00:00Z" if unlocked else NEVER,
+    }
+
+
+@pytest.fixture
+def client(http: httpx.Client, credentials: XboxCredentials) -> XboxClient:
+    return XboxClient(http, credentials)
+
+
+@respx.mock
+def test_profile(client: XboxClient) -> None:
+    route = respx.get(PROFILE_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "profileUsers": [
+                    {
+                        "id": XUID,
+                        "settings": [
+                            {"id": "Gamertag", "value": "Tester"},
+                            {"id": "Gamerscore", "value": "65900"},
+                        ],
+                    }
+                ]
+            },
+        )
+    )
+    assert client.profile() == Profile(xuid=XUID, gamertag="Tester", gamerscore=65900)
+    assert route.calls.last.request.headers["Authorization"] == "XBL3.0 x=uhs123;xsts-token"
+
+
+@respx.mock
+def test_title_history(client: XboxClient) -> None:
+    respx.get(TITLE_HISTORY_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "titles": [
+                    {
+                        "titleId": "111",
+                        "name": "Old Game",
+                        "achievement": {
+                            "currentAchievements": 8,
+                            "totalAchievements": 44,
+                            "currentGamerscore": 150,
+                            "totalGamerscore": 1000,
+                            "progressPercentage": 15.0,
+                            "sourceVersion": 1,
+                        },
+                        "titleHistory": {"lastTimePlayed": "2026-11-30T20:15:00.1230000Z"},
+                    },
+                    {"titleId": "222", "name": "App With No Achievements"},
+                ]
+            },
+        )
+    )
+    old, app = client.title_history()
+
+    assert old.generation is Generation.XBOX_360
+    assert (old.current_achievements, old.total_achievements) == (8, 44)
+    assert old.last_played == datetime(2026, 11, 30, 20, 15, 0, 123000, tzinfo=UTC)
+    assert app.generation is Generation.MODERN
+    assert app.total_achievements == 0
+    assert app.last_played is None
+
+
+@respx.mock
+def test_modern_achievements(client: XboxClient) -> None:
+    route = respx.get(ACHIEVEMENTS_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "achievements": [
+                    modern_achievement("1", "Achieved", "2025-01-27T14:08:17.2890000Z"),
+                    modern_achievement("2", "NotStarted"),
+                ],
+                "pagingInfo": {"continuationToken": None, "totalRecords": 2},
+            },
+        )
+    )
+    unlocked, locked = client.achievements(title("999", Generation.MODERN))
+
+    assert route.calls.last.request.headers["x-xbl-contract-version"] == "2"
+    assert unlocked.is_unlocked
+    assert unlocked.unlocked_at == datetime(2025, 1, 27, 14, 8, 17, 289000, tzinfo=UTC)
+    assert unlocked.description == "Unlocked description"
+    assert unlocked.gamerscore == 15
+    assert not locked.is_unlocked
+    assert locked.unlocked_at is None
+    assert locked.description == "Locked description"
+
+
+@respx.mock
+def test_modern_achievements_follow_continuation_token(client: XboxClient) -> None:
+    route = respx.get(ACHIEVEMENTS_URL.format(xuid=XUID)).mock(
+        side_effect=[
+            httpx.Response(
+                200,
+                json={
+                    "achievements": [modern_achievement("1", "NotStarted")],
+                    "pagingInfo": {"continuationToken": "page2"},
+                },
+            ),
+            httpx.Response(
+                200,
+                json={
+                    "achievements": [modern_achievement("2", "NotStarted")],
+                    "pagingInfo": {"continuationToken": None},
+                },
+            ),
+        ]
+    )
+    assert [a.id for a in client.achievements(title("999", Generation.MODERN))] == ["1", "2"]
+    assert route.calls.last.request.url.params["continuationToken"] == "page2"
+
+
+@respx.mock
+def test_xbox_360_achievements_merge_unlocked_into_full_list(client: XboxClient) -> None:
+    # /titleachievements lists all achievements but never marks them unlocked.
+    respx.get(TITLE_ACHIEVEMENTS_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(
+            200, json={"achievements": [legacy_achievement(1), legacy_achievement(2)]}
+        )
+    )
+    unlocked_route = respx.get(ACHIEVEMENTS_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(
+            200, json={"achievements": [legacy_achievement(2, unlocked=True)]}
+        )
+    )
+
+    first, second = client.achievements(title("111", Generation.XBOX_360))
+
+    assert unlocked_route.calls.last.request.headers["x-xbl-contract-version"] == "1"
+    assert not first.is_unlocked
+    assert first.description == "Locked description"
+    assert second.is_unlocked
+    assert second.unlocked_at == datetime(2010, 6, 1, 12, tzinfo=UTC)
+    assert second.gamerscore == 10
+
+
+@respx.mock
+def test_http_error_raises_xbox_api_error(client: XboxClient) -> None:
+    respx.get(PROFILE_URL.format(xuid=XUID)).mock(return_value=httpx.Response(503))
+    with pytest.raises(XboxApiError) as excinfo:
+        client.profile()
+    assert excinfo.value.status_code == 503
