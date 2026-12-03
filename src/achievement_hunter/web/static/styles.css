@@ -42,13 +42,28 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 [hidden] { display: none !important; }
 .muted { color: var(--ink-2); }
 
+/* Icons (static/icons.svg): line icons that take the surrounding text colour and size. */
+.icon {
+  width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.14em;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.badge, .completed, .console-note, .back, .saved, .status, .gs, .brand, .secret-toggle > span {
+  display: inline-flex; align-items: center; gap: 0.3em;
+}
+.gs { gap: 0.25em; font-variant-numeric: tabular-nums; }
+.gs-strong { font-weight: 700; }
+.icon-gs { stroke-width: 2.2; }
+.status-unlocked .icon { color: var(--success-ink); }
+.badge-mythic .icon { color: var(--mythic); }
+
 /* Layout */
 .topbar {
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
   padding: 0.75rem 1.5rem; background: var(--surface); border-bottom: 1px solid var(--border);
   position: sticky; top: 0; z-index: 1;
 }
-.brand { font-weight: 700; text-decoration: none; }
+.brand { font-weight: 700; text-decoration: none; gap: 0.4em; }
+.brand-icon { width: 1.35em; height: 1.35em; color: var(--accent); }
 .topbar-actions { display: flex; align-items: center; gap: 0.5rem; }
 .topbar-actions form { margin: 0; }
 .topbar-actions a.button-quiet { text-decoration: none; }
@@ -79,6 +94,7 @@ input[type="search"], select {
 .tile-label { color: var(--ink-2); font-size: 0.9rem; }
 .tile-value { font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tile-hero .tile-value { font-size: 2.5rem; }
+.tile-value .icon-gs { width: 0.8em; height: 0.8em; color: var(--accent); }
 
 /* Filters */
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
@@ -124,7 +140,7 @@ input[type="search"], select {
 .game-card a:hover { transform: translateY(-2px); border-color: var(--ink-2); }
 .art { position: relative; }
 .game-card .art-image, .art-placeholder { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--accent-track); display: block; }
-.art-placeholder { display: grid; place-items: center; font-size: 3rem; }
+.art-placeholder { display: grid; place-items: center; font-size: 3rem; color: var(--ink-2); }
 .game-card-body { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; flex: 1; }
 .game-card h3 { font-size: 1rem; }
 .game-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; font-size: 0.85rem; }
@@ -225,6 +241,7 @@ input[type="search"], select {
   .game-hero { flex-direction: column; align-items: flex-start; }
   /* Stacked layout: text spans the full width, so wash the backdrop evenly. */
   .game-hero:has(.hero-backdrop)::before { background: color-mix(in srgb, var(--surface) 88%, transparent); }
+  .tile-hero { grid-column: 1 / -1; }  /* headline gamerscore gets its own row */
   .topbar { padding: 0.75rem 1rem; }
   .container { padding: 1rem; }
   /* The gamerpic stands in for the gamertag; keep the name for screen readers. */
@@ -239,7 +256,7 @@ input[type="search"], select {
   .brand-name {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
-  .brand { font-size: 1.4rem; }
+  .brand { font-size: 1.1rem; }
   .topbar-actions { gap: 0.35rem; }
   .topbar-actions .button-quiet { padding: 0.45rem 0.65rem; white-space: nowrap; }
 }

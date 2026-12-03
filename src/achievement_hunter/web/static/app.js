@@ -136,7 +136,8 @@ function initSecrets() {
     const toggle = row.querySelector("[data-secret-toggle]");
     const setRevealed = (revealed) => {
       toggle.setAttribute("aria-expanded", String(revealed));
-      toggle.textContent = revealed ? "Hide" : "Reveal";
+      toggle.querySelector('[data-when="hidden"]').hidden = revealed;
+      toggle.querySelector('[data-when="shown"]').hidden = !revealed;
       row.classList.toggle("is-revealed", revealed);
       row.querySelectorAll("[data-secret-cover]").forEach((el) => (el.hidden = revealed));
       row.querySelectorAll("[data-secret-content]").forEach((el) => (el.hidden = !revealed));

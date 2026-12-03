@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -15,6 +16,16 @@ from achievement_hunter.models import (
 from achievement_hunter.web.app import create_app
 
 ORIGIN = {"origin": "http://localhost"}
+ICON = re.compile(
+    r'<svg class="icon[^"]*" (?:role="img" aria-label="([^"]+)"|aria-hidden="true")'
+    r' focusable="false"><use href="[^"]*/static/icons\.svg#([\w-]+)"></use></svg>'
+)
+
+
+def page(client: TestClient, path: str) -> str:
+    """The page's HTML with each icon shown as [name], or [name:label] if it has a label."""
+    html = client.get(path).text
+    return ICON.sub(lambda m: f"[{m[2]}:{m[1]}]" if m[1] else f"[{m[2]}]", html)
 
 
 def make_title(
@@ -146,7 +157,7 @@ def test_dashboard(client: TestClient) -> None:
     assert "Tester" in html
     assert "65,900" in html
     assert "Borderlands 2" in html
-    assert "✓ Completed" in html  # Serious Sam is 100%
+    assert "[check]Completed" in page(client, "/")  # Serious Sam is 100%
     assert 'href="/games/1"' in html
 
 
@@ -164,7 +175,7 @@ def test_overview_is_cached_until_refresh(backend: FakeBackend, client: TestClie
 def test_game_page_orders_unlocked_first(client: TestClient) -> None:
     html = client.get("/games/1").text
     assert "1</strong> / 3 achievements" in html
-    assert "5</strong> / 35 G" in html
+    assert "[gamerscore:Gamerscore]<strong>5</strong> / 35</span>" in page(client, "/games/1")
     assert html.index("Got it") < html.index("Locked one")
 
 
@@ -175,7 +186,7 @@ def test_locked_secrets_are_hidden_until_clicked(client: TestClient) -> None:
     # The real details are in the page, but hidden until the Reveal toggle is used.
     assert '<div id="secret-b" hidden data-secret-content>' in secret
     assert "Spoiler!" in secret
-    assert 'aria-controls="secret-b" data-secret-toggle>Reveal</button>' in secret
+    assert 'data-secret-toggle><span data-when="hidden">' in secret
     assert html.count("data-secret>") == 1  # unlocked and non-secret rows are untouched
 
 
@@ -203,7 +214,7 @@ def test_settings_page(client: TestClient) -> None:
     client.post("/settings", data={"always_show_secrets": "true"}, headers=ORIGIN)
     html = client.get("/settings?saved=1").text
     assert 'value="true" checked>' in html
-    assert "✓ Saved" in html
+    assert "[check]Saved" in page(client, "/settings?saved=1")
 
 
 def test_settings_require_sign_in_and_same_origin(backend: FakeBackend, client: TestClient) -> None:
@@ -331,21 +342,21 @@ def test_dashboard_marks_mythic_games(client: TestClient) -> None:
 
 
 def test_game_page_marks_mythic(client: TestClient) -> None:
-    html = client.get("/games/1").text
+    html = page(client, "/games/1")
     assert 'class="game-hero is-mythic"' in html
-    assert "★ Mythic" in html
+    assert "[star]Mythic" in html
 
 
 def test_game_page_for_non_mythic_game(client: TestClient) -> None:
     html = client.get("/games/3").text
     assert "is-mythic" not in html
-    assert "★ Mythic" not in html
+    assert "[star]Mythic" not in page(client, "/games/3")
 
 
 def test_dashboard_marks_backward_compatibility(client: TestClient) -> None:
-    html = client.get("/").text
-    assert html.count("✓ Backward compatible<") == 2
-    assert html.count("✕ Not backward compatible<") == 1
+    html = page(client, "/")
+    assert html.count("[check]Backward compatible<") == 2
+    assert html.count("[cross]Not backward compatible<") == 1
     assert 'data-play-on="xbox360"' in html
     assert html.count('data-play-on="series"') == 2
 
@@ -400,3 +411,25 @@ def test_store_screenshot_skips_fallback_source(backend: FakeBackend) -> None:
     client = TestClient(create_app(backend, screenshots=screenshots), base_url="http://localhost")
     client.get("/games/1")
     assert screenshots.asked == []
+
+
+def test_gamerscore_symbol_next_to_every_gamerscore(client: TestClient) -> None:
+    dashboard = page(client, "/")
+    assert '<span class="gs tile-value">[gamerscore:Gamerscore]65,900</span>' in dashboard
+    assert '<span class="gs muted">[gamerscore:Gamerscore]560 / 690</span>' in dashboard
+    game = page(client, "/games/1")
+    assert '<span class="gs gs-strong">[gamerscore:Gamerscore]20</span>' in game
+
+
+def test_no_emoji_left_in_pages(client: TestClient) -> None:
+    pictographs = re.compile("[\U0001f000-\U0001ffff\u2600-\u27bf\u2b50]")
+    for path in ["/", "/games/1", "/games/2", "/settings"]:
+        assert not pictographs.findall(client.get(path).text), path
+
+
+def test_status_and_placeholder_icons(client: TestClient) -> None:
+    game = page(client, "/games/1")
+    assert '<span class="status">[lock]Locked</span>' in game
+    assert '<span class="status status-unlocked">[trophy]01 Mar 2024</span>' in game
+    assert "data-secret-cover>[eye-off]</div>" in game
+    assert "[arrow-left]All games" in game
