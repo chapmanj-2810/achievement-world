@@ -57,16 +57,95 @@ export async function fakeMicrosoftAndXbox(page: Page, { cancel = false } = {}) 
     }),
   );
   await page.route("**/relay/titlehub.xboxlive.com/**", (route) =>
-    route.fulfill({ json: TITLE_HISTORY }),
+    route.fulfill({
+      json: route.request().url().includes("/titlehistory/")
+        ? TITLE_HISTORY
+        : route.request().url().includes("titleid(1)")
+          ? STORE_DETAILS
+          : { titles: [] }, // the others aren't sold any more
+    }),
   );
+  await page.route("**/relay/achievements.xboxlive.com/**", (route) => {
+    const url = new URL(route.request().url());
+    const is360 = url.searchParams.get("titleId") === "1161889913";
+    if (!is360) return route.fulfill({ json: { achievements: MODERN_ACHIEVEMENTS } });
+    return route.fulfill({
+      json: {
+        achievements: url.pathname.endsWith("/titleachievements")
+          ? LEGACY_ACHIEVEMENTS
+          : LEGACY_ACHIEVEMENTS.filter((a) => a.timeUnlocked),
+      },
+    });
+  });
   for (const images of [
     "https://images-eds-ssl.xboxlive.com/**",
+    "https://image-ssl.xboxlive.com/**",
     "https://store-images.s-microsoft.com/**",
     "**/relay/download.xbox.com/**",
   ]) {
-    await page.route(images, (route) => route.fulfill({ body: PIXEL, contentType: "image/png" }));
+    await page.route(images, (route) =>
+      route.fulfill({
+        // A Marketplace background has to be a real size to be worth showing.
+        body: route.request().url().endsWith("/background.jpg") ? BACKGROUND : PIXEL,
+        contentType: "image/png",
+      }),
+    );
   }
 }
+
+const BACKGROUND = Buffer.concat([PIXEL, Buffer.alloc(40_000)]);
+
+const STORE_DETAILS = {
+  titles: [
+    {
+      name: "Halo Infinite",
+      detail: { shortDescription: "Master Chief returns in the most expansive Halo yet." },
+      images: [{ type: "Screenshot", url: "http://store-images.s-microsoft.com/image/shot" }],
+    },
+  ],
+};
+
+const modern = (
+  id: string,
+  name: string,
+  unlocked: string | null,
+  percent: number,
+  extra: Record<string, unknown> = {},
+) => ({
+  id,
+  name,
+  description: `${name}: done.`,
+  lockedDescription: `${name}: how to.`,
+  progressState: unlocked ? "Achieved" : "NotStarted",
+  progression: { timeUnlocked: unlocked },
+  rewards: [{ type: "Gamerscore", value: "50" }],
+  mediaAssets: [{ type: "Icon", url: `https://images-eds-ssl.xboxlive.com/image?url=${id}` }],
+  rarity: { currentPercentage: percent },
+  ...extra,
+});
+
+const MODERN_ACHIEVEMENTS = [
+  modern("1", "First Steps", "2026-11-01T20:00:00Z", 80),
+  modern("2", "Legendary", "2026-11-30T20:00:00Z", 0.5),
+  modern("3", "Collector", null, 5),
+  modern("4", "The Twist", null, 30, {
+    isSecret: true,
+    lockedDescription: "This is a secret achievement.",
+    description: "Learn who you really are.",
+  }),
+];
+
+const LEGACY_ACHIEVEMENTS = [
+  {
+    id: 1,
+    titleId: 1161889913,
+    name: "Rookie",
+    gamerscore: 10,
+    imageId: 1,
+    timeUnlocked: "1753-01-01T00:00:00Z",
+  },
+  { id: 2, titleId: 1161889913, name: "Champion", gamerscore: 30, imageId: 2 },
+];
 
 export const TITLE_HISTORY = {
   titles: [

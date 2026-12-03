@@ -4,8 +4,10 @@ import { beginSignIn } from "../auth/microsoft";
 import { type GameFilters, NO_FILTERS } from "../games";
 import { type AppState, EXPIRED_MESSAGE, explain, type Library, type Overview } from "../session";
 import type { Profile } from "../xbox/api";
+import type { Title } from "../xbox/titles";
 import { Icon } from "./components";
-import { GamePlaceholder, GamesPage } from "./GamesPage";
+import { GamePage } from "./GamePage";
+import { GamesPage } from "./GamesPage";
 
 const TOAST_MS = 4000;
 
@@ -144,11 +146,13 @@ function useMenusClose() {
 }
 
 function Page({
+  library,
   path,
   overview,
   filters,
   onFilters,
 }: {
+  library: Library;
   path: string;
   overview: Overview;
   filters: GameFilters;
@@ -160,7 +164,11 @@ function Page({
   useEffect(() => {
     document.title = `${heading} · Achievement World`;
   }, [heading]);
-  if (gameId) return <GamePlaceholder title={title} />;
+  const loadAchievements = useCallback((t: Title) => library.achievements(t), [library]);
+  const loadDetails = useCallback((t: Title) => library.details(t), [library]);
+  if (gameId) {
+    return <GamePage title={title} loadAchievements={loadAchievements} loadDetails={loadDetails} />;
+  }
   return <GamesPage titles={overview.titles} filters={filters} onFilters={onFilters} />;
 }
 
@@ -224,7 +232,13 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
     );
   else
     content = (
-      <Page path={path} overview={state.overview} filters={filters} onFilters={setFilters} />
+      <Page
+        library={library}
+        path={path}
+        overview={state.overview}
+        filters={filters}
+        onFilters={setFilters}
+      />
     );
 
   return (
