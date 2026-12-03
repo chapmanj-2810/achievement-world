@@ -1,8 +1,9 @@
 # Security headers for every page, applied by Cloudflare Pages.
 # connect-src lists the only places the app talks to directly; everything else goes
-# through the relay on this site. Images come from Xbox's image servers.
+# through the relay on this site. Images come from Xbox's and the Microsoft Store's image
+# servers (old Xbox 360 box art comes through the relay).
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://images-eds-ssl.xboxlive.com https://*.xboxlive.com; font-src 'self'; connect-src 'self' https://login.microsoftonline.com https://user.auth.xboxlive.com https://xsts.auth.xboxlive.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://*.xboxlive.com https://store-images.s-microsoft.com https://store-images.microsoft.com; font-src 'self'; connect-src 'self' https://login.microsoftonline.com https://user.auth.xboxlive.com https://xsts.auth.xboxlive.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   Permissions-Policy: camera=(), microphone=(), geolocation=()

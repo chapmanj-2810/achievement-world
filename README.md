@@ -23,6 +23,8 @@ npm run test:e2e     # end-to-end tests in Chrome, with Microsoft and Xbox faked
 browser/
   src/auth/          Microsoft sign-in (PKCE) and the Xbox pass, kept in IndexedDB
   src/xbox/          Xbox data requests, through the relay
+  src/session.ts     Start-up, and your profile and games kept on the device
+  src/games.ts       Games page search, filters and sorting
   src/ui/            Screens (Preact)
   functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox
   public/            Styles, fonts, icons and security headers
@@ -31,6 +33,11 @@ browser/
 Merging to `main` deploys it, once CI passes. Deploys use the `CLOUDFLARE_API_TOKEN`
 (Cloudflare Pages: Edit, made 2026-12-03, **expires after a year**) and
 `CLOUDFLARE_ACCOUNT_ID` repository secrets.
+
+So far it has sign-in and the Games page. Your games are kept on the device, so the app
+opens instantly; a copy over five minutes old is shown while a new one loads, and
+**Refresh** fetches one straight away. Old Xbox 360 box art is only on plain http, so it
+comes through the relay too (images only, from the Xbox 360 Marketplace).
 
 The Python app below keeps working until the browser version replaces it.
 
@@ -140,7 +147,8 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   matching. Only the game's **name** is
   sent to those services (no Xbox data or tokens, via a separate HTTP client), and results are
   cached in `~/.cache/achievement-world/screenshots.json`. Games with no match get a blurred
-  box-art backdrop. `images-eds.xboxlive.com` only works over plain http.
+  box-art backdrop. `images-eds.xboxlive.com` only works over plain http, but
+  `images-eds-ssl.xboxlive.com` serves the same images over https.
 
 ## Progress over time
 

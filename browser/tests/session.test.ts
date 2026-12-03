@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { beginSignIn, MicrosoftAuth, TOKENS_KEY } from "../src/auth/microsoft";
 import { XBOX_KEY, XboxSession } from "../src/auth/xbox";
-import { startUp } from "../src/session";
+import { FRESH_FOR_MS, Library, OVERVIEW_KEY, type Overview, startUp } from "../src/session";
 import { MemoryStore } from "../src/storage";
 import { gamerpic, relayUrl } from "../src/xbox/api";
 import {
@@ -10,6 +10,7 @@ import {
   json,
   PROFILE,
   SITE,
+  TITLE_HISTORY,
   TOKEN_URL,
   tokenResponse,
   USER_AUTH_URL,
@@ -19,6 +20,7 @@ import {
 
 const NOW = Date.parse("2026-12-03T12:00:00Z");
 const RELAY_PROFILE = `${SITE}/relay/profile.xboxlive.com/users/xuid(2535)/profile/settings`;
+const RELAY_TITLES = `${SITE}/relay/titlehub.xboxlive.com/users/xuid(2535)/titles/titlehistory`;
 
 function setUp(routes: Parameters<typeof fakeFetch>[0]) {
   const store = new MemoryStore();
@@ -27,82 +29,93 @@ function setUp(routes: Parameters<typeof fakeFetch>[0]) {
     [USER_AUTH_URL]: () => json({ Token: "user-token" }),
     [XSTS_URL]: () => xstsResponse(),
     [RELAY_PROFILE]: () => json(PROFILE),
+    [RELAY_TITLES]: () => json(TITLE_HISTORY),
     ...routes,
   });
-  const now = () => NOW;
+  let time = NOW;
+  const now = () => time;
   const session = new XboxSession(new MicrosoftAuth(store, fetcher, now), store, fetcher, now);
-  return { store, fetcher, session };
+  const library = new Library(session, store, fetcher, now);
+  const start = (query = new URLSearchParams(), sessionStorage = fakeSessionStorage()) =>
+    startUp({ library, query, redirectUri: `${SITE}/`, sessionStorage });
+  const later = (ms: number) => {
+    time += ms;
+  };
+  return { store, fetcher, library, start, later };
 }
 
+async function signedIn(store: MemoryStore) {
+  await store.set(TOKENS_KEY, { accessToken: "a", refreshToken: "r", expiresAt: NOW + 3_600_000 });
+}
+
+const overviewOf = (state: Awaited<ReturnType<typeof startUp>>): Overview => {
+  if (state.kind !== "signed-in") throw new Error(`Not signed in: ${JSON.stringify(state)}`);
+  return state.overview;
+};
+
 describe("startUp", () => {
-  it("finishes signing in and shows your profile", async () => {
-    const { store, fetcher, session } = setUp({});
+  it("finishes signing in and loads your profile and games", async () => {
+    const { store, fetcher, start } = setUp({});
     const sessionStorage = fakeSessionStorage();
     const state = new URL(await beginSignIn(`${SITE}/`, sessionStorage)).searchParams.get("state");
     const query = new URLSearchParams({ code: "c", state: state ?? "" });
 
-    expect(
-      await startUp({ session, query, redirectUri: `${SITE}/`, sessionStorage, fetcher }),
-    ).toEqual({
-      kind: "signed-in",
-      profile: {
-        gamertag: "Tester",
-        gamerscore: 65945,
-        gamerpicUrl: "https://images-eds-ssl.xboxlive.com/image?url=abc&w=128&h=128",
-      },
+    const overview = overviewOf(await start(query, sessionStorage));
+
+    expect(overview.profile).toEqual({
+      gamertag: "Tester",
+      gamerscore: 65945,
+      gamerpicUrl: "https://images-eds-ssl.xboxlive.com/image?url=abc&w=128&h=128",
     });
+    expect(overview.titles.map((t) => t.name)).toEqual(["Halo Infinite", "NASCAR 09"]);
+    expect(overview).toMatchObject({ xuid: "2535", fetchedAt: NOW });
     expect(await store.get(TOKENS_KEY)).toBeDefined();
     expect(await store.get(XBOX_KEY)).toBeDefined();
+    expect(await store.get(OVERVIEW_KEY)).toEqual(overview); // kept for next time
     // Xbox data went through the relay, with the Xbox pass.
-    const profileCall = fetcher.mock.calls.find(([url]) => String(url).startsWith("/relay/"));
-    expect(new Headers(profileCall?.[1]?.headers).get("authorization")).toBe(
-      "XBL3.0 x=hash;xsts-token",
-    );
+    const relayed = fetcher.mock.calls.filter(([url]) => String(url).startsWith("/relay/"));
+    expect(relayed).toHaveLength(2);
+    for (const [, init] of relayed) {
+      expect(new Headers(init?.headers).get("authorization")).toBe("XBL3.0 x=hash;xsts-token");
+    }
+  });
+
+  it("opens with your saved games without asking Xbox", async () => {
+    const { store, fetcher, start, later } = setUp({});
+    await signedIn(store);
+    const first = overviewOf(await start());
+    fetcher.mockClear();
+    later(60_000);
+
+    expect(overviewOf(await start())).toEqual(first);
+    expect(fetcher.mock.calls.some(([url]) => String(url).startsWith("/relay/"))).toBe(false);
+  });
+
+  it("doesn't show someone else's saved games", async () => {
+    const { store, start } = setUp({});
+    await signedIn(store);
+    await store.set(OVERVIEW_KEY, { xuid: "someone-else", titles: [], fetchedAt: NOW });
+    expect(overviewOf(await start()).xuid).toBe("2535");
   });
 
   it("asks you to sign in when nothing is saved", async () => {
-    const { session, fetcher } = setUp({});
-    const query = new URLSearchParams();
-    expect(
-      await startUp({
-        session,
-        query,
-        redirectUri: `${SITE}/`,
-        sessionStorage: fakeSessionStorage(),
-        fetcher,
-      }),
-    ).toEqual({ kind: "signed-out" });
+    const { start } = setUp({});
+    expect(await start()).toEqual({ kind: "signed-out" });
   });
 
   it("explains a failed sign-in and starts afresh", async () => {
-    const { session, fetcher } = setUp({});
-    const query = new URLSearchParams({ error: "access_denied" });
-    expect(
-      await startUp({
-        session,
-        query,
-        redirectUri: `${SITE}/`,
-        sessionStorage: fakeSessionStorage(),
-        fetcher,
-      }),
-    ).toEqual({ kind: "signed-out", message: "Sign-in was cancelled." });
+    const { start } = setUp({});
+    expect(await start(new URLSearchParams({ error: "access_denied" }))).toEqual({
+      kind: "signed-out",
+      message: "Sign-in was cancelled.",
+    });
   });
 
-  it("signs you out if Xbox no longer accepts the saved pass", async () => {
-    const { store, session, fetcher } = setUp({ [RELAY_PROFILE]: () => json({}, 401) });
-    await store.set(TOKENS_KEY, {
-      accessToken: "a",
-      refreshToken: "r",
-      expiresAt: NOW + 3_600_000,
-    });
-    const state = await startUp({
-      session,
-      query: new URLSearchParams(),
-      redirectUri: `${SITE}/`,
-      sessionStorage: fakeSessionStorage(),
-      fetcher,
-    });
-    expect(state).toEqual({
+  it("signs you out, forgetting your games, if Xbox no longer accepts the saved pass", async () => {
+    const { store, start } = setUp({ [RELAY_PROFILE]: () => json({}, 401) });
+    await signedIn(store);
+    await store.set(OVERVIEW_KEY, { xuid: "someone-else" });
+    expect(await start()).toEqual({
       kind: "signed-out",
       message: "Your sign-in has run out. Please sign in again.",
     });
@@ -110,24 +123,43 @@ describe("startUp", () => {
   });
 
   it("reports other failures without signing you out", async () => {
-    const { store, session, fetcher } = setUp({ [RELAY_PROFILE]: () => json({}, 503) });
-    await store.set(TOKENS_KEY, {
-      accessToken: "a",
-      refreshToken: "r",
-      expiresAt: NOW + 3_600_000,
-    });
-    const state = await startUp({
-      session,
-      query: new URLSearchParams(),
-      redirectUri: `${SITE}/`,
-      sessionStorage: fakeSessionStorage(),
-      fetcher,
-    });
-    expect(state).toEqual({
+    const { store, start } = setUp({ [RELAY_TITLES]: () => json({}, 503) });
+    await signedIn(store);
+    expect(await start()).toEqual({
       kind: "failed",
       message: "Something went wrong: Xbox Live request failed (503).",
     });
     expect(await store.get(TOKENS_KEY)).toBeDefined();
+  });
+});
+
+describe("Library", () => {
+  it("counts a saved copy as fresh for five minutes", async () => {
+    const { store, library, later } = setUp({});
+    await signedIn(store);
+    const overview = await library.refresh();
+    if (!overview) throw new Error("not signed in");
+    expect(library.isFresh(overview)).toBe(true);
+    later(FRESH_FOR_MS);
+    expect(library.isFresh(overview)).toBe(false);
+  });
+
+  it("refresh fetches a new copy and saves it", async () => {
+    const { store, library, later } = setUp({});
+    await signedIn(store);
+    await library.refresh();
+    later(FRESH_FOR_MS);
+    const again = await library.refresh();
+    expect(again?.fetchedAt).toBe(NOW + FRESH_FOR_MS);
+    expect((await store.get<Overview>(OVERVIEW_KEY))?.fetchedAt).toBe(NOW + FRESH_FOR_MS);
+  });
+
+  it("signing out forgets your games too", async () => {
+    const { store, library } = setUp({});
+    await signedIn(store);
+    await library.refresh();
+    await library.signOut();
+    expect(store.values.size).toBe(0);
   });
 });
 

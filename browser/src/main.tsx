@@ -1,7 +1,7 @@
 import { render } from "preact";
 import { MicrosoftAuth } from "./auth/microsoft";
 import { XboxSession } from "./auth/xbox";
-import { startUp } from "./session";
+import { Library, startUp } from "./session";
 import { deviceStore } from "./storage";
 import { App, redirectUri } from "./ui/App";
 
@@ -10,7 +10,8 @@ const query = new URLSearchParams(location.search);
 if (query.size) history.replaceState(null, "", location.pathname);
 
 const session = new XboxSession(new MicrosoftAuth(deviceStore), deviceStore);
-const initial = startUp({ session, query, redirectUri: redirectUri(), sessionStorage });
+const library = new Library(session, deviceStore);
+const initial = startUp({ library, query, redirectUri: redirectUri(), sessionStorage });
 
 const root = document.getElementById("app");
-if (root) render(<App session={session} initial={initial} />, root);
+if (root) render(<App library={library} initial={initial} />, root);

@@ -66,3 +66,47 @@ export const PROFILE = {
     },
   ],
 };
+
+/** A title history entry, as titlehub sends it, with just what the app reads. */
+export function rawTitle(overrides: Record<string, unknown> = {}, achievement = {}) {
+  return {
+    titleId: "1915865634",
+    name: "Halo Infinite",
+    displayImage: "http://store-images.s-microsoft.com/image/apps.1.2",
+    devices: ["XboxOne", "XboxSeries", "PC"],
+    productIdsWithDeviceTypes: [{ productId: "X", devices: ["XboxSeries"] }],
+    achievement: {
+      currentAchievements: 10,
+      totalAchievements: 0, // modern titles often say 0
+      currentGamerscore: 250,
+      totalGamerscore: 1000,
+      progressPercentage: 25,
+      sourceVersion: 2,
+      isMythic: false,
+      ...achievement,
+    },
+    titleHistory: { lastTimePlayed: "2026-12-01T20:00:00Z" },
+    ...overrides,
+  };
+}
+
+export const TITLE_HISTORY = {
+  titles: [
+    rawTitle(),
+    rawTitle(
+      {
+        titleId: "1161889913",
+        name: "NASCAR 09",
+        displayImage: null,
+        devices: ["Xbox360"],
+        productIdsWithDeviceTypes: null,
+      },
+      { sourceVersion: 1, totalAchievements: 25, currentGamerscore: 40, progressPercentage: 4 },
+    ),
+    // An app: nothing to earn, so it isn't shown.
+    rawTitle(
+      { titleId: "1", name: "Halo Waypoint" },
+      { totalGamerscore: 0, totalAchievements: 0, currentGamerscore: 0 },
+    ),
+  ],
+};

@@ -1,0 +1,105 @@
+import { expect, type Page, test } from "@playwright/test";
+import { collectErrors, fakeMicrosoftAndXbox } from "./fakes";
+
+async function signIn(page: Page) {
+  await fakeMicrosoftAndXbox(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+}
+
+const cardNames = (page: Page) => page.locator(".game-card h3").allTextContents();
+
+test("your games, with search, filters and sorting", async ({ page }) => {
+  const errors = collectErrors(page);
+  await signIn(page);
+
+  await expect(page.getByText("3 games")).toBeVisible();
+  expect(await cardNames(page)).toEqual(["Halo Infinite", "NASCAR 09", "Gears of War"]);
+  const halo = page.locator(".game-card", { hasText: "Halo Infinite" });
+  await expect(halo).toContainText("25%");
+  await expect(halo).toContainText("250 / 1,000");
+  await expect(halo).toContainText("01 Dec 2026");
+  await expect(page.locator(".game-card", { hasText: "Gears of War" })).toContainText("Completed");
+  await expect(page.getByRole("img", { name: "Mythic" })).toHaveCount(1);
+
+  // Every tile's art loads: store art, and old Xbox 360 box art through the relay.
+  const images = page.locator(".game-card img.art-image");
+  await expect(images).toHaveCount(3);
+  await expect(page.locator(".game-card", { hasText: "NASCAR 09" }).locator("img")).toHaveAttribute(
+    "src",
+    "/relay/download.xbox.com/content/images/66acd000-77fe-1000-9115-d80245410879/1033/boxartlg.jpg",
+  );
+  for (const image of await images.all()) {
+    await expect(image).toHaveJSProperty("complete", true);
+    expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  }
+
+  await page.getByRole("searchbox", { name: "Search games" }).fill("halo");
+  await expect(page.getByText("Showing 1 of 3 games")).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search games" }).fill("");
+
+  await page.locator("summary", { hasText: "All platforms" }).click();
+  await page.getByRole("checkbox", { name: "Xbox 360" }).check();
+  await expect(page.locator("summary", { hasText: "Xbox 360" })).toBeVisible();
+  expect(await cardNames(page)).toEqual(["NASCAR 09", "Gears of War"]);
+  await page.keyboard.press("Escape"); // closes the dropdown
+
+  await page.getByRole("combobox", { name: "Sort by" }).selectOption("gamerscore");
+  expect(await cardNames(page)).toEqual(["Gears of War", "NASCAR 09"]);
+
+  await page.locator("summary", { hasText: "Any status" }).click();
+  await page.getByRole("checkbox", { name: "Not Mythic yet" }).check();
+  await page.getByRole("heading", { name: "Your games" }).click(); // clicking away closes it
+  await expect(page.getByRole("checkbox", { name: "Not Mythic yet" })).toBeHidden();
+  expect(await cardNames(page)).toEqual(["NASCAR 09"]);
+
+  await page.getByRole("searchbox", { name: "Search games" }).fill("zelda");
+  await expect(page.getByText("No games match your filters.")).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+test("a game opens its own page, and Back returns to the list as you left it", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("combobox", { name: "Sort by" }).selectOption("name");
+  await page.getByRole("link", { name: /NASCAR 09/ }).click();
+
+  await expect(page).toHaveURL(/\/games\/1161889913$/);
+  await expect(page.getByRole("heading", { name: "NASCAR 09" })).toBeVisible();
+  await expect(page).toHaveTitle("NASCAR 09 · Achievement World");
+
+  await page.goBack();
+  await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue("name");
+  expect(await cardNames(page)).toEqual(["Gears of War", "Halo Infinite", "NASCAR 09"]);
+
+  // A game's address works when opened directly too.
+  await page.goto("/games/1161889913");
+  await expect(page.getByRole("heading", { name: "NASCAR 09" })).toBeVisible();
+});
+
+test("games are kept on the device, and Refresh fetches them again", async ({ page }) => {
+  await signIn(page);
+  let requests = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/relay/titlehub.xboxlive.com/")) requests++;
+  });
+
+  await page.reload();
+  await expect(page.getByText("3 games")).toBeVisible();
+  expect(requests).toBe(0); // opened from the saved copy
+
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.getByRole("button", { name: "Refresh" })).toBeEnabled();
+  expect(requests).toBe(1);
+});
+
+test("a failed refresh keeps your games and says so", async ({ page }) => {
+  await signIn(page);
+  await page.route("**/relay/titlehub.xboxlive.com/**", (route) => route.fulfill({ status: 503 }));
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Couldn't refresh: Xbox Live request failed (503).",
+  );
+  await expect(page.getByText("3 games")).toBeVisible();
+});

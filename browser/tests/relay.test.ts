@@ -99,4 +99,46 @@ describe("relay", () => {
     );
     expect(response.status).toBe(405);
   });
+
+  describe("Xbox 360 Marketplace art", () => {
+    const BOX_ART = "/content/images/66acd000-77fe-1000-9115-d80245410879/1033/boxartlg.jpg";
+
+    it("fetches it over plain http, without anything from the browser, and lets it be kept", async () => {
+      const upstream = fakeUpstream("jpeg", { headers: { "Content-Type": "image/jpeg" } });
+      const response = await relay(
+        request(`/relay/download.xbox.com${BOX_ART}`, {
+          headers: { Authorization: "XBL3.0 x=hash;token", Cookie: "secret=1" },
+        }),
+        upstream,
+      );
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe("jpeg");
+      expect(response.headers.get("content-type")).toBe("image/jpeg");
+      expect(response.headers.get("cache-control")).toBe("public, max-age=604800");
+      const [url, init] = upstream.mock.calls[0] ?? [];
+      expect(url).toBe(`http://download.xbox.com${BOX_ART}`);
+      expect(init?.headers).toBeUndefined();
+    });
+
+    it("only fetches images", async () => {
+      const upstream = fakeUpstream("<html>", { headers: { "Content-Type": "text/html" } });
+      expect((await relay(request(`/relay/download.xbox.com${BOX_ART}`), upstream)).status).toBe(
+        404,
+      );
+      for (const path of ["/content/images/x/default.xex", "/other/x.jpg"]) {
+        expect((await relay(request(`/relay/download.xbox.com${path}`), upstream)).status).toBe(
+          400,
+        );
+      }
+      const post = request(`/relay/download.xbox.com${BOX_ART}`, { method: "POST", body: "x" });
+      expect((await relay(post, upstream)).status).toBe(400);
+    });
+
+    it("passes on a missing image as missing", async () => {
+      const upstream = fakeUpstream("", { status: 404, headers: { "Content-Type": "text/html" } });
+      expect((await relay(request(`/relay/download.xbox.com${BOX_ART}`), upstream)).status).toBe(
+        404,
+      );
+    });
+  });
 });
