@@ -6,14 +6,18 @@ import pytest
 import respx
 
 from achievement_hunter.errors import XboxApiError
-from achievement_hunter.models import Generation, Profile, TitleProgress
+from achievement_hunter.models import Generation, PlayOn, Profile, TitleProgress
 from achievement_hunter.xbox_auth import XboxCredentials
 from achievement_hunter.xbox_client import (
     ACHIEVEMENTS_URL,
     PROFILE_URL,
     TITLE_ACHIEVEMENTS_URL,
+    TITLE_DETAILS_URL,
     TITLE_HISTORY_URL,
     XboxClient,
+    _brief,
+    _description,
+    _Detail,
 )
 
 XUID = "2535"
@@ -102,6 +106,7 @@ def test_title_history(client: XboxClient) -> None:
                         "titleId": "111",
                         "name": "Old Game",
                         "displayImage": "https://img.example/box.jpg",
+                        "devices": ["Xbox360", "XboxOne", "XboxSeries"],
                         "achievement": {
                             "currentAchievements": 8,
                             "totalAchievements": 44,
@@ -116,11 +121,20 @@ def test_title_history(client: XboxClient) -> None:
                         "titleHistory": {"lastTimePlayed": "2026-11-30T20:15:00.1230000Z"},
                     },
                     {"titleId": "222", "name": "App With No Achievements"},
+                    {
+                        "titleId": "333",
+                        "name": "Play Anywhere Game",
+                        "devices": ["PC"],
+                        "productIdsWithDeviceTypes": [
+                            {"productId": "pc", "devices": ["PC"]},
+                            {"productId": "xbox", "devices": ["XboxOne", "XboxSeries"]},
+                        ],
+                    },
                 ]
             },
         )
     )
-    old, app = client.title_history()
+    old, app, anywhere = client.title_history()
 
     assert old.generation is Generation.XBOX_360
     assert old.image_url == "https://img.example/box.jpg"
@@ -128,6 +142,12 @@ def test_title_history(client: XboxClient) -> None:
     assert old.mythic_eligible
     assert not app.is_mythic
     assert not app.mythic_eligible
+    assert old.is_backward_compatible
+    assert old.play_on is PlayOn.SERIES
+    assert app.play_on is PlayOn.UNKNOWN
+    # The primary product is the PC one, but the Xbox product makes it console-playable.
+    assert anywhere.devices == ("PC", "XboxOne", "XboxSeries")
+    assert anywhere.play_on is PlayOn.SERIES
     assert (old.current_achievements, old.total_achievements) == (8, 44)
     assert old.last_played == datetime(2026, 11, 30, 20, 15, 0, 123000, tzinfo=UTC)
     assert app.generation is Generation.MODERN
@@ -234,3 +254,87 @@ def test_placeholder_unlock_dates_mean_unknown_time(client: XboxClient) -> None:
     (achievement,) = client.achievements(title("111", Generation.XBOX_360))
     assert achievement.is_unlocked
     assert achievement.unlocked_at is None
+
+
+@respx.mock
+def test_title_details_prefers_short_description_and_first_screenshot(
+    client: XboxClient,
+) -> None:
+    shot = "http://store-images.s-microsoft.com/image/apps.1.shot"
+    respx.get(TITLE_DETAILS_URL.format(xuid=XUID, title_id="1")).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "titles": [
+                    {
+                        "detail": {
+                            "shortDescription": "A brief blurb about the game.",
+                            "description": "Long.\nMore.",
+                        },
+                        "images": [
+                            {"type": "BoxArt", "url": "http://img.example/box"},
+                            {"type": "Screenshot", "url": shot},
+                            {"type": "Screenshot", "url": "http://img.example/second"},
+                        ],
+                    }
+                ]
+            },
+        )
+    )
+    details = client.title_details("1")
+    assert details.description == "A brief blurb about the game."
+    assert details.screenshot_url == (
+        "https://store-images.s-microsoft.com/image/apps.1.shot?w=1600"
+    )
+
+
+@respx.mock
+def test_title_details_for_delisted_360_game(client: XboxClient) -> None:
+    respx.get(TITLE_DETAILS_URL.format(xuid=XUID, title_id="1")).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "titles": [
+                    {
+                        "detail": {
+                            "description": "The Games on Demand version supports English. "
+                            "Explore the open world of Skyrim.\nBuy now."
+                        },
+                        "images": [{"type": "WideBackgroundImage", "url": "http://img.example/bg"}],
+                    }
+                ]
+            },
+        )
+    )
+    details = client.title_details("1")
+    assert details.description == "Explore the open world of Skyrim."
+    assert details.screenshot_url is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("One. Two.", "One. Two."),
+        ("A" * 450, "A" * 400 + "…"),
+        ("Short sentence. " + "x" * 450, "Short sentence."),
+    ],
+)
+def test_brief(text: str | None, expected: str | None) -> None:
+    assert _brief(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("short", "full", "expected"),
+    [
+        ("Sniper: Ghost Warrior", "Take aim in a jungle war.", "Take aim in a jungle war."),
+        ("Microsoft Game Studios", "Microsoft Game Studios", None),
+        (None, None, None),
+    ],
+)
+def test_placeholder_descriptions_are_skipped(
+    short: str | None, full: str | None, expected: str | None
+) -> None:
+    detail = _Detail(short_description=short, description=full)
+    assert _description("Sniper: Ghost Warrior", detail) == expected

@@ -4,11 +4,13 @@ Bound to localhost by `achievement-hunter serve`. Tokens stay server-side (in th
 keychain); the browser only ever sees rendered achievement data.
 """
 
+import logging
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -21,12 +23,15 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from achievement_hunter.artwork import ScreenshotFinder
 from achievement_hunter.errors import AchievementHunterError, AuthError, NotSignedInError
 from achievement_hunter.microsoft_auth import DeviceCode, DeviceLoginStatus
 from achievement_hunter.models import (
     Achievement,
     Generation,
+    PlayOn,
     Profile,
+    TitleDetails,
     TitleProgress,
     sort_for_display,
 )
@@ -47,10 +52,36 @@ SECURITY_HEADERS = {
 }
 
 
+logger = logging.getLogger(__name__)
+
+
+class ScreenshotSource(Protocol):
+    def find(self, game: str) -> str | None: ...
+
+
+def _details_or_empty(
+    xbox: "XboxReader", title: TitleProgress, screenshots: ScreenshotSource | None
+) -> TitleDetails:
+    """Description and screenshot are nice-to-haves: never fail the page over them."""
+    try:
+        details = xbox.title_details(title.title_id)
+    except (AchievementHunterError, httpx.HTTPError):
+        logger.warning("Couldn't load store details for title %s", title.title_id, exc_info=True)
+        details = TitleDetails()
+    if details.screenshot_url is None and screenshots is not None:
+        # Delisted Xbox 360 games have no store screenshots; look further afield.
+        try:
+            details = replace(details, screenshot_url=screenshots.find(title.name))
+        except httpx.HTTPError:
+            logger.warning("Couldn't find a screenshot for %r", title.name, exc_info=True)
+    return details
+
+
 class XboxReader(Protocol):
     def profile(self) -> Profile: ...
     def title_history(self) -> list[TitleProgress]: ...
     def achievements(self, title: TitleProgress) -> list[Achievement]: ...
+    def title_details(self, title_id: str) -> TitleDetails: ...
 
 
 class Backend(Protocol):
@@ -117,7 +148,11 @@ def _format_date(value: datetime | None) -> str:
     return value.strftime("%d %b %Y") if value else ""
 
 
-def create_app(backend: Backend, on_shutdown: Callable[[], None] | None = None) -> FastAPI:
+def create_app(
+    backend: Backend,
+    on_shutdown: Callable[[], None] | None = None,
+    screenshots: ScreenshotSource | None = None,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
@@ -130,6 +165,7 @@ def create_app(backend: Backend, on_shutdown: Callable[[], None] | None = None) 
     templates.env.filters["date"] = _format_date
     templates.env.filters["number"] = lambda n: f"{n:,}"
     templates.env.globals["XBOX_360"] = Generation.XBOX_360
+    templates.env.globals["PlayOn"] = PlayOn
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
@@ -182,7 +218,12 @@ def create_app(backend: Backend, on_shutdown: Callable[[], None] | None = None) 
         title = next((t for t in titles if t.title_id == title_id), None)
         if title is None:
             return error_page(request, "That game isn't in your history.", 404)
-        achievements = sort_for_display(backend.client().achievements(title))
+        xbox = backend.client()
+        # Fetch store details alongside achievements; both are separate Xbox requests.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            details = pool.submit(_details_or_empty, xbox, title, screenshots)
+            achievements = sort_for_display(xbox.achievements(title))
+            details_result = details.result()
         unlocked = [a for a in achievements if a.is_unlocked]
         return templates.TemplateResponse(
             request,
@@ -190,6 +231,7 @@ def create_app(backend: Backend, on_shutdown: Callable[[], None] | None = None) 
             {
                 "profile": profile,
                 "title": title,
+                "details": details_result,
                 "achievements": achievements,
                 "unlocked_count": len(unlocked),
                 "earned_gamerscore": sum(a.gamerscore for a in unlocked),
@@ -252,4 +294,17 @@ def create_app(backend: Backend, on_shutdown: Callable[[], None] | None = None) 
 def create_default_app() -> FastAPI:
     """Factory used by `achievement-hunter serve` (uvicorn --factory)."""
     http = make_http_client()
-    return create_app(XboxSession(http, KeyringTokenStore()), on_shutdown=http.close)
+    # A separate client for third-party artwork lookups, so nothing Xbox-related (like the
+    # Authorization header) could ever be sent to Steam or Wikipedia.
+    artwork_http = make_http_client()
+    artwork_http.follow_redirects = True
+
+    def close() -> None:
+        http.close()
+        artwork_http.close()
+
+    return create_app(
+        XboxSession(http, KeyringTokenStore()),
+        on_shutdown=close,
+        screenshots=ScreenshotFinder(artwork_http),
+    )
