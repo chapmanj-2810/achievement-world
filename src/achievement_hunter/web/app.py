@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -40,6 +40,13 @@ from achievement_hunter.models import (
 )
 from achievement_hunter.session import XboxSession, make_http_client
 from achievement_hunter.settings import Settings, SettingsStore
+from achievement_hunter.timeline import (
+    Timeline,
+    build_timeline,
+    month_input,
+    parse_month,
+    unlock_windows,
+)
 from achievement_hunter.token_store import KeyringTokenStore
 from achievement_hunter.xbox_client import store_image
 
@@ -204,6 +211,22 @@ class GameAchievements:
             self._put(self._unlocked, title, unlocked)
         return unlocked
 
+    def in_unlock_order(self, xbox: "XboxReader", title: TitleProgress) -> list[Achievement] | None:
+        """The unlocked achievements, newest first as Xbox lists them, or None if Xbox fails.
+
+        Unlike `unlocked_in`, never filtered from the full list: for Xbox 360 games that's
+        in the game's own order, and the progress timeline needs the unlock order.
+        """
+        unlocked = self._get(self._unlocked, title)
+        if unlocked is None:
+            try:
+                unlocked = xbox.unlocked_achievements(title)
+            except (AchievementHunterError, httpx.HTTPError):
+                logger.warning("Couldn't load unlocks for title %s", title.title_id, exc_info=True)
+                return None
+            self._put(self._unlocked, title, unlocked)
+        return unlocked
+
     def clear(self) -> None:
         with self._lock:
             self._all.clear()
@@ -287,6 +310,51 @@ class RarestShowcase:
                 per_game[entry.title.title_id] = count + 1
                 shown.append(entry)
         return shown[:limit]
+
+
+@dataclass(frozen=True, slots=True)
+class ProgressTimeline:
+    timeline: Timeline
+    failed_games: int  # games Xbox couldn't load, so the totals miss their unlocks
+
+
+class ProgressHistory:
+    """Gamerscore and achievements over time, from every game's unlocks (see `timeline`)."""
+
+    def __init__(self, achievements: GameAchievements) -> None:
+        self._achievements = achievements
+
+    def build(
+        self,
+        xbox: "XboxReader",
+        titles: list[TitleProgress],
+        first_xbox: datetime | None,
+        now: datetime,
+    ) -> ProgressTimeline:
+        played = [t for t in titles if t.current_achievements or t.current_gamerscore]
+        with ThreadPoolExecutor(max_workers=SHOWCASE_WORKERS) as pool:
+            lists = list(pool.map(lambda t: self._achievements.in_unlock_order(xbox, t), played))
+        games = [(t, a) for t, a in zip(played, lists, strict=True) if a is not None]
+        return ProgressTimeline(
+            build_timeline(unlock_windows(games, first_xbox, now)),
+            failed_games=len(played) - len(games),
+        )
+
+
+def _chart_points(timeline: Timeline) -> list[list[int]]:
+    """The timeline for app.js, one point per day (its closing totals) to keep it small:
+    [days since 1970, gamerscore high, gamerscore low, achievements high, low]."""
+    by_day: dict[int, list[int]] = {}
+    for p in timeline.points:
+        day = int(p.at.timestamp() // 86400)
+        by_day[day] = [
+            day,
+            p.gamerscore_high,
+            p.gamerscore_low,
+            p.achievements_high,
+            p.achievements_low,
+        ]
+    return list(by_day.values())
 
 
 def _start_thread(work: Callable[[], None]) -> None:
@@ -399,6 +467,7 @@ def create_app(
     hall_of_fame: HallOfFameStore | None = None,
     clock: Callable[[], float] = time.monotonic,
     run_in_background: Callable[[Callable[[], None]], None] = _start_thread,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> FastAPI:
     settings = settings or SettingsStore(path=None)
     hall_of_fame = hall_of_fame or HallOfFameStore(path=None)
@@ -414,6 +483,7 @@ def create_app(
     game_achievements = GameAchievements(clock=clock)
     store_details = StoreDetails(screenshots, clock=clock)
     showcase = RarestShowcase(game_achievements)
+    progress_history = ProgressHistory(game_achievements)
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["date"] = _format_date
     templates.env.filters["number"] = lambda n: f"{n:,}"
@@ -494,6 +564,25 @@ def create_app(
             request,
             "showcase.html",
             {"entries": showcase.rarest(backend.client(), titles)},
+        )
+
+    @app.get("/profile/timeline", response_class=HTMLResponse)
+    def progress_timeline(request: Request) -> Response:
+        """The profile page's progress chart, fetched after the page loads."""
+        if not backend.is_signed_in():
+            return Response(status_code=401)
+        _, titles = state.overview()
+        first_xbox = parse_month(settings.load().first_xbox)
+        progress = progress_history.build(backend.client(), titles, first_xbox, now())
+        return templates.TemplateResponse(
+            request,
+            "timeline.html",
+            {
+                "timeline": progress.timeline,
+                "failed_games": progress.failed_games,
+                "points": _chart_points(progress.timeline),
+                "first_xbox": first_xbox,
+            },
         )
 
     @app.get("/games/{title_id}", response_class=HTMLResponse)
@@ -640,13 +729,23 @@ def create_app(
         return templates.TemplateResponse(
             request,
             "settings.html",
-            {"profile": profile, "settings": settings.load(), "saved": saved},
+            {
+                "profile": profile,
+                "settings": settings.load(),
+                "saved": saved,
+                "this_month": month_input(now()),
+            },
         )
 
     @app.post("/settings", dependencies=[Depends(require_same_origin)])
-    def save_settings(always_show_secrets: bool = Form(False)) -> Response:
+    def save_settings(
+        always_show_secrets: bool = Form(False), first_xbox: str = Form("")
+    ) -> Response:
         # An unticked checkbox isn't submitted at all, hence the False default.
-        settings.save(Settings(always_show_secrets=always_show_secrets))
+        month = parse_month(first_xbox)
+        settings.save(
+            Settings(always_show_secrets=always_show_secrets, first_xbox=month_input(month))
+        )
         return RedirectResponse("/settings?saved=1", status_code=303)
 
     @app.get("/login", response_class=HTMLResponse)

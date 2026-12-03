@@ -14,6 +14,9 @@ DEFAULT_SETTINGS_PATH = Path.home() / ".config" / "achievement-hunter" / "settin
 @dataclass(frozen=True, slots=True)
 class Settings:
     always_show_secrets: bool = False  # otherwise locked secrets are hidden until clicked
+    # "YYYY-MM", or "" if not given. Undated unlocks can't be earlier than this; without
+    # it, the earliest dated unlock stands in.
+    first_xbox: str = ""
 
 
 class SettingsStore:
