@@ -45,6 +45,8 @@ class _TitleAchievementSummary(_ApiModel):
     total_gamerscore: int = 0
     progress_percentage: float = 0.0
     source_version: int = 2
+    is_mythic: bool = False
+    base_game_count: int = 0
 
 
 class _TitleHistory(_ApiModel):
@@ -208,6 +210,8 @@ def _to_title_progress(title: _Title) -> TitleProgress:
         progress_percentage=summary.progress_percentage,
         last_played=title.title_history.last_time_played if title.title_history else None,
         image_url=title.display_image,
+        is_mythic=summary.is_mythic,
+        mythic_eligible=summary.base_game_count > 0,
     )
 
 

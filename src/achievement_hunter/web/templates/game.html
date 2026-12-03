@@ -1,14 +1,19 @@
 {% extends "base.html" %}
-{% from "macros.html" import meter, platform, completed %}
+{% from "macros.html" import meter, platform, completed, mythic_emblem, mythic_label with context %}
 {% block title %}{{ title.name }} · Achievement Hunter{% endblock %}
 {% block page %}game{% endblock %}
 {% block content %}
 <a class="back" href="/">← All games</a>
-<section class="game-hero">
-  {% if title.image_url %}<img src="{{ title.image_url }}" alt="">{% endif %}
-  <div>
+<section class="game-hero {{ 'is-mythic' if title.is_mythic }}">
+  {% if title.image_url %}
+  <div class="art">
+    <img class="art-image" src="{{ title.image_url }}" alt="">
+    {% if title.is_mythic %}{{ mythic_emblem() }}{% endif %}
+  </div>
+  {% endif %}
+  <div class="game-hero-info">
     <h1>{{ title.name }}</h1>
-    <div class="game-card-meta">{{ platform(title) }}{% if title.last_played %}<span class="muted">Last played {{ title.last_played|date }}</span>{% endif %}</div>
+    <div class="game-card-meta">{{ platform(title) }}{% if title.is_mythic %}{{ mythic_label() }}{% endif %}{% if title.last_played %}<span class="muted">Last played {{ title.last_played|date }}</span>{% endif %}</div>
     {% set percent = (100 * unlocked_count / achievements|length) if achievements else 0 %}
     {{ meter(percent, "Achievements unlocked") }}
     <p class="figures">
@@ -16,6 +21,11 @@
       <span><strong>{{ unlocked_count }}</strong> / {{ achievements|length }} achievements</span>
       <span class="muted"><strong>{{ earned_gamerscore|number }}</strong> / {{ total_gamerscore|number }} G</span>
     </p>
+    {% if title.is_mythic %}
+    <p class="mythic-note">Mythic achievement unlocked: every original achievement earned.{% if unlocked_count < achievements|length %} The rest are add-ons, which don't count towards Mythic.{% endif %}</p>
+    {% elif title.mythic_eligible %}
+    <p class="muted mythic-note">Unlock every original achievement to earn Mythic. Add-on (DLC) achievements don't count.</p>
+    {% endif %}
   </div>
 </section>
 

@@ -1,10 +1,14 @@
 {% extends "base.html" %}
-{% from "macros.html" import meter, platform, completed %}
+{% from "macros.html" import meter, platform, completed, mythic_emblem, mythic_label with context %}
 {% block page %}dashboard{% endblock %}
 {% block content %}
 <section class="kpis" aria-label="Your stats">
   <div class="tile tile-hero"><span class="tile-label">Gamerscore</span><span class="tile-value">{{ stats.gamerscore|number }}</span></div>
   <div class="tile"><span class="tile-label">Games played</span><span class="tile-value">{{ stats.games_played|number }}</span></div>
+  <div class="tile tile-mythic">
+    <span class="tile-label">Mythic games</span>
+    <span class="tile-value">{{ mythic_emblem("tile-emblem") }}{{ stats.mythics|number }}</span>
+  </div>
   <div class="tile"><span class="tile-label">Games completed</span><span class="tile-value">{{ stats.games_completed|number }}</span></div>
   <div class="tile"><span class="tile-label">Achievements unlocked</span><span class="tile-value">{{ stats.achievements_unlocked|number }}</span></div>
 </section>
@@ -21,6 +25,11 @@
       <option value="modern">Xbox</option>
       <option value="xbox360">Xbox 360</option>
     </select>
+    <select aria-label="Mythic status" data-mythic>
+      <option value="">Any status</option>
+      <option value="mythic">Mythic</option>
+      <option value="not-mythic">Not Mythic yet</option>
+    </select>
     <select aria-label="Sort by" data-sort>
       <option value="recent">Recently played</option>
       <option value="progress">Closest to complete</option>
@@ -32,7 +41,8 @@
   {% if titles %}
   <ul class="game-grid" data-grid>
     {% for t in titles %}
-    <li class="game-card"
+    <li class="game-card {{ 'is-mythic' if t.is_mythic }}"
+        data-mythic="{{ 'mythic' if t.is_mythic else 'not-mythic' }}"
         data-order="{{ loop.index0 }}"
         data-name="{{ t.name|lower }}"
         data-generation="{{ t.generation.value }}"
@@ -40,10 +50,13 @@
         data-completed="{{ 1 if t.is_completed else 0 }}"
         data-gamerscore="{{ t.current_gamerscore }}">
       <a href="/games/{{ t.title_id }}">
-        {% if t.image_url %}<img src="{{ t.image_url }}" alt="" loading="lazy">{% else %}<div class="art-placeholder" aria-hidden="true">🎮</div>{% endif %}
+        <div class="art">
+          {% if t.image_url %}<img class="art-image" src="{{ t.image_url }}" alt="" loading="lazy">{% else %}<div class="art-placeholder" aria-hidden="true">🎮</div>{% endif %}
+          {% if t.is_mythic %}{{ mythic_emblem() }}{% endif %}
+        </div>
         <div class="game-card-body">
           <h3>{{ t.name }}</h3>
-          <div class="game-card-meta">{{ platform(t) }}{% if t.last_played %}<span class="muted">{{ t.last_played|date }}</span>{% endif %}</div>
+          <div class="game-card-meta">{{ platform(t) }}{% if t.is_mythic %}{{ mythic_label() }}{% endif %}{% if t.last_played %}<span class="muted">{{ t.last_played|date }}</span>{% endif %}</div>
           {{ meter(t.progress_percentage, t.name ~ " progress") }}
           <p class="figures">
             {% if t.is_completed %}{{ completed() }}{% else %}<span>{{ t.progress_percentage|round|int }}%</span>{% endif %}
