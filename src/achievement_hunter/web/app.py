@@ -41,14 +41,21 @@ from achievement_hunter.models import (
 from achievement_hunter.session import XboxSession, make_http_client
 from achievement_hunter.settings import Settings, SettingsStore
 from achievement_hunter.token_store import KeyringTokenStore
+from achievement_hunter.xbox_client import store_image
 
 HERE = Path(__file__).parent
 OVERVIEW_CACHE_SECONDS = 300
-# Rarity percentages drift slowly; a game's unlocks only change when its progress does.
-SHOWCASE_CACHE_SECONDS = 24 * 3600
+# A game's achievements only change when its progress does; rarity percentages drift
+# slowly, so even unchanged games are re-fetched daily.
+ACHIEVEMENTS_CACHE_SECONDS = 24 * 3600
+STORE_DETAILS_CACHE_SECONDS = 24 * 3600
 SHOWCASE_SIZE = 24  # one scrollable row on the dashboard
 SHOWCASE_PER_GAME = 2  # so one huge game (e.g. Minecraft) can't fill the whole showcase
 SHOWCASE_WORKERS = 6  # all ~90 games load in a few seconds without hitting Xbox's rate limit
+# Box art widths in pixels. Unsized store art is the full original (up to several MB each);
+# these are about twice the displayed size, so they stay sharp on high-resolution screens.
+TILE_ART_WIDTH = 480  # dashboard tiles and the hall of fame picker
+GAME_ART_WIDTH = 800  # the game page
 # Rejecting other Host headers blocks DNS-rebinding attacks against this local server.
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
 SECURITY_HEADERS = {
@@ -61,6 +68,15 @@ SECURITY_HEADERS = {
 }
 
 
+# Chrome starts loading a game page when the pointer rests on a link to it (about 0.2s
+# before the click lands), so it's usually ready by the time it's opened. Browsers that
+# don't support speculation rules ignore them. Only plain page loads are listed: never
+# anything that changes data.
+SPECULATION_RULES_PATH = "/speculation-rules.json"
+SPECULATION_RULES = {
+    "prerender": [{"where": {"href_matches": "/games/*"}, "eagerness": "moderate"}],
+}
+
 logger = logging.getLogger(__name__)
 
 
@@ -71,13 +87,17 @@ class ScreenshotSource(Protocol):
 
 def _details_or_empty(
     xbox: "XboxReader", title: TitleProgress, screenshots: ScreenshotSource | None
-) -> TitleDetails:
-    """Description and screenshot are nice-to-haves: never fail the page over them."""
+) -> tuple[TitleDetails, bool]:
+    """Description and screenshot are nice-to-haves: never fail the page over them.
+
+    Returns the details and whether they loaded fully (only then are they worth keeping).
+    """
+    complete = True
     try:
         details = xbox.title_details(title.title_id)
     except (AchievementHunterError, httpx.HTTPError):
         logger.warning("Couldn't load store details for title %s", title.title_id, exc_info=True)
-        details = TitleDetails()
+        details, complete = TitleDetails(), False
     if details.screenshot_url is None and screenshots is not None:
         # Delisted Xbox 360 games have no store screenshots: prefer the official 360
         # Marketplace art (matched by title ID), then search elsewhere by name.
@@ -88,7 +108,8 @@ def _details_or_empty(
             details = replace(details, screenshot_url=found or screenshots.find(title.name))
         except httpx.HTTPError:
             logger.warning("Couldn't find a screenshot for %r", title.name, exc_info=True)
-    return details
+            complete = False
+    return details, complete
 
 
 class XboxReader(Protocol):
@@ -132,27 +153,125 @@ class ShowcaseEntry:
     achievement: Achievement
 
 
-class RarestShowcase:
-    """The user's rarest unlocked achievements across every game, at most two per game.
+@dataclass(frozen=True, slots=True)
+class _Kept[T]:
+    """Something kept in memory: when it was fetched, and the game progress it reflects."""
 
-    Also the source of unlocked achievements for the hall of fame picker.
+    at: float
+    value: T
+    progress: tuple[int, int] = (0, 0)
 
-    Needs one Xbox request per game, so each game's unlocks are cached until its progress
-    changes (or for a day, as rarity drifts). Games that fail to load are skipped and
-    retried next time rather than failing the whole showcase.
+
+def _progress(title: TitleProgress) -> tuple[int, int]:
+    return (title.current_achievements, title.current_gamerscore)
+
+
+class GameAchievements:
+    """Each game's achievements, kept until its progress changes (or for a day).
+
+    One store serves the game page (every achievement) and the rarest showcase and hall
+    of fame picker (unlocked ones only), so a game is downloaded once, not once per
+    feature. Progress comes from the title history, so a new unlock (seen after the
+    overview refreshes) fetches that game again.
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
         self._lock = threading.Lock()
-        self._unlocked: dict[str, tuple[float, tuple[int, int], list[Achievement]]] = {}
+        self._all: dict[str, _Kept[list[Achievement]]] = {}
+        self._unlocked: dict[str, _Kept[list[Achievement]]] = {}
+
+    def all_in(self, xbox: "XboxReader", title: TitleProgress) -> list[Achievement]:
+        """Every achievement in a game. Errors propagate: the game page can't do without."""
+        achievements = self._get(self._all, title)
+        if achievements is None:
+            achievements = xbox.achievements(title)
+            self._put(self._all, title, achievements)
+        return achievements
+
+    def unlocked_in(self, xbox: "XboxReader", title: TitleProgress) -> list[Achievement]:
+        """The achievements unlocked in a game, or none if Xbox fails (retried next time)."""
+        everything = self._get(self._all, title)
+        if everything is not None:
+            return [a for a in everything if a.is_unlocked]
+        unlocked = self._get(self._unlocked, title)
+        if unlocked is None:
+            try:
+                unlocked = xbox.unlocked_achievements(title)
+            except (AchievementHunterError, httpx.HTTPError):
+                logger.warning("Couldn't load unlocks for title %s", title.title_id, exc_info=True)
+                return []
+            self._put(self._unlocked, title, unlocked)
+        return unlocked
+
+    def clear(self) -> None:
+        with self._lock:
+            self._all.clear()
+            self._unlocked.clear()
+
+    def _get(
+        self, store: dict[str, _Kept[list[Achievement]]], title: TitleProgress
+    ) -> list[Achievement] | None:
+        with self._lock:
+            kept = store.get(title.title_id)
+        if (
+            kept is None
+            or kept.progress != _progress(title)
+            or self._clock() - kept.at >= ACHIEVEMENTS_CACHE_SECONDS
+        ):
+            return None
+        return kept.value
+
+    def _put(
+        self,
+        store: dict[str, _Kept[list[Achievement]]],
+        title: TitleProgress,
+        achievements: list[Achievement],
+    ) -> None:
+        with self._lock:
+            store[title.title_id] = _Kept(self._clock(), achievements, _progress(title))
+
+
+class StoreDetails:
+    """Each game's store description and screenshot. These rarely change, so keep a day."""
+
+    def __init__(
+        self, screenshots: ScreenshotSource | None, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self._screenshots = screenshots
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._details: dict[str, _Kept[TitleDetails]] = {}
+
+    def get(self, xbox: "XboxReader", title: TitleProgress) -> TitleDetails:
+        with self._lock:
+            kept = self._details.get(title.title_id)
+        if kept and self._clock() - kept.at < STORE_DETAILS_CACHE_SECONDS:
+            return kept.value
+        details, complete = _details_or_empty(xbox, title, self._screenshots)
+        if complete:  # a failed lookup is retried on the next visit
+            with self._lock:
+                self._details[title.title_id] = _Kept(self._clock(), details)
+        return details
+
+
+class RarestShowcase:
+    """The user's rarest unlocked achievements across every game, at most two per game.
+
+    Needs each game's unlocks, so the first load makes one Xbox request per game (in
+    parallel); after that they come from `GameAchievements`. Games that fail to load
+    are skipped rather than failing the whole showcase.
+    """
+
+    def __init__(self, achievements: GameAchievements) -> None:
+        self._achievements = achievements
 
     def rarest(
-        self, xbox: XboxReader, titles: list[TitleProgress], limit: int = SHOWCASE_SIZE
+        self, xbox: "XboxReader", titles: list[TitleProgress], limit: int = SHOWCASE_SIZE
     ) -> list[ShowcaseEntry]:
         played = [t for t in titles if t.current_achievements or t.current_gamerscore]
         with ThreadPoolExecutor(max_workers=SHOWCASE_WORKERS) as pool:
-            unlocked = list(pool.map(lambda t: self.unlocked_in(xbox, t), played))
+            unlocked = list(pool.map(lambda t: self._achievements.unlocked_in(xbox, t), played))
         entries = [
             ShowcaseEntry(title, a)
             for title, achievements in zip(played, unlocked, strict=True)
@@ -169,50 +288,77 @@ class RarestShowcase:
                 shown.append(entry)
         return shown[:limit]
 
-    def unlocked_in(self, xbox: XboxReader, title: TitleProgress) -> list[Achievement]:
-        progress = (title.current_achievements, title.current_gamerscore)
-        with self._lock:
-            cached = self._unlocked.get(title.title_id)
-        if cached and cached[1] == progress and self._clock() - cached[0] < SHOWCASE_CACHE_SECONDS:
-            return cached[2]
-        try:
-            achievements = xbox.unlocked_achievements(title)
-        except (AchievementHunterError, httpx.HTTPError):
-            logger.warning("Couldn't load unlocks for title %s", title.title_id, exc_info=True)
-            return []
-        with self._lock:
-            self._unlocked[title.title_id] = (self._clock(), progress, achievements)
-        return achievements
 
-    def clear(self) -> None:
-        with self._lock:
-            self._unlocked.clear()
+def _start_thread(work: Callable[[], None]) -> None:
+    threading.Thread(target=work, daemon=True).start()
 
 
 class _AppState:
-    """Per-process state: the in-flight sign-in and a short-lived overview cache."""
+    """Per-process state: the in-flight sign-in and the overview (profile + game list).
 
-    def __init__(self, backend: Backend, clock: Callable[[], float] = time.monotonic) -> None:
+    The overview is kept for a few minutes. After that, pages still get the kept copy
+    straight away while a fresh one loads in the background, so nobody waits on Xbox
+    except the very first time (or after Refresh, which asks for fresh data).
+    """
+
+    def __init__(
+        self,
+        backend: Backend,
+        clock: Callable[[], float] = time.monotonic,
+        run_in_background: Callable[[Callable[[], None]], None] = _start_thread,
+    ) -> None:
         self.backend = backend
         self.pending_login: DeviceCode | None = None
         self._clock = clock
+        self._run_in_background = run_in_background
         self._lock = threading.Lock()
-        self._overview: tuple[float, Profile, list[TitleProgress]] | None = None
+        self._overview: _Kept[tuple[Profile, list[TitleProgress]]] | None = None
+        self._refreshing = False
+        self._generation = 0  # bumped by clear_cache, so a stale refresh can't land after it
 
     def overview(self) -> tuple[Profile, list[TitleProgress]]:
         with self._lock:
-            cached = self._overview
-        if cached and self._clock() - cached[0] < OVERVIEW_CACHE_SECONDS:
-            return cached[1], cached[2]
-        client = self.backend.client()
-        profile, titles = client.profile(), client.title_history()
-        with self._lock:
-            self._overview = (self._clock(), profile, titles)
-        return profile, titles
+            kept = self._overview
+            refresh = (
+                kept is not None
+                and self._clock() - kept.at >= OVERVIEW_CACHE_SECONDS
+                and not self._refreshing
+            )
+            if refresh:
+                self._refreshing = True
+        if kept is None:
+            return self._fetch()
+        if refresh:
+            self._run_in_background(self._refresh)
+        return kept.value
 
     def clear_cache(self) -> None:
         with self._lock:
             self._overview = None
+            self._generation += 1
+
+    def _fetch(self) -> tuple[Profile, list[TitleProgress]]:
+        with self._lock:
+            generation = self._generation
+        client = self.backend.client()
+        # Two independent Xbox requests: make them at the same time.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            titles = pool.submit(client.title_history)
+            profile = client.profile()
+            overview = (profile, titles.result())
+        with self._lock:
+            if generation == self._generation:
+                self._overview = _Kept(self._clock(), overview)
+        return overview
+
+    def _refresh(self) -> None:
+        try:
+            self._fetch()
+        except Exception:  # keep showing the kept copy; the next page view tries again
+            logger.warning("Couldn't refresh the overview in the background", exc_info=True)
+        finally:
+            with self._lock:
+                self._refreshing = False
 
 
 def require_same_origin(request: Request) -> None:
@@ -251,6 +397,8 @@ def create_app(
     screenshots: ScreenshotSource | None = None,
     settings: SettingsStore | None = None,
     hall_of_fame: HallOfFameStore | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    run_in_background: Callable[[Callable[[], None]], None] = _start_thread,
 ) -> FastAPI:
     settings = settings or SettingsStore(path=None)
     hall_of_fame = hall_of_fame or HallOfFameStore(path=None)
@@ -262,13 +410,18 @@ def create_app(
             on_shutdown()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    state = _AppState(backend)
-    showcase = RarestShowcase()
+    state = _AppState(backend, clock=clock, run_in_background=run_in_background)
+    game_achievements = GameAchievements(clock=clock)
+    store_details = StoreDetails(screenshots, clock=clock)
+    showcase = RarestShowcase(game_achievements)
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["date"] = _format_date
     templates.env.filters["number"] = lambda n: f"{n:,}"
     templates.env.filters["percent"] = format_percent
+    templates.env.filters["art"] = store_image
     templates.env.globals["Rarity"] = Rarity
+    templates.env.globals["TILE_ART_WIDTH"] = TILE_ART_WIDTH
+    templates.env.globals["GAME_ART_WIDTH"] = GAME_ART_WIDTH
     templates.env.globals["XBOX_360"] = Generation.XBOX_360
     templates.env.globals["PlayOn"] = PlayOn
 
@@ -281,7 +434,13 @@ def create_app(
     ) -> Response:
         response = await call_next(request)
         response.headers.update(SECURITY_HEADERS)
+        if response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["Speculation-Rules"] = f'"{SPECULATION_RULES_PATH}"'
         return response
+
+    @app.get(SPECULATION_RULES_PATH)
+    def speculation_rules() -> JSONResponse:
+        return JSONResponse(SPECULATION_RULES, media_type="application/speculationrules+json")
 
     def error_page(request: Request, message: str, status_code: int) -> Response:
         return templates.TemplateResponse(
@@ -338,12 +497,13 @@ def create_app(
         if title is None:
             return error_page(request, "That game isn't in your history.", 404)
         xbox = backend.client()
-        # Fetch store details alongside achievements; both are separate Xbox requests.
+        # Store details and achievements are separate Xbox requests: make them together.
+        # Both are kept in memory, so a repeat visit makes no requests at all.
         with ThreadPoolExecutor(max_workers=1) as pool:
-            details = pool.submit(_details_or_empty, xbox, title, screenshots)
-            achievements = sort_for_display(xbox.achievements(title))
+            details = pool.submit(store_details.get, xbox, title)
+            shown = sort_for_display(game_achievements.all_in(xbox, title))
             details_result = details.result()
-        unlocked = [a for a in achievements if a.is_unlocked]
+        unlocked = [a for a in shown if a.is_unlocked]
         return templates.TemplateResponse(
             request,
             "game.html",
@@ -351,10 +511,10 @@ def create_app(
                 "profile": profile,
                 "title": title,
                 "details": details_result,
-                "achievements": achievements,
+                "achievements": shown,
                 "unlocked_count": len(unlocked),
                 "earned_gamerscore": sum(a.gamerscore for a in unlocked),
-                "total_gamerscore": sum(a.gamerscore for a in achievements),
+                "total_gamerscore": sum(a.gamerscore for a in shown),
                 "show_secrets": settings.load().always_show_secrets,
                 "hall_of_fame_keys": hall_of_fame.keys(),
             },
@@ -395,7 +555,7 @@ def create_app(
     def picker_achievements(request: Request, title_id: str) -> Response:
         title = find_title(title_id)
         achievements = sorted(
-            showcase.unlocked_in(backend.client(), title),
+            game_achievements.unlocked_in(backend.client(), title),
             key=lambda a: (a.unlocked_by_percent is None, a.unlocked_by_percent or 0),
         )
         return templates.TemplateResponse(
@@ -437,10 +597,8 @@ def create_app(
         next_page: str = Form("/", alias="next"),
     ) -> Response:
         title = find_title(title_id)
-        achievement = next(
-            (a for a in showcase.unlocked_in(backend.client(), title) if a.id == achievement_id),
-            None,
-        )
+        unlocked = game_achievements.unlocked_in(backend.client(), title)
+        achievement = next((a for a in unlocked if a.id == achievement_id), None)
         if achievement is None:
             return hall_of_fame_result(
                 request, next_page, False, "Only unlocked achievements can be added.", 404
@@ -519,7 +677,7 @@ def create_app(
         if status is DeviceLoginStatus.COMPLETE:
             state.pending_login = None
             state.clear_cache()
-            showcase.clear()
+            game_achievements.clear()
         return JSONResponse({"status": status.value})
 
     @app.post("/refresh", dependencies=[Depends(require_same_origin)])
@@ -531,7 +689,7 @@ def create_app(
     def logout() -> Response:
         backend.sign_out()
         state.clear_cache()
-        showcase.clear()
+        game_achievements.clear()
         return RedirectResponse("/login", status_code=303)
 
     return app

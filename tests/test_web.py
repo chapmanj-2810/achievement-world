@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,7 +19,12 @@ from achievement_hunter.models import (
     TitleProgress,
     format_percent,
 )
-from achievement_hunter.web.app import create_app
+from achievement_hunter.web.app import (
+    GAME_ART_WIDTH,
+    OVERVIEW_CACHE_SECONDS,
+    TILE_ART_WIDTH,
+    create_app,
+)
 
 ORIGIN = {"origin": "http://localhost"}
 ICON = re.compile(
@@ -106,6 +112,8 @@ class FakeClient:
 
     def profile(self) -> Profile:
         self.backend.calls.append("profile")
+        if self.backend.while_fetching_profile:
+            self.backend.while_fetching_profile()
         if self.backend.fail_with:
             raise self.backend.fail_with
         return Profile(
@@ -120,6 +128,7 @@ class FakeClient:
         return TITLES
 
     def achievements(self, title: TitleProgress) -> list[Achievement]:
+        self.backend.calls.append(f"achievements:{title.title_id}")
         return ACHIEVEMENTS
 
     def unlocked_achievements(self, title: TitleProgress) -> list[Achievement]:
@@ -129,6 +138,7 @@ class FakeClient:
         return UNLOCKED[title.title_id]
 
     def title_details(self, title_id: str) -> TitleDetails:
+        self.backend.calls.append(f"details:{title_id}")
         if self.backend.details_error:
             raise self.backend.details_error
         return self.backend.details
@@ -146,6 +156,7 @@ class FakeBackend:
         self.gamerpic_url: str | None = "https://img.example/gamerpic.png"
         self.poll_results: list[DeviceLoginStatus | Exception] = []
         self.unlocked_errors: set[str] = set()
+        self.while_fetching_profile: Callable[[], None] | None = None
 
     def is_signed_in(self) -> bool:
         return self.signed_in
@@ -772,3 +783,166 @@ def test_game_page_rows_can_be_linked_to(client: TestClient) -> None:
     html = client.get("/games/1").text
     for id_ in ["a", "b", "c"]:
         assert f'<li id="achievement-{id_}" class="achievement' in html
+
+
+# --- Speed: artwork sizes, remembered data, preloading -----------------------
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class LaterTasks:
+    """Stands in for background threads: runs the queued work when the test says so."""
+
+    def __init__(self) -> None:
+        self.queued: list[Callable[[], None]] = []
+
+    def __call__(self, work: Callable[[], None]) -> None:
+        self.queued.append(work)
+
+    def run(self) -> None:
+        while self.queued:
+            self.queued.pop(0)()
+
+
+STORE_ART = "http://store-images.s-microsoft.com/image/apps.1.box"
+
+
+def test_box_art_is_sized_for_where_it_is_shown(backend: FakeBackend, client: TestClient) -> None:
+    TITLES[0] = replace(TITLES[0], image_url=STORE_ART)
+    try:
+        dashboard = client.get("/").text
+        game = client.get("/games/1").text
+    finally:
+        TITLES[0] = replace(TITLES[0], image_url="https://img.example/box.jpg")
+    # A small copy for dashboard tiles, a larger one on the game page; never the original.
+    assert f'src="https://store-images.s-microsoft.com/image/apps.1.box?w={TILE_ART_WIDTH}"' in (
+        dashboard
+    )
+    assert f"apps.1.box?w={GAME_ART_WIDTH}" in game
+    assert f'{STORE_ART}"' not in dashboard + game
+    # Art from other hosts is left alone.
+    assert 'src="https://img.example/box.jpg"' in dashboard
+
+
+def test_game_page_is_remembered_until_its_progress_changes(
+    backend: FakeBackend, client: TestClient
+) -> None:
+    client.get("/games/1")
+    client.get("/games/1")
+    assert backend.calls.count("achievements:1") == 1
+    assert backend.calls.count("details:1") == 1
+
+    TITLES[0] = replace(TITLES[0], current_achievements=57, current_gamerscore=570)
+    try:
+        client.post("/refresh", headers=ORIGIN)
+        client.get("/games/1")
+    finally:
+        TITLES[0] = replace(TITLES[0], current_achievements=56, current_gamerscore=560)
+    assert backend.calls.count("achievements:1") == 2  # a new unlock: fetched again
+    assert backend.calls.count("details:1") == 1  # the store listing didn't change
+
+
+def test_game_page_refetches_after_a_day(backend: FakeBackend) -> None:
+    clock = FakeClock()
+    client = TestClient(create_app(backend, clock=clock), base_url="http://localhost")
+    client.get("/games/1")
+    clock.now += 24 * 3600
+    client.post("/refresh", headers=ORIGIN)
+    client.get("/games/1")
+    assert backend.calls.count("achievements:1") == 2
+    assert backend.calls.count("details:1") == 2
+
+
+def test_failed_store_details_are_retried_next_visit(
+    backend: FakeBackend, client: TestClient
+) -> None:
+    backend.details_error = XboxApiError("https://titlehub.example", 500)
+    assert client.get("/games/1").status_code == 200
+    backend.details_error = None
+    assert "Shoot and loot." in client.get("/games/1").text
+    assert backend.calls.count("details:1") == 2
+
+
+def test_visiting_a_game_also_serves_the_showcase_and_picker(
+    backend: FakeBackend, client: TestClient
+) -> None:
+    client.get("/games/1")
+    picker = client.get("/hall-of-fame/picker/1").text
+    client.get("/showcase")
+    assert "Got it" in picker  # the unlocked achievement from the game page's list
+    assert "Locked one" not in picker
+    assert "unlocked:1" not in backend.calls  # no second download for the same game
+    assert "unlocked:2" in backend.calls
+
+
+def overview_app(backend: FakeBackend) -> tuple[TestClient, FakeClock, LaterTasks]:
+    clock, later = FakeClock(), LaterTasks()
+    app = create_app(backend, clock=clock, run_in_background=later)
+    return TestClient(app, base_url="http://localhost"), clock, later
+
+
+def test_expired_overview_is_shown_at_once_and_refreshed_in_the_background(
+    backend: FakeBackend,
+) -> None:
+    client, clock, later = overview_app(backend)
+    client.get("/")
+    clock.now += OVERVIEW_CACHE_SECONDS
+    client.get("/")
+    client.get("/")
+    # Both pages used the kept copy without waiting; one refresh was queued, not two.
+    assert backend.calls.count("profile") == 1
+    assert len(later.queued) == 1
+
+    later.run()
+    assert backend.calls.count("profile") == 2
+    client.get("/")
+    assert backend.calls.count("profile") == 2  # fresh again
+    assert not later.queued
+
+
+def test_failed_background_refresh_keeps_the_kept_copy(backend: FakeBackend) -> None:
+    client, clock, later = overview_app(backend)
+    client.get("/")
+    clock.now += OVERVIEW_CACHE_SECONDS
+    client.get("/")
+    backend.fail_with = XboxApiError("https://profile.example", 500)
+    later.run()
+    backend.fail_with = None
+    assert "Tester" in client.get("/").text
+    later.run()  # and it tries again on the next page view
+    assert backend.calls.count("profile") == 3
+
+
+def test_refresh_wins_over_a_background_refresh_still_running(backend: FakeBackend) -> None:
+    client, clock, later = overview_app(backend)
+    client.get("/")
+    clock.now += OVERVIEW_CACHE_SECONDS
+    client.get("/")  # queues a background refresh
+
+    def sign_out() -> None:
+        backend.while_fetching_profile = None
+        client.post("/logout", headers=ORIGIN)
+
+    backend.while_fetching_profile = sign_out
+    later.run()  # signs out mid-way: the refresh must not bring the old data back
+    backend.signed_in = True
+    client.get("/")
+    assert backend.calls.count("profile") == 3  # fetched afresh, not the stale refresh
+
+
+def test_pages_ask_chrome_to_preload_game_pages_on_hover(client: TestClient) -> None:
+    response = client.get("/")
+    assert response.headers["speculation-rules"] == '"/speculation-rules.json"'
+    rules = client.get("/speculation-rules.json")
+    assert rules.headers["content-type"] == "application/speculationrules+json"
+    assert rules.json() == {
+        "prerender": [{"where": {"href_matches": "/games/*"}, "eagerness": "moderate"}]
+    }
+    # Only pages carry the header, not data or files.
+    assert "speculation-rules" not in client.get("/static/app.js").headers
