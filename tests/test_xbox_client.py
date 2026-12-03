@@ -183,6 +183,28 @@ def test_modern_achievements(client: XboxClient) -> None:
 
 
 @respx.mock
+def test_locked_secret_keeps_its_real_description(client: XboxClient) -> None:
+    respx.get(ACHIEVEMENTS_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "achievements": [
+                    modern_achievement(
+                        "1",
+                        "NotStarted",
+                        isSecret=True,
+                        lockedDescription="This is a secret achievement.",
+                    )
+                ]
+            },
+        )
+    )
+    [secret] = client.achievements(title("999", Generation.MODERN))
+    assert secret.is_secret
+    assert secret.description == "Unlocked description"
+
+
+@respx.mock
 def test_modern_achievements_follow_continuation_token(client: XboxClient) -> None:
     route = respx.get(ACHIEVEMENTS_URL.format(xuid=XUID)).mock(
         side_effect=[

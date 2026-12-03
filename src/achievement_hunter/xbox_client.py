@@ -319,12 +319,23 @@ def _all_devices(title: _Title) -> tuple[str, ...]:
     return tuple(dict.fromkeys(devices))  # de-duplicate, keeping order
 
 
+def _shown_description(raw: _ModernAchievement | _LegacyAchievement, unlocked: bool) -> str:
+    """The "how to unlock" text while locked, the "you did it" text once unlocked.
+
+    Secrets always get the real description: their locked text, if any, is just a
+    placeholder ("This is a secret achievement"), and the UI decides whether to show it.
+    """
+    if unlocked or raw.is_secret:
+        return raw.description or raw.locked_description
+    return raw.locked_description or raw.description
+
+
 def _from_modern(raw: _ModernAchievement) -> Achievement:
     unlocked = raw.progress_state == "Achieved"
     return Achievement(
         id=raw.id,
         name=raw.name,
-        description=raw.description if unlocked else raw.locked_description or raw.description,
+        description=_shown_description(raw, unlocked),
         gamerscore=sum(int(r.value) for r in raw.rewards if r.type == "Gamerscore"),
         is_unlocked=unlocked,
         unlocked_at=_real_unlock_time(raw.progression.time_unlocked) if unlocked else None,
@@ -337,7 +348,7 @@ def _from_legacy(raw: _LegacyAchievement, unlocked: _LegacyAchievement | None) -
     return Achievement(
         id=str(raw.id),
         name=raw.name,
-        description=raw.description if unlocked else raw.locked_description or raw.description,
+        description=_shown_description(raw, unlocked is not None),
         gamerscore=raw.gamerscore,
         is_unlocked=unlocked is not None,
         unlocked_at=_real_unlock_time(unlocked.time_unlocked) if unlocked else None,

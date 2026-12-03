@@ -15,6 +15,7 @@ from rich.table import Table
 from achievement_hunter.errors import AchievementHunterError
 from achievement_hunter.models import Achievement, Generation, TitleProgress, sort_for_display
 from achievement_hunter.session import XboxSession, make_http_client
+from achievement_hunter.settings import SettingsStore
 from achievement_hunter.token_store import KeyringTokenStore, TokenStore
 from achievement_hunter.xbox_client import XboxClient
 
@@ -26,6 +27,10 @@ console = Console()
 
 def make_token_store() -> TokenStore:
     return KeyringTokenStore()
+
+
+def make_settings_store() -> SettingsStore:
+    return SettingsStore()
 
 
 @contextmanager
@@ -124,8 +129,20 @@ def summary(
 
 
 @app.command()
-def game(name: Annotated[str, typer.Argument(help="Part of the game's name.")]) -> None:
+def game(
+    name: Annotated[str, typer.Argument(help="Part of the game's name.")],
+    show_secrets: Annotated[
+        bool | None,
+        typer.Option(
+            "--show-secrets/--hide-secrets",
+            help="Show locked secret achievements. Defaults to your web app setting.",
+        ),
+    ] = None,
+) -> None:
     """List achievements for a game you've played."""
+    show = (
+        make_settings_store().load().always_show_secrets if show_secrets is None else show_secrets
+    )
     with _xbox() as xbox:
         title = _find_title(xbox.title_history(), name)
         achievements = xbox.achievements(title)
@@ -144,7 +161,7 @@ def game(name: Annotated[str, typer.Argument(help="Part of the game's name.")]) 
     for a in achievements:
         table.add_row(
             "🏆" if a.is_unlocked else "🔒",
-            _achievement_label(a),
+            _achievement_label(a, show),
             str(a.gamerscore),
             a.unlocked_at.strftime("%d %b %Y") if a.unlocked_at else "",  # unknown or locked
         )
@@ -170,7 +187,7 @@ def _find_title(titles: list[TitleProgress], query: str) -> TitleProgress:
     raise AchievementHunterError(f"'{query}' matches several games: {names}. Be more specific.")
 
 
-def _achievement_label(achievement: Achievement) -> str:
-    if achievement.is_secret and not achievement.is_unlocked:
+def _achievement_label(achievement: Achievement, show_secrets: bool) -> str:
+    if achievement.is_locked_secret and not show_secrets:
         return "[dim]Secret achievement[/dim]"
     return f"{achievement.name}\n[dim]{achievement.description}[/dim]"

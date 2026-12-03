@@ -16,12 +16,16 @@ Or from the terminal:
 ```sh
 uv run achievement-hunter login     # enter the code shown at microsoft.com/link
 uv run achievement-hunter summary   # gamerscore + recently played games
-uv run achievement-hunter game "borderlands 2"
+uv run achievement-hunter game "borderlands 2"   # --show-secrets to reveal secret achievements
 uv run achievement-hunter logout
 ```
 
 Credentials are stored in your OS keychain (macOS Keychain, Windows Credential Manager,
 or Secret Service on Linux), and refreshed automatically.
+
+Locked secret achievements are hidden until you click them. To always show them, turn on
+**Settings → Always show secret achievements**. Settings are saved in
+`~/.config/achievement-hunter/settings.json` and the CLI follows them too.
 
 ## Development
 
@@ -41,6 +45,8 @@ src/achievement_hunter/
   session.py         Sign-in state + cached Xbox credentials, shared by CLI and web
   microsoft_auth.py  Microsoft account sign-in (device-code flow) + token refresh
   token_store.py     Keychain-backed token storage
+  settings.py        User preferences (JSON file)
+  artwork.py         Fallback screenshots for delisted games (Microsoft Store, Steam, Wikipedia)
   xbox_auth.py       Microsoft token -> Xbox Live XSTS credentials
   xbox_client.py     Xbox Live API client (profile, title history, achievements)
   models.py          App-facing data models
@@ -80,7 +86,8 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
 
 The web app is single-user and only listens on `127.0.0.1`. Tokens stay in the keychain and
 never reach the browser. It rejects unexpected `Host` headers (DNS rebinding) and
-cross-origin `POST`s (CSRF), and sends a strict Content-Security-Policy.
+cross-origin `POST`s (CSRF: `Sec-Fetch-Site`, falling back to `Origin`), and sends a strict
+Content-Security-Policy.
 
 ## Sign-in caveat
 
