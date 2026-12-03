@@ -118,6 +118,14 @@ Nearly all the waiting is on Xbox Live (0.4–1.3 s per request), so the web app
 
 Everything is held in memory, so restarting the app starts from scratch.
 
+## Fonts
+
+Headings and big numbers use [Space Grotesk](https://github.com/floriankarsten/space-grotesk);
+text uses [Manrope](https://github.com/googlefonts/manrope). Both are under the SIL Open Font
+License (copies in `web/static/fonts/`) and are served by the app itself, never from a font CDN.
+Manrope's `|` looks like a capital I ("Xbox Series X|S" reads "XIS"), so the stylesheet leaves
+that one character out of Manrope and it comes from Space Grotesk.
+
 ## Web app security
 
 The web app is single-user and only listens on `127.0.0.1`. Tokens stay in the keychain and
