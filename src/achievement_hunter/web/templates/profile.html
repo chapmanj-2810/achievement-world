@@ -34,6 +34,16 @@
   <div data-hall-of-fame>{% include "hall_of_fame.html" %}</div>
 </section>
 
+<section class="progress" aria-labelledby="progress-heading">
+  <div class="section-head">
+    <h2 id="progress-heading">Your progress over time</h2>
+  </div>
+  {# Filled in by app.js from /profile/timeline, like the showcase. #}
+  <div data-progress aria-live="polite" aria-busy="true">
+    <p class="muted">Working out your history…</p>
+  </div>
+</section>
+
 <dialog class="picker" data-picker aria-labelledby="picker-title">
   <div class="picker-head">
     <h2 id="picker-title">Add to hall of fame</h2>

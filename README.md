@@ -26,8 +26,9 @@ or Secret Service on Linux), and refreshed automatically.
 The web app has two pages, linked from the top bar:
 
 - **Games** (the start page): every game you've played, with search, filters and sorting.
-- **Profile** (or click your gamertag): your stats, your rarest achievements and your hall of
-  fame.
+- **Profile** (or click your gamertag): your stats, your rarest achievements, your hall of
+  fame, and a chart of your progress over time (gamerscore, achievements, games played,
+  games completed or Mythic games).
 
 Locked secret achievements are hidden until you click them. To always show them, turn on
 **Settings → Always show secret achievements**. Settings are saved in
@@ -108,6 +109,23 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   sent to those services (no Xbox data or tokens, via a separate HTTP client), and results are
   cached in `~/.cache/achievement-hunter/screenshots.json`. Games with no match get a blurred
   box-art backdrop. `images-eds.xboxlive.com` only works over plain http.
+
+## Progress over time
+
+Xbox 360 achievements earned offline have no unlock date (Xbox returns a placeholder such as
+1753-01-01). But each game's unlocks come back newest first, with the undated ones in their
+true places, so each undated unlock happened between the dated unlocks either side of it. With
+no dated unlock on one side, the bounds are **when you got your first Xbox** (Settings; the
+earliest dated unlock if not set) and when the game was last played. The chart shades the band
+between the highest and lowest the totals could have been. A game counts as played from its
+first unlock and completed at its last. Mythic is looser: Xbox doesn't mark which achievements
+are DLC (360 `flags` don't separate them, and modern ones share one `productId`), so a game
+became Mythic sometime between its first unlock and its last. See `timeline.py`.
+
+Things that don't help: the activity feed (`avty.xboxlive.com`, "posts") only goes back two
+years and has nothing Xbox doesn't already date; store release dates for 360 games are often
+the Games on Demand listing date (Modern Warfare: 2010), so they can't bound anything. Some
+"last played" times are a shared 2022 migration stamp, which leaves the band open until then.
 
 ## Web app speed
 
