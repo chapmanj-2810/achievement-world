@@ -18,6 +18,7 @@ from achievement_hunter.xbox_client import (
     _brief,
     _description,
     _Detail,
+    store_image,
 )
 
 XUID = "2535"
@@ -498,3 +499,12 @@ def test_placeholder_descriptions_are_skipped(
 ) -> None:
     detail = _Detail(short_description=short, description=full)
     assert _description("Sniper: Ghost Warrior", detail) == expected
+
+
+def test_store_image_asks_for_a_width() -> None:
+    art = "http://store-images.s-microsoft.com/image/apps.1.abc"
+    assert store_image(art, 480) == "https://store-images.s-microsoft.com/image/apps.1.abc?w=480"
+    # Other hosts, and URLs that already carry options, are left alone.
+    other = "http://images-eds.xboxlive.com/image?url=abc"
+    assert store_image(other, 480) == other
+    assert store_image(f"{art}?w=1600", 480) == f"{art}?w=1600"

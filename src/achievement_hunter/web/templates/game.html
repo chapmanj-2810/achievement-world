@@ -5,14 +5,14 @@
 {% block content %}
 <a class="back" href="/">{{ icon("arrow-left") }}All games</a>
 <section class="game-hero {{ 'is-mythic' if title.is_mythic }}">
-  {% set backdrop = details.screenshot_url or title.image_url %}
+  {% set backdrop = details.screenshot_url or title.image_url|art(GAME_ART_WIDTH) %}
   {% if backdrop %}
   {# A store screenshot when there is one; otherwise a blurred box art (delisted 360 games). #}
   <img class="hero-backdrop {{ 'hero-backdrop-blur' if not details.screenshot_url }}" src="{{ backdrop }}" alt="" aria-hidden="true">
   {% endif %}
   {% if title.image_url %}
   <div class="art">
-    <img class="art-image" src="{{ title.image_url }}" alt="">
+    <img class="art-image" src="{{ title.image_url|art(GAME_ART_WIDTH) }}" alt="">
     {% if title.is_mythic %}{{ mythic_emblem() }}{% endif %}
   </div>
   {% endif %}

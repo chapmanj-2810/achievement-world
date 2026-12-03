@@ -77,7 +77,10 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   10%); Ultra rare (under 1%) is ours.
 - **Unlocked only:** modern `/achievements` takes `unlockedOnly=true`; the 360 `/achievements`
   endpoint only lists unlocked ones anyway. The dashboard's rarest-achievements showcase uses
-  this (one request per game, cached until that game's progress changes).
+  this (one request per game, kept until that game's progress changes).
+- **Store box art** (`store-images.s-microsoft.com`) is the full-resolution original unless a
+  width is requested (`?w=480`): unsized, the dashboard's ~90 tiles came to 34 MB. `format=jpg`
+  would shrink PNG art further, but turns transparent backgrounds black.
 - **Placeholder unlock dates** (e.g. `1753-01-01`) mean "unlocked offline, time unknown".
 - **Xbox 360 achievement icons** come from
   `https://image-ssl.xboxlive.com/global/t.{titleId:x}/ach/0/{imageId:x}`.
@@ -99,6 +102,21 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   sent to those services (no Xbox data or tokens, via a separate HTTP client), and results are
   cached in `~/.cache/achievement-hunter/screenshots.json`. Games with no match get a blurred
   box-art backdrop. `images-eds.xboxlive.com` only works over plain http.
+
+## Web app speed
+
+Nearly all the waiting is on Xbox Live (0.4–1.3 s per request), so the web app avoids asking:
+
+- The **overview** (profile + game list) is kept for 5 minutes. After that, pages still get the
+  kept copy instantly while a fresh one loads in the background. **Refresh** waits for fresh data.
+- Each **game's achievements** are kept until its progress changes (or for a day), and shared by
+  the game page, the rarest showcase and the hall of fame picker. **Store details** are kept a day.
+- **Chrome preloads a game page** when the pointer rests on a link to it
+  ([speculation rules](https://developer.chrome.com/docs/web-platform/prerender-pages), sent as
+  a `Speculation-Rules` header since the CSP allows no inline scripts). Chrome turns this off
+  while DevTools or a test tool is attached, so check it in a normal window.
+
+Everything is held in memory, so restarting the app starts from scratch.
 
 ## Web app security
 
