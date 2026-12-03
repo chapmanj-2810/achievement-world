@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, mythic_label, carousel_controls with context %}
+{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, carousel_controls, filter_dropdown, select_wrapper with context %}
 {% block page %}dashboard{% endblock %}
 {% block content %}
 <section class="kpis" aria-label="Your stats">
@@ -47,28 +47,18 @@
   </div>
   <div class="filters">
     <input type="search" placeholder="Search games" aria-label="Search games" data-search>
-    <select aria-label="Platform" data-platform>
-      <option value="">All platforms</option>
-      <option value="modern">Xbox</option>
-      <option value="xbox360">Xbox 360</option>
-    </select>
-    <select aria-label="Plays on" data-play-on>
-      <option value="">Any console</option>
-      <option value="series">Plays on Series X|S</option>
-      <option value="xbox360">Needs Xbox 360</option>
-      <option value="pc">PC / mobile only</option>
-    </select>
-    <select aria-label="Mythic status" data-mythic>
-      <option value="">Any status</option>
-      <option value="mythic">Mythic</option>
-      <option value="not-mythic">Not Mythic yet</option>
-    </select>
-    <select aria-label="Sort by" data-sort>
+    {{ filter_dropdown("generation", "Platform", "All platforms", "platforms",
+                       [("modern", "Xbox"), ("xbox360", "Xbox 360")]) }}
+    {{ filter_dropdown("playOn", "Plays on", "Any console", "consoles",
+                       [("series", "Plays on Series X|S"), ("xbox360", "Needs Xbox 360"), ("pc", "PC / mobile only")]) }}
+    {{ filter_dropdown("mythic", "Mythic status", "Any status", "statuses",
+                       [("mythic", "Mythic"), ("not-mythic", "Not Mythic yet")]) }}
+    {% call select_wrapper() %}<select aria-label="Sort by" data-sort>
       <option value="recent">Recently played</option>
       <option value="progress">Closest to complete</option>
       <option value="gamerscore">Most gamerscore</option>
       <option value="name">Name</option>
-    </select>
+    </select>{% endcall %}
   </div>
 
   {% if titles %}
@@ -90,8 +80,9 @@
         </div>
         <div class="game-card-body">
           <h3>{{ t.name }}</h3>
-          <div class="game-card-meta">{{ platform(t) }}{% if t.is_mythic %}{{ mythic_label() }}{% endif %}{% if t.last_played %}<span class="muted">{{ t.last_played|date }}</span>{% endif %}</div>
-          {{ meter(t.progress_percentage, t.name ~ " progress") }}
+          {# Mythic shows on the art, and console support on the game page, to keep tiles short. #}
+          <div class="game-card-meta">{{ platform(t, show_play_on=false) }}{% if t.last_played %}<span class="muted">{{ t.last_played|date }}</span>{% endif %}</div>
+          {% if not t.is_completed %}{{ meter(t.progress_percentage, t.name ~ " progress") }}{% endif %}
           <p class="figures">
             {% if t.is_completed %}{{ completed() }}{% else %}<span>{{ t.progress_percentage|round|int }}%</span>{% endif %}
             {{ gamerscore(t.current_gamerscore, t.total_gamerscore, class="gs muted") }}

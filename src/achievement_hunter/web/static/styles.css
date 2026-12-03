@@ -88,6 +88,30 @@ input[type="search"], select {
   background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.75rem;
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Read by screen readers, not shown. */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+/* Dropdowns: native selects and the checkbox filters share one look, with the chevron
+   set in from the border (the browser's own arrow sits almost against it). */
+.select { position: relative; display: inline-flex; }
+.select select { appearance: none; width: 100%; padding-right: 2.5rem; cursor: pointer; }
+.select::after, .dropdown-button::after {
+  content: ""; width: 1rem; height: 1rem; flex-shrink: 0; background: var(--ink-2);
+  mask: url("chevron-down.svg") center / contain no-repeat; pointer-events: none;
+}
+.select::after { position: absolute; right: 0.85rem; top: 50%; translate: 0 -50%; }
+.dropdown-button {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; height: 100%;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 0.5rem 0.85rem 0.5rem 0.75rem; cursor: pointer; white-space: nowrap;
+}
+.dropdown-button:hover, .select select:hover { border-color: var(--ink-2); }
+.dropdown[open] > .dropdown-button::after { rotate: 180deg; }
+.dropdown-items { left: 0; right: auto; margin: 0; min-width: 100%; }
+.dropdown-option { display: flex; align-items: center; gap: 0.6rem; }
+.dropdown-option input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); }
 
 /* KPI row */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 1rem; margin-bottom: 2rem; }
@@ -104,7 +128,7 @@ input[type="search"], select {
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; margin-bottom: 0.75rem; }
 .section-head p { margin: 0; }
 .filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
-.filters input { flex: 1 1 240px; min-width: 0; }
+.filters input[type="search"] { flex: 1 1 240px; min-width: 0; }
 
 /* Meter: thin, rounded, accent on a lighter step of the same ramp */
 .meter {
@@ -368,7 +392,7 @@ button.picker-row:hover { border-color: var(--ink-2); }
   /* The gamerpic stands in for the gamertag; keep the name for screen readers. */
   .gamertag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .profile { margin-right: 0.25rem; }
-  .filters select { flex: 1 1 auto; }
+  .filters .dropdown, .filters .select { flex: 1 1 auto; }
   .achievement { flex-wrap: wrap; }
   .achievement-meta { flex-direction: row; gap: 0.75rem; width: 100%; justify-content: space-between; }
 }

@@ -74,9 +74,14 @@ function initDashboard() {
   if (!grid) return;
   const cards = Array.from(grid.children);
   const search = document.querySelector("[data-search]");
-  const platform = document.querySelector("[data-platform]");
-  const playOn = document.querySelector("[data-play-on]");
-  const mythic = document.querySelector("[data-mythic]");
+  // Checkbox dropdowns: within one, any ticked value matches; nothing ticked means all.
+  const groups = Array.from(document.querySelectorAll("[data-filter-group]"), (dropdown) => ({
+    dropdown,
+    key: dropdown.dataset.filterGroup,
+    boxes: Array.from(dropdown.querySelectorAll("input[type=checkbox]")),
+    summary: dropdown.querySelector("[data-filter-summary]"),
+  }));
+  const ticked = (group) => group.boxes.filter((box) => box.checked);
   const sort = document.querySelector("[data-sort]");
   const count = document.querySelector("[data-count]");
   const empty = document.querySelector("[data-empty]");
@@ -94,13 +99,25 @@ function initDashboard() {
 
   const apply = () => {
     const query = search.value.trim().toLowerCase();
+    const wanted = groups.map((group) => {
+      const values = ticked(group).map((box) => box.value);
+      return { key: group.key, values: values.length === group.boxes.length ? [] : values };
+    });
+    for (const group of groups) {
+      const boxes = ticked(group);
+      const { all, noun } = group.dropdown.dataset;
+      group.summary.textContent =
+        boxes.length === 0 || boxes.length === group.boxes.length
+          ? all
+          : boxes.length === 1
+            ? boxes[0].parentElement.textContent.trim()
+            : `${boxes.length} ${noun}`;
+    }
     let visible = 0;
     for (const card of cards) {
       const matches =
         card.dataset.name.includes(query) &&
-        (!platform.value || card.dataset.generation === platform.value) &&
-        (!playOn.value || card.dataset.playOn === playOn.value) &&
-        (!mythic.value || card.dataset.mythic === mythic.value);
+        wanted.every(({ key, values }) => !values.length || values.includes(card.dataset[key]));
       card.hidden = !matches;
       visible += matches;
     }
@@ -110,9 +127,7 @@ function initDashboard() {
   };
 
   search.addEventListener("input", apply);
-  platform.addEventListener("change", apply);
-  playOn.addEventListener("change", apply);
-  mythic.addEventListener("change", apply);
+  for (const group of groups) group.dropdown.addEventListener("change", apply);
   sort.addEventListener("change", apply);
   apply();
 }

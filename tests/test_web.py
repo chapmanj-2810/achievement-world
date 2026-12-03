@@ -406,12 +406,52 @@ def test_game_page_for_non_mythic_game(client: TestClient) -> None:
     assert "[star]Mythic" not in page(client, "/games/3")
 
 
-def test_dashboard_marks_backward_compatibility(client: TestClient) -> None:
+def test_backward_compatibility_shows_on_the_game_page_not_the_tiles(client: TestClient) -> None:
     html = page(client, "/")
-    assert html.count("[check]Backward compatible<") == 2
-    assert html.count("[cross]Not backward compatible<") == 1
+    # Tiles stay short: just the platform. The "Plays on" filter still knows each game's.
+    assert "ackward compatible" not in html
     assert 'data-play-on="xbox360"' in html
     assert html.count('data-play-on="series"') == 2
+    assert "[check]Backward compatible<" in page(client, "/games/1")
+    assert "[cross]Not backward compatible<" in page(client, "/games/2")
+
+
+def test_tiles_leave_mythic_to_the_art(client: TestClient) -> None:
+    html = page(client, "/")
+    # The emblem on the "Mythic games" stat, then on Borderlands and Serious Sam.
+    assert html.count('alt="Mythic"') == 3
+    assert "[star]Mythic" not in html
+
+
+def test_completed_games_have_no_progress_bar(client: TestClient) -> None:
+    html = client.get("/").text
+    # Serious Sam (12/12) shows "Completed" instead of a full bar; the others keep theirs.
+    assert 'aria-label="Serious Sam HD progress"' not in html
+    assert 'aria-label="Borderlands 2 progress"' in html
+    assert 'aria-label="Halo 3 progress"' in html
+
+
+def test_game_page_progress_bar_until_every_achievement_is_unlocked(client: TestClient) -> None:
+    assert 'aria-label="Achievements unlocked"' in client.get("/games/1").text
+    everything = [replace(a, is_unlocked=True) for a in ACHIEVEMENTS]
+    saved = ACHIEVEMENTS[:]
+    ACHIEVEMENTS[:] = everything
+    try:
+        html = page(client, "/games/2")
+    finally:
+        ACHIEVEMENTS[:] = saved
+    assert 'aria-label="Achievements unlocked"' not in html
+    assert "[check]Completed" in html
+
+
+def test_game_filters_are_checkbox_dropdowns(client: TestClient) -> None:
+    html = client.get("/").text
+    for key, label in [("generation", "Platform"), ("playOn", "Plays on"), ("mythic", "Mythic")]:
+        assert f'data-filter-group="{key}"' in html
+        assert f'<span class="visually-hidden">{label}' in html
+    assert html.count('type="checkbox"') == 7
+    assert '<input type="checkbox" value="xbox360">Xbox 360</label>' in html
+    assert "<select" in html  # sorting stays a single choice
 
 
 def test_game_page_says_which_console_to_use(client: TestClient) -> None:
