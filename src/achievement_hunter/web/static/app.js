@@ -379,11 +379,188 @@ function initSecrets() {
   }
 }
 
+// --- Progress over time --------------------------------------------------------
+// Two edges per chart: the highest and lowest the running total could have been (they
+// differ only while undated unlocks might or might not have happened yet). The shaded
+// band between them is every possible history; where they meet it reads as one line.
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const DAY_MS = 86400000;
+const CHART_HEIGHT = 240; // includes the x-axis band, so the card never scrolls
+const MARGIN = { top: 12, right: 16, bottom: 28, left: 52 };
+const numberFormat = new Intl.NumberFormat("en-GB");
+const compactFormat = new Intl.NumberFormat("en-GB", { notation: "compact" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+function svg(name, attributes = {}, parent = null) {
+  const element = document.createElementNS(SVG_NS, name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  parent?.append(element);
+  return element;
+}
+
+function niceStep(max, ticks) {
+  const rough = max / ticks;
+  const power = 10 ** Math.floor(Math.log10(rough || 1));
+  return [1, 2, 2.5, 5, 10].map((m) => m * power).find((step) => step >= rough);
+}
+
+function formatRange(low, high) {
+  return low === high ? numberFormat.format(low) : `${numberFormat.format(low)}–${numberFormat.format(high)}`;
+}
+
+async function initProgress() {
+  const slot = document.querySelector("[data-progress]");
+  if (!slot) return;
+  try {
+    const response = await fetch("/profile/timeline", { headers: { Accept: "text/html" } });
+    if (!response.ok) throw new Error(String(response.status));
+    slot.innerHTML = await response.text(); // our own escaped template, same origin
+  } catch {
+    slot.innerHTML = "";
+    const message = document.createElement("p");
+    message.className = "muted";
+    message.textContent = "Couldn't work out your history. Try Refresh.";
+    slot.append(message);
+    return;
+  } finally {
+    slot.setAttribute("aria-busy", "false");
+  }
+  const root = slot.querySelector("[data-timeline]");
+  if (!root) return;
+  // [day, gamerscore high, low, achievements high, low]; carry the totals on to today.
+  const points = JSON.parse(root.dataset.points);
+  const today = Math.floor(Date.now() / DAY_MS);
+  if (points.at(-1)[0] < today) points.push([today, ...points.at(-1).slice(1)]);
+
+  const charts = Array.from(root.querySelectorAll("[data-chart]"), (figure) => {
+    const offset = figure.dataset.chart === "gamerscore" ? 1 : 3;
+    const series = points.map((p) => ({ day: p[0], high: p[offset], low: p[offset + 1] }));
+    return { figure, series, draw: () => drawChart(figure, series) };
+  });
+  const observer = new ResizeObserver((entries) => {
+    for (const entry of entries) charts.find((c) => c.figure === entry.target)?.draw();
+  });
+  for (const chart of charts) observer.observe(chart.figure);
+
+  const toggles = root.querySelectorAll("[data-chart-toggle]");
+  for (const toggle of toggles) {
+    toggle.addEventListener("change", () => {
+      // Keep at least one chart showing.
+      if (![...toggles].some((t) => t.checked)) toggle.checked = true;
+      for (const t of toggles) root.querySelector(`[data-chart="${t.value}"]`).hidden = !t.checked;
+    });
+  }
+}
+
+function drawChart(figure, series) {
+  const plot = figure.querySelector("[data-chart-plot]");
+  const width = plot.clientWidth;
+  if (!width) return; // hidden; drawn when shown (the ResizeObserver fires then)
+  plot.replaceChildren();
+  const label = figure.dataset.label;
+  const innerWidth = width - MARGIN.left - MARGIN.right;
+  const innerHeight = CHART_HEIGHT - MARGIN.top - MARGIN.bottom;
+  const first = series[0].day;
+  const last = series.at(-1).day;
+  const maxValue = Math.max(...series.map((p) => p.high));
+  const yStep = niceStep(maxValue, 4);
+  const yMax = Math.ceil(maxValue / yStep) * yStep || 1;
+  const x = (day) => MARGIN.left + ((day - first) / Math.max(last - first, 1)) * innerWidth;
+  const y = (value) => MARGIN.top + innerHeight - (value / yMax) * innerHeight;
+
+  const chart = svg("svg", {
+    width, height: CHART_HEIGHT, viewBox: `0 0 ${width} ${CHART_HEIGHT}`, class: "chart-svg",
+    role: "img", tabindex: "0",
+    "aria-label": `${label} over time. Use the left and right arrow keys to read the totals, or see the table below.`,
+  }, plot);
+
+  // Recessive grid and axes: hairlines, labels in the text colour.
+  const grid = svg("g", { class: "chart-grid" }, chart);
+  for (let value = 0; value <= yMax; value += yStep) {
+    svg("line", { x1: MARGIN.left, x2: width - MARGIN.right, y1: y(value), y2: y(value) }, grid);
+    const text = svg("text", { x: MARGIN.left - 8, y: y(value), class: "chart-tick", "text-anchor": "end", "dominant-baseline": "middle" }, grid);
+    text.textContent = value >= 10000 ? compactFormat.format(value) : numberFormat.format(value);
+  }
+  const firstYear = new Date(first * DAY_MS).getUTCFullYear();
+  const lastYear = new Date(last * DAY_MS).getUTCFullYear();
+  const yearWidth = innerWidth / Math.max(lastYear - firstYear + 1, 1);
+  const yearStep = [1, 2, 5, 10].find((step) => step * yearWidth >= 44) ?? 10;
+  for (let year = Math.ceil(firstYear / yearStep) * yearStep; year <= lastYear; year += yearStep) {
+    const day = Date.UTC(year, 0, 1) / DAY_MS;
+    if (day < first) continue;
+    const text = svg("text", { x: x(day), y: CHART_HEIGHT - 8, class: "chart-tick", "text-anchor": "middle" }, grid);
+    text.textContent = String(year);
+  }
+
+  // Step lines: a total holds until the next unlock.
+  const steps = (key) => series.map((p, i) => (i === 0 ? `M${x(p.day)},${y(p[key])}` : `H${x(p.day)}V${y(p[key])}`)).join("");
+  // Back along the low edge: from each step's end, down to the previous total, then left.
+  const lowBack = [...series].reverse().map((p, i) => (i === 0 ? `L${x(p.day)},${y(p.low)}` : `V${y(p.low)}H${x(p.day)}`)).join("");
+  svg("path", { d: `${steps("high")}${lowBack}V${y(series[0].high)}Z`, class: "chart-band" }, chart);
+  svg("path", { d: steps("low"), class: "chart-edge" }, chart);
+  svg("path", { d: steps("high"), class: "chart-edge" }, chart);
+
+  // Hover and keyboard: a crosshair snapped to the nearest day with a change.
+  const crosshair = svg("line", { class: "chart-crosshair", y1: MARGIN.top, y2: MARGIN.top + innerHeight, visibility: "hidden" }, chart);
+  const dot = svg("circle", { r: 4, class: "chart-dot", visibility: "hidden" }, chart);
+  const tooltip = document.createElement("div");
+  tooltip.className = "chart-tooltip";
+  tooltip.hidden = true;
+  const value = document.createElement("strong");
+  const when = document.createElement("span");
+  tooltip.append(value, when);
+  plot.append(tooltip);
+  let current = series.length - 1;
+
+  const show = (index) => {
+    current = index;
+    const p = series[index];
+    const px = x(p.day);
+    for (const element of [crosshair, dot]) element.setAttribute("visibility", "visible");
+    crosshair.setAttribute("x1", px);
+    crosshair.setAttribute("x2", px);
+    dot.setAttribute("cx", px);
+    dot.setAttribute("cy", y(p.high));
+    value.textContent = formatRange(p.low, p.high);
+    when.textContent = `${label}${p.low === p.high ? "" : " (range)"}, ${dateFormat.format(new Date(p.day * DAY_MS))}`;
+    tooltip.hidden = false;
+    const left = Math.min(Math.max(px - tooltip.offsetWidth / 2, 0), width - tooltip.offsetWidth);
+    tooltip.style.left = `${left}px`;
+  };
+  const hide = () => {
+    for (const element of [crosshair, dot]) element.setAttribute("visibility", "hidden");
+    tooltip.hidden = true;
+  };
+  const nearest = (day) => {
+    let best = 0;
+    for (let i = 1; i < series.length; i++) {
+      if (Math.abs(series[i].day - day) < Math.abs(series[best].day - day)) best = i;
+    }
+    return best;
+  };
+  chart.addEventListener("pointermove", (event) => {
+    const bounds = chart.getBoundingClientRect();
+    const day = first + ((event.clientX - bounds.left - MARGIN.left) / innerWidth) * (last - first);
+    show(nearest(day));
+  });
+  chart.addEventListener("pointerleave", hide);
+  chart.addEventListener("blur", hide);
+  chart.addEventListener("focus", () => show(current));
+  chart.addEventListener("keydown", (event) => {
+    const moves = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity };
+    if (!(event.key in moves)) return;
+    event.preventDefault();
+    show(Math.min(Math.max(current + moves[event.key], 0), series.length - 1));
+  });
+}
+
 const pages = {
   login: initLogin,
   games: initGames,
   profile: () => {
     initShowcase();
+    initProgress();
     initCarousel("hall-of-fame");
     initMenus();
     const picker = initPicker();

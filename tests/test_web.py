@@ -1,3 +1,4 @@
+import json
 import re
 from collections.abc import Callable
 from dataclasses import replace
@@ -1052,3 +1053,103 @@ def test_pages_use_the_apps_own_fonts(client: TestClient) -> None:
     assert '--font-text: "Manrope", "Space Grotesk"' in css
     for licence in ("OFL-manrope.txt", "OFL-space-grotesk.txt"):
         assert "SIL OPEN FONT LICENSE" in client.get(f"/static/fonts/{licence}").text
+
+
+# --- Progress over time -------------------------------------------------------
+
+
+def dated(id_: str, at: datetime | None, gamerscore: int = 10) -> Achievement:
+    return Achievement(id_, id_, "", gamerscore, True, at, False)
+
+
+@pytest.fixture
+def history(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Borderlands: an undated unlock between two dated ones; Halo: one with no date at all."""
+    monkeypatch.setitem(
+        UNLOCKED,
+        "1",
+        [
+            dated("1a", datetime(2012, 3, 23, tzinfo=UTC), 20),
+            dated("1b", None, 10),
+            dated("1c", datetime(2012, 3, 21, tzinfo=UTC), 5),
+        ],
+    )
+    monkeypatch.setitem(UNLOCKED, "2", [dated("2a", datetime(2026, 1, 5, tzinfo=UTC), 15)])
+    monkeypatch.setitem(UNLOCKED, "3", [dated("3a", None, 50)])
+
+
+def test_profile_loads_progress_after_the_page(backend: FakeBackend, client: TestClient) -> None:
+    html = client.get("/profile").text
+    assert "Your progress over time" in html
+    assert "data-progress" in html
+    assert not [c for c in backend.calls if c.startswith("unlocked:")]
+
+
+@pytest.mark.usefixtures("history")
+def test_progress_timeline(client: TestClient) -> None:
+    html = page(client, "/profile/timeline")
+    assert "data-timeline" in html
+    assert 'value="gamerscore" checked data-chart-toggle>Gamerscore' in html
+    assert 'value="achievements" data-chart-toggle>Achievements' in html
+    assert 'Gamerscore <span class="chart-total">100 now</span>' in html
+    assert 'Achievements <span class="chart-total">5 now</span>' in html
+    assert "2 unlocks (60 G) have no date from Xbox" in html
+    assert '<a href="/settings">Tell us when you got your first Xbox</a>' in html
+    # Without a first Xbox date, the earliest dated unlock (21 Mar 2012) is the floor:
+    # Halo's undated 50 G could be any time from then until it was last played.
+    assert '<tr><th scope="row">2012</th><td>35\u201385</td><td>3\u20134</td></tr>' in html
+    assert '<tr><th scope="row">2026</th><td>100</td><td>5</td></tr>' in html
+
+
+@pytest.mark.usefixtures("history")
+def test_progress_timeline_points_are_one_per_day(client: TestClient) -> None:
+    html = client.get("/profile/timeline").text
+    points = json.loads(html.split("data-points='")[1].split("'")[0])
+    days = [p[0] for p in points]
+    assert days == sorted(set(days))
+    assert points[0] == [int(datetime(2012, 3, 21, tzinfo=UTC).timestamp() // 86400), 65, 5, 3, 1]
+    assert points[-1][1:] == [100, 100, 5, 5]
+
+
+@pytest.mark.usefixtures("history")
+def test_progress_timeline_uses_first_xbox_setting(client: TestClient) -> None:
+    client.post("/settings", data={"first_xbox": "2007-10"}, headers=ORIGIN)
+    html = page(client, "/profile/timeline")
+    assert "no earlier than your first Xbox (October 2007)." in html
+    assert "Tell us when" not in html
+    assert '<tr><th scope="row">2007</th><td>0\u201350</td><td>0\u20131</td></tr>' in html
+
+
+@pytest.mark.usefixtures("history")
+def test_progress_uses_unlock_order_even_after_visiting_a_game(
+    backend: FakeBackend, client: TestClient
+) -> None:
+    # A game page keeps the full list, which for 360 games is in the game's own order.
+    client.get("/games/1")
+    client.get("/profile/timeline")
+    assert "unlocked:1" in backend.calls
+    client.get("/profile/timeline")
+    assert backend.calls.count("unlocked:1") == 1  # and then it's kept
+
+
+@pytest.mark.usefixtures("history")
+def test_progress_timeline_says_when_games_fail(backend: FakeBackend, client: TestClient) -> None:
+    backend.unlocked_errors = {"3"}
+    html = page(client, "/profile/timeline")
+    assert "Couldn't load 1 game from Xbox, so these totals are short." in html
+    assert "1 unlock (10 G) has no date from Xbox" in html  # just Borderlands' now
+
+
+def test_progress_timeline_needs_sign_in(backend: FakeBackend, client: TestClient) -> None:
+    backend.signed_in = False
+    assert client.get("/profile/timeline").status_code == 401
+
+
+def test_first_xbox_setting(client: TestClient) -> None:
+    html = client.get("/settings").text
+    assert "When did you get your first Xbox?" in html
+    assert 'name="first_xbox" value=""' in html
+    client.post("/settings", data={"first_xbox": "2007-10"}, headers=ORIGIN)
+    assert 'name="first_xbox" value="2007-10"' in client.get("/settings").text
+    client.post("/settings", data={"first_xbox": "not a month"}, headers=ORIGIN)
+    assert 'name="first_xbox" value=""' in client.get("/settings").text

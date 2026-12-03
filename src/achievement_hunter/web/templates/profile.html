@@ -26,6 +26,16 @@
   </div>
 </section>
 
+<section class="progress" aria-labelledby="progress-heading">
+  <div class="section-head">
+    <h2 id="progress-heading">Your progress over time</h2>
+  </div>
+  {# Filled in by app.js from /profile/timeline, like the showcase. #}
+  <div data-progress aria-live="polite" aria-busy="true">
+    <p class="muted">Working out your history…</p>
+  </div>
+</section>
+
 <section class="hall-of-fame" aria-labelledby="hall-of-fame-heading">
   <div class="section-head">
     <h2 id="hall-of-fame-heading">{{ icon("medal", class="heading-icon") }}Hall of fame</h2>
