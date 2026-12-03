@@ -5,8 +5,8 @@ import httpx
 import pytest
 import respx
 
-from achievement_hunter import xbox_auth
-from achievement_hunter.errors import AuthError, XboxAccountError
+from achievement_world import xbox_auth
+from achievement_world.errors import AuthError, XboxAccountError
 
 
 def mock_user_token() -> respx.Route:

@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from achievement_hunter.hall_of_fame import HallOfFameFullError, HallOfFameStore
-from achievement_hunter.models import Achievement, Generation, TitleProgress
+from achievement_world.hall_of_fame import HallOfFameFullError, HallOfFameStore
+from achievement_world.models import Achievement, Generation, TitleProgress
 
 TITLE = TitleProgress(
     title_id="1",

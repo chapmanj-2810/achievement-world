@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Settings · Achievement World{% endblock %}
+{% block page %}settings{% endblock %}
+{% from "macros.html" import icon with context %}
+{% block content %}
+<a class="back" href="/">{{ icon("arrow-left") }}All games</a>
+<section class="settings-card">
+  <h1>Settings</h1>
+  <form method="post" action="/settings">
+    <fieldset>
+      <legend>Secret achievements</legend>
+      <label class="setting">
+        <input type="checkbox" name="always_show_secrets" value="true" {{ 'checked' if settings.always_show_secrets }}>
+        <span>
+          <strong>Always show secret achievements</strong>
+          <span class="muted">Show the name and description of secret achievements you haven't unlocked yet. When this is off, they stay hidden until you click one.</span>
+        </span>
+      </label>
+    </fieldset>
+    <fieldset>
+      <legend>Progress over time</legend>
+      <label class="setting setting-field">
+        <span>
+          <strong>When did you get your first Xbox?</strong>
+          <span class="muted">Some older unlocks have no date. The chart on your profile won't place them any earlier than this. Leave it blank to use your first dated unlock.</span>
+        </span>
+        <input type="month" name="first_xbox" value="{{ settings.first_xbox }}" min="2001-11" max="{{ this_month }}" placeholder="YYYY-MM">
+      </label>
+    </fieldset>
+    <div class="settings-actions">
+      <button class="button-primary" type="submit">Save</button>
+      {% if saved %}<span class="saved" role="status">{{ icon("check") }}Saved</span>{% endif %}
+    </div>
+  </form>
+</section>
+{% endblock %}

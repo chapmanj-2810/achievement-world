@@ -5,10 +5,10 @@ import httpx
 import pytest
 import respx
 
-from achievement_hunter.errors import XboxApiError
-from achievement_hunter.models import Generation, PlayOn, Profile, Rarity, TitleProgress
-from achievement_hunter.xbox_auth import XboxCredentials
-from achievement_hunter.xbox_client import (
+from achievement_world.errors import XboxApiError
+from achievement_world.models import Generation, PlayOn, Profile, Rarity, TitleProgress
+from achievement_world.xbox_auth import XboxCredentials
+from achievement_world.xbox_client import (
     ACHIEVEMENTS_URL,
     PROFILE_URL,
     TITLE_ACHIEVEMENTS_URL,
