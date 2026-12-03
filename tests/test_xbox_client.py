@@ -43,6 +43,7 @@ def modern_achievement(id_: str, state: str, unlocked: str = NEVER, **extra: Any
         "progressState": state,
         "progression": {"requirements": [], "timeUnlocked": unlocked},
         "rewards": [{"type": "Gamerscore", "value": "15", "valueType": "Int"}],
+        "mediaAssets": [{"name": "icon", "type": "Icon", "url": f"https://img.example/{id_}.png"}],
         "isSecret": False,
         **extra,
     }
@@ -51,13 +52,14 @@ def modern_achievement(id_: str, state: str, unlocked: str = NEVER, **extra: Any
 def legacy_achievement(id_: int, *, unlocked: bool = False, gamerscore: int = 10) -> dict[str, Any]:
     return {
         "id": id_,
-        "titleId": 1,
+        "titleId": 1297287142,
         "name": f"Legacy {id_}",
         "description": "Unlocked description",
         "lockedDescription": "Locked description",
         "gamerscore": gamerscore,
         "unlocked": unlocked,
         "isSecret": False,
+        "imageId": 255,
         "timeUnlocked": "2010-06-01T12:00:00Z" if unlocked else NEVER,
     }
 
@@ -99,6 +101,7 @@ def test_title_history(client: XboxClient) -> None:
                     {
                         "titleId": "111",
                         "name": "Old Game",
+                        "displayImage": "https://img.example/box.jpg",
                         "achievement": {
                             "currentAchievements": 8,
                             "totalAchievements": 44,
@@ -117,6 +120,7 @@ def test_title_history(client: XboxClient) -> None:
     old, app = client.title_history()
 
     assert old.generation is Generation.XBOX_360
+    assert old.image_url == "https://img.example/box.jpg"
     assert (old.current_achievements, old.total_achievements) == (8, 44)
     assert old.last_played == datetime(2026, 11, 30, 20, 15, 0, 123000, tzinfo=UTC)
     assert app.generation is Generation.MODERN
@@ -145,6 +149,7 @@ def test_modern_achievements(client: XboxClient) -> None:
     assert unlocked.unlocked_at == datetime(2025, 1, 27, 14, 8, 17, 289000, tzinfo=UTC)
     assert unlocked.description == "Unlocked description"
     assert unlocked.gamerscore == 15
+    assert unlocked.icon_url == "https://img.example/1.png"
     assert not locked.is_unlocked
     assert locked.unlocked_at is None
     assert locked.description == "Locked description"
@@ -196,6 +201,7 @@ def test_xbox_360_achievements_merge_unlocked_into_full_list(client: XboxClient)
     assert second.is_unlocked
     assert second.unlocked_at == datetime(2010, 6, 1, 12, tzinfo=UTC)
     assert second.gamerscore == 10
+    assert second.icon_url == "https://image-ssl.xboxlive.com/global/t.4d5307e6/ach/0/ff"
 
 
 @respx.mock
@@ -204,3 +210,20 @@ def test_http_error_raises_xbox_api_error(client: XboxClient) -> None:
     with pytest.raises(XboxApiError) as excinfo:
         client.profile()
     assert excinfo.value.status_code == 503
+
+
+@respx.mock
+def test_placeholder_unlock_dates_mean_unknown_time(client: XboxClient) -> None:
+    offline_unlock = {
+        **legacy_achievement(1, unlocked=True),
+        "timeUnlocked": "1753-01-01T00:00:00Z",
+    }
+    respx.get(TITLE_ACHIEVEMENTS_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(200, json={"achievements": [legacy_achievement(1)]})
+    )
+    respx.get(ACHIEVEMENTS_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(200, json={"achievements": [offline_unlock]})
+    )
+    (achievement,) = client.achievements(title("111", Generation.XBOX_360))
+    assert achievement.is_unlocked
+    assert achievement.unlocked_at is None

@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from datetime import UTC, datetime
 
 import httpx
 import keyring
@@ -60,5 +61,9 @@ def http() -> Iterator[httpx.Client]:
 @pytest.fixture
 def credentials() -> XboxCredentials:
     return XboxCredentials(
-        user_hash="uhs123", xsts_token="xsts-token", xuid="2535", gamertag="Tester"
+        user_hash="uhs123",
+        xsts_token="xsts-token",
+        xuid="2535",
+        expires_at=datetime(2030, 1, 1, tzinfo=UTC),
+        gamertag="Tester",
     )

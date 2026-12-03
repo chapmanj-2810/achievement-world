@@ -8,6 +8,7 @@ from achievement_hunter.microsoft_auth import (
     EXPIRY_MARGIN_SECONDS,
     TOKEN_URL,
     DeviceCode,
+    DeviceLoginStatus,
     MicrosoftAuth,
 )
 from achievement_hunter.token_store import StoredTokens
@@ -149,3 +150,23 @@ def test_device_login_times_out(http: httpx.Client) -> None:
     code = CODE.model_copy(update={"expires_in": 12})
     with pytest.raises(AuthError, match="timed out"):
         make_auth(http, MemoryTokenStore(), FakeClock()).complete_device_login(code)
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        (pending(), DeviceLoginStatus.PENDING),
+        (httpx.Response(400, json={"error": "slow_down"}), DeviceLoginStatus.SLOW_DOWN),
+        (granted(), DeviceLoginStatus.COMPLETE),
+    ],
+)
+def test_poll_device_login_once(
+    http: httpx.Client, response: httpx.Response, expected: DeviceLoginStatus
+) -> None:
+    respx.post(TOKEN_URL).mock(return_value=response)
+    store = MemoryTokenStore()
+    auth = make_auth(http, store, FakeClock())
+
+    assert auth.poll_device_login(CODE) is expected
+    assert auth.has_saved_credentials() is (expected is DeviceLoginStatus.COMPLETE)
