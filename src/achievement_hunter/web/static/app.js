@@ -480,7 +480,7 @@ function drawChart(figure, series) {
   const chart = svg("svg", {
     width, height: CHART_HEIGHT, viewBox: `0 0 ${width} ${CHART_HEIGHT}`, class: "chart-svg",
     role: "img", tabindex: "0",
-    "aria-label": `${label} over time. Use the left and right arrow keys to read the totals, or see the table below.`,
+    "aria-label": `${label} over time. Use the left and right arrow keys to read the totals.`,
   }, plot);
 
   // Recessive grid and axes: hairlines, labels in the text colour.

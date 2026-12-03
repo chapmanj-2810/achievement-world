@@ -189,24 +189,16 @@ def test_games_without_unlocks_count_for_nothing() -> None:
     assert all(series == [] for series in build_timeline(games).series.values())
 
 
-def test_year_ends() -> None:
-    unlocks = [
-        Unlock(day(2007, 10), day(2010, 6), 20, is_dated=False),
-        Unlock(day(2010, 1), day(2010, 1), 10),
-    ]
-    ends = build_timeline([GameUnlocks(game(), unlocks)]).year_ends()
-    assert [(e.year, e.totals[Measure.GAMERSCORE], e.totals[Measure.GAMES]) for e in ends] == [
-        (2007, (20, 0), (1, 0)),
-        (2008, (20, 0), (1, 0)),
-        (2009, (20, 0), (1, 0)),
-        (2010, (30, 30), (1, 1)),
-    ]
+def test_now() -> None:
+    timeline = build_timeline([GameUnlocks(game(), UNLOCKS)])
+    assert timeline.now(Measure.GAMERSCORE) == 60
+    assert timeline.now(Measure.COMPLETIONS) == 0
 
 
 def test_empty_timeline() -> None:
     timeline = build_timeline([])
     assert timeline.is_empty
-    assert timeline.year_ends() == []
+    assert timeline.now(Measure.GAMERSCORE) == 0
 
 
 @pytest.mark.parametrize(
