@@ -213,13 +213,32 @@ def test_logout(backend: FakeBackend, client: TestClient) -> None:
 
 
 @pytest.mark.parametrize(
-    "headers", [{}, {"origin": "https://evil.example"}, {"origin": "http://localhost:9999"}]
+    "headers",
+    [
+        {},
+        {"origin": "https://evil.example"},
+        {"origin": "http://localhost:9999"},
+        {"origin": "null"},
+        # Fetch Metadata wins over a matching Origin.
+        {"sec-fetch-site": "cross-site", "origin": "http://localhost"},
+        {"sec-fetch-site": "same-site", "origin": "http://localhost"},
+    ],
 )
 def test_cross_origin_posts_are_rejected(
     backend: FakeBackend, client: TestClient, headers: dict[str, str]
 ) -> None:
     assert client.post("/logout", headers=headers).status_code == 403
     assert backend.signed_in
+
+
+def test_form_posts_from_our_own_pages_are_allowed(
+    backend: FakeBackend, client: TestClient
+) -> None:
+    # What Chrome actually sends for a <form method="post"> under Referrer-Policy: no-referrer.
+    headers = {"origin": "null", "sec-fetch-site": "same-origin"}
+    assert client.post("/refresh", headers=headers).status_code == 303
+    assert client.post("/logout", headers=headers).status_code == 303
+    assert not backend.signed_in
 
 
 def test_untrusted_host_is_rejected(backend: FakeBackend) -> None:
