@@ -96,6 +96,9 @@ input[type="search"], select {
   white-space: nowrap; font-size: 0.75rem; padding: 0.1rem 0.5rem; border-radius: 999px;
   border: 1px solid var(--border); color: var(--ink-2);
 }
+.badge-bc { color: var(--success-ink); border-color: currentColor; }
+.badge-360-only { border-style: dashed; }
+.console-note { margin: 0; }
 .completed { color: var(--success-ink); font-weight: 600; }
 .figures {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem;

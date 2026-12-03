@@ -57,6 +57,7 @@ class _Title(_ApiModel):
     title_id: str
     name: str
     display_image: str | None = None
+    devices: list[str] = []
     achievement: _TitleAchievementSummary | None = None
     title_history: _TitleHistory | None = None
 
@@ -212,6 +213,7 @@ def _to_title_progress(title: _Title) -> TitleProgress:
         image_url=title.display_image,
         is_mythic=summary.is_mythic,
         mythic_eligible=summary.base_game_count > 0,
+        devices=tuple(title.devices),
     )
 
 

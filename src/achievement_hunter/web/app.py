@@ -26,6 +26,7 @@ from achievement_hunter.microsoft_auth import DeviceCode, DeviceLoginStatus
 from achievement_hunter.models import (
     Achievement,
     Generation,
+    PlayOn,
     Profile,
     TitleProgress,
     sort_for_display,
@@ -130,6 +131,7 @@ def create_app(backend: Backend, on_shutdown: Callable[[], None] | None = None) 
     templates.env.filters["date"] = _format_date
     templates.env.filters["number"] = lambda n: f"{n:,}"
     templates.env.globals["XBOX_360"] = Generation.XBOX_360
+    templates.env.globals["PlayOn"] = PlayOn
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")

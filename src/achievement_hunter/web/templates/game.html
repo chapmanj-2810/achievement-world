@@ -21,6 +21,11 @@
       <span><strong>{{ unlocked_count }}</strong> / {{ achievements|length }} achievements</span>
       <span class="muted"><strong>{{ earned_gamerscore|number }}</strong> / {{ total_gamerscore|number }} G</span>
     </p>
+    {% if title.is_backward_compatible %}
+    <p class="console-note">✓ Backward compatible: plays on Xbox Series X|S and Xbox One.</p>
+    {% elif title.play_on == PlayOn.XBOX_360 %}
+    <p class="console-note">✕ Not backward compatible: you'll need an Xbox 360 to play this.</p>
+    {% endif %}
     {% if title.is_mythic %}
     <p class="mythic-note">Mythic achievement unlocked: every original achievement earned.{% if unlocked_count < achievements|length %} The rest are add-ons, which don't count towards Mythic.{% endif %}</p>
     {% elif title.mythic_eligible %}

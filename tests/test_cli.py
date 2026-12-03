@@ -96,6 +96,7 @@ def test_summary() -> None:
     assert "65,900 G" in result.output
     assert "Halo 3: ODST" in result.output
     assert "Forza" not in result.output
+    assert "Plays on" in result.output
 
 
 @pytest.mark.usefixtures("fake_xbox")
