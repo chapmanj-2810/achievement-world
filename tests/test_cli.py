@@ -5,10 +5,10 @@ from datetime import UTC, datetime
 import pytest
 from typer.testing import CliRunner
 
-from achievement_hunter import cli
-from achievement_hunter.errors import AchievementHunterError
-from achievement_hunter.models import Achievement, Generation, Profile, TitleProgress
-from achievement_hunter.settings import Settings, SettingsStore
+from achievement_world import cli
+from achievement_world.errors import AchievementHunterError
+from achievement_world.models import Achievement, Generation, Profile, TitleProgress
+from achievement_world.settings import Settings, SettingsStore
 from tests.conftest import MemoryTokenStore
 
 runner = CliRunner()
@@ -48,7 +48,7 @@ def settings(monkeypatch: pytest.MonkeyPatch) -> SettingsStore:
 def test_summary_when_signed_out_tells_user_to_log_in() -> None:
     result = runner.invoke(cli.app, ["summary"])
     assert result.exit_code == 1
-    assert "achievement-hunter login" in result.output
+    assert "achievement-world login" in result.output
 
 
 def test_logout() -> None:

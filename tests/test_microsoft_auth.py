@@ -2,8 +2,8 @@ import httpx
 import pytest
 import respx
 
-from achievement_hunter.errors import AuthError, NotSignedInError
-from achievement_hunter.microsoft_auth import (
+from achievement_world.errors import AuthError, NotSignedInError
+from achievement_world.microsoft_auth import (
     DEVICE_CODE_URL,
     EXPIRY_MARGIN_SECONDS,
     TOKEN_URL,
@@ -11,7 +11,7 @@ from achievement_hunter.microsoft_auth import (
     DeviceLoginStatus,
     MicrosoftAuth,
 )
-from achievement_hunter.token_store import StoredTokens
+from achievement_world.token_store import StoredTokens
 from tests.conftest import MemoryTokenStore
 
 NOW = 1_000_000.0

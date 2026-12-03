@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from achievement_hunter.settings import Settings, SettingsStore
+from achievement_world.settings import Settings, SettingsStore
 
 
 def test_defaults_when_there_is_no_file(tmp_path: Path) -> None:

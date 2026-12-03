@@ -6,8 +6,8 @@ import keyring
 import pytest
 from keyring.backend import KeyringBackend
 
-from achievement_hunter.token_store import StoredTokens
-from achievement_hunter.xbox_auth import XboxCredentials
+from achievement_world.token_store import StoredTokens
+from achievement_world.xbox_auth import XboxCredentials
 
 
 class InMemoryKeyring(KeyringBackend):
@@ -26,6 +26,12 @@ class InMemoryKeyring(KeyringBackend):
         if (service, username) not in self.passwords:
             raise keyring.errors.PasswordDeleteError
         del self.passwords[(service, username)]
+
+
+@pytest.fixture(autouse=True)
+def fake_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never touch the real home folder (where the app keeps its data) from tests."""
+    monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
 
 
 @pytest.fixture(autouse=True)

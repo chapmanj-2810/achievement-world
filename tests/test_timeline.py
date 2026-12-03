@@ -2,8 +2,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from achievement_hunter.models import Achievement, Generation, TitleProgress
-from achievement_hunter.timeline import (
+from achievement_world.models import Achievement, Generation, TitleProgress
+from achievement_world.timeline import (
     Event,
     GameUnlocks,
     Measure,

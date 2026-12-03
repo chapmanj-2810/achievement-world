@@ -6,7 +6,7 @@ import httpx
 import pytest
 import respx
 
-from achievement_hunter.artwork import (
+from achievement_world.artwork import (
     MISS_TTL_SECONDS,
     MS_PRODUCTS_URL,
     MS_SEARCH_URL,
@@ -16,7 +16,7 @@ from achievement_hunter.artwork import (
     ScreenshotFinder,
     match_store_title,
 )
-from achievement_hunter.xbox_client import legacy_marketplace_image
+from achievement_world.xbox_client import legacy_marketplace_image
 
 WIKI_MEDIA = "https://en.wikipedia.org/api/rest_v1/page/media-list/"
 EN_SHOT = "//upload.wikimedia.org/wikipedia/en/1/1e/Forza_gameplay.jpg"
