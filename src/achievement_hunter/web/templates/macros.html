@@ -79,3 +79,29 @@
 {% macro hall_of_fame_badge(in_hall) -%}
 <span class="badge badge-hall-of-fame" data-hall-of-fame-badge{% if not in_hall %} hidden{% endif %}>{{ icon("medal") }}Hall of fame</span>
 {%- endmacro %}
+
+{# Where an achievement lives: its game page, scrolled to (and highlighting) its row. #}
+{% macro achievement_url(title_id, achievement) -%}
+/games/{{ title_id }}#achievement-{{ achievement.id }}
+{%- endmacro %}
+
+{# An achievement card, as in "Your rarest achievements" and the hall of fame. #}
+{% macro achievement_card(title_id, game_name, a) -%}
+<a class="ach-card-link" href="{{ achievement_url(title_id, a) }}">
+  {% if a.icon_url %}<img src="{{ a.icon_url }}" alt="" loading="lazy">{% else %}<div class="icon-placeholder" aria-hidden="true">{{ icon("trophy") }}</div>{% endif %}
+  <div class="ach-card-text">
+    {{ rarity_badge(a.rarity) }}
+    <h3>{{ a.name }}</h3>
+    <p class="muted ach-card-game">{{ game_name }}</p>
+    {% if a.unlocked_by_percent is not none %}<p><strong>{{ a.unlocked_by_percent|percent }}</strong> <span class="muted">of gamers unlocked this</span></p>{% endif %}
+  </div>
+</a>
+{%- endmacro %}
+
+{# Previous / next arrows for a one-row carousel; app.js shows them when the row overflows. #}
+{% macro carousel_controls(name, label) -%}
+<div class="carousel-controls" data-carousel-controls="{{ name }}" hidden>
+  <button type="button" class="button-quiet carousel-arrow" data-scroll="-1" aria-label="Previous {{ label }}">{{ icon("chevron-left") }}</button>
+  <button type="button" class="button-quiet carousel-arrow" data-scroll="1" aria-label="More {{ label }}">{{ icon("chevron-right") }}</button>
+</div>
+{%- endmacro %}

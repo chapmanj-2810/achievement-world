@@ -1,20 +1,9 @@
 {# A fragment: the dashboard fetches it after loading and drops it into its showcase section. #}
-{% from "macros.html" import icon, rarity_badge with context %}
+{% from "macros.html" import achievement_card with context %}
 {% if entries %}
-<ol class="showcase-list">
+<ol class="carousel" data-carousel="showcase">
   {% for e in entries %}
-  {% set a = e.achievement %}
-  <li class="showcase-item">
-    <a href="/games/{{ e.title.title_id }}">
-      {% if a.icon_url %}<img src="{{ a.icon_url }}" alt="" loading="lazy">{% else %}<div class="icon-placeholder" aria-hidden="true">{{ icon("trophy") }}</div>{% endif %}
-      <div class="showcase-text">
-        {{ rarity_badge(a.rarity) }}
-        <h3>{{ a.name }}</h3>
-        <p class="muted showcase-game">{{ e.title.name }}</p>
-        <p class="showcase-percent"><strong>{{ a.unlocked_by_percent|percent }}</strong> <span class="muted">of gamers unlocked this</span></p>
-      </div>
-    </a>
-  </li>
+  <li class="ach-card">{{ achievement_card(e.title.title_id, e.title.name, e.achievement) }}</li>
   {% endfor %}
 </ol>
 {% else %}

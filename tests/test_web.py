@@ -549,7 +549,8 @@ def test_showcase_lists_rarest_unlocked_achievements_across_games(client: TestCl
     assert "No rarity data" not in html
     assert "[ultra-rare]Ultra rare" in html
     assert "<strong>0.42%</strong>" in html
-    assert 'href="/games/2"' in html
+    # Each card opens its game page, scrolled to that achievement.
+    assert 'href="/games/2#achievement-2a"' in html
     assert "Serious Sam HD" in html  # the game each one is from
 
 
@@ -603,16 +604,38 @@ def add(client: TestClient, title_id: str, achievement_id: str, **extra: str) ->
     return client.post("/hall-of-fame", data=data, headers=JSON)
 
 
-def test_rarest_showcase_has_arrows_to_scroll_through_it(client: TestClient) -> None:
+def test_both_dashboard_rows_have_arrows_to_scroll_through_them(client: TestClient) -> None:
     dashboard = page(client, "/")
-    assert 'aria-label="Previous achievements">[chevron-left]</button>' in dashboard
-    assert 'aria-label="More achievements">[chevron-right]</button>' in dashboard
+    assert 'data-carousel-controls="showcase"' in dashboard
+    assert 'aria-label="Previous rare achievements">[chevron-left]</button>' in dashboard
+    assert 'aria-label="More rare achievements">[chevron-right]</button>' in dashboard
+    assert 'data-carousel-controls="hall-of-fame"' in dashboard
+    assert 'aria-label="More hall of fame achievements">[chevron-right]</button>' in dashboard
+    assert 'data-carousel="hall-of-fame"' in dashboard
 
 
-def test_empty_hall_of_fame_shows_placeholders(client: TestClient) -> None:
+def test_empty_hall_of_fame_fills_a_row_with_placeholders(client: TestClient) -> None:
     dashboard = page(client, "/")
     assert "Hall of fame" in dashboard
-    assert dashboard.count("data-open-picker>[plus]<span>Add an achievement</span>") == 6
+    assert "proudest of" not in dashboard
+    assert dashboard.count("data-open-picker>[plus]<span>Add an achievement</span>") == 4
+
+
+def test_hall_of_fame_always_has_one_empty_slot_to_add_more(backend: FakeBackend) -> None:
+    store = HallOfFameStore(path=None, slots=10)
+    client = TestClient(create_app(backend, hall_of_fame=store), base_url="http://localhost")
+    for id_ in ["1a", "1b", "1c", "1d", "3a"]:
+        add(client, id_[0], id_)
+    section = client.get("/hall-of-fame").text
+    assert section.count('class="ach-card ach-card-hof"') == 5
+    assert section.count("data-open-picker") == 1
+
+
+def test_full_hall_of_fame_has_no_empty_slot(backend: FakeBackend) -> None:
+    store = HallOfFameStore(path=None, slots=1)
+    client = TestClient(create_app(backend, hall_of_fame=store), base_url="http://localhost")
+    add(client, "1", "1b")
+    assert "data-open-picker" not in client.get("/hall-of-fame").text
 
 
 def test_add_to_hall_of_fame(client: TestClient) -> None:
@@ -625,7 +648,8 @@ def test_add_to_hall_of_fame(client: TestClient) -> None:
     section = page(client, "/hall-of-fame")
     assert "<h3>Borderlands rare</h3>" in section
     assert "Borderlands 2" in section  # the game it's from
-    assert section.count("data-open-picker") == 5
+    assert section.count("data-open-picker") == 3  # the first row of four, filled out
+    assert 'href="/games/1#achievement-1b"' in section
     assert "[cross]Remove from hall of fame" in section
     assert "<h3>Borderlands rare</h3>" in client.get("/").text
 
@@ -742,3 +766,9 @@ def test_picker_lists_games_then_their_unlocked_achievements_rarest_first(
     assert achievements.count("[check]Added") == 1  # "Borderlands rare" is already in
     assert achievements.count("data-hall-of-fame-form") == 3
     assert client.get("/hall-of-fame/picker/999").status_code == 404
+
+
+def test_game_page_rows_can_be_linked_to(client: TestClient) -> None:
+    html = client.get("/games/1").text
+    for id_ in ["a", "b", "c"]:
+        assert f'<li id="achievement-{id_}" class="achievement' in html
