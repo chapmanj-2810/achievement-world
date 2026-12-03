@@ -5,6 +5,7 @@ app-facing dataclasses in `models`. Xbox 360 titles use the v1 achievements API;
 modern titles use v2.
 """
 
+import re
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
@@ -14,12 +15,20 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from achievement_hunter.errors import XboxApiError
-from achievement_hunter.models import Achievement, Generation, Profile, TitleProgress
+from achievement_hunter.models import (
+    Achievement,
+    Generation,
+    Profile,
+    TitleDetails,
+    TitleProgress,
+)
 from achievement_hunter.xbox_auth import XboxCredentials
 
 PROFILE_URL = "https://profile.xboxlive.com/users/xuid({xuid})/profile/settings"
-TITLE_HISTORY_URL = (
-    "https://titlehub.xboxlive.com/users/xuid({xuid})/titles/titlehistory/decoration/achievement"
+TITLE_HISTORY_URL = "https://titlehub.xboxlive.com/users/xuid({xuid})/titles/titlehistory/decoration/achievement,productid"
+TITLE_DETAILS_URL = (
+    "https://titlehub.xboxlive.com/users/xuid({xuid})/titles/titleid({title_id})"
+    "/decoration/detail,image"
 )
 ACHIEVEMENTS_URL = "https://achievements.xboxlive.com/users/xuid({xuid})/achievements"
 TITLE_ACHIEVEMENTS_URL = "https://achievements.xboxlive.com/users/xuid({xuid})/titleachievements"
@@ -28,6 +37,14 @@ SOURCE_VERSION_360 = 1
 # Xbox reports placeholder dates (e.g. 1753-01-01) for offline 360 unlocks; anything
 # before the Xbox 360 launched means "unlocked, time unknown".
 EARLIEST_REAL_UNLOCK = datetime(2005, 11, 1, tzinfo=UTC)
+# Store images accept a width; full-size screenshots are ~2x bigger than a banner needs.
+STORE_IMAGE_HOST = "store-images.s-microsoft.com"
+SCREENSHOT_WIDTH = 1600
+MAX_DESCRIPTION_CHARS = 400
+# Boilerplate that old Games on Demand listings put at the start of their descriptions.
+_DESCRIPTION_NOISE = re.compile(
+    r"The Games on Demand version supports[^.]*\.\s*|Download the manual for this game[^.]*\.\s*",
+)
 LEGACY_ICON_URL = "https://image-ssl.xboxlive.com/global/t.{title_id:x}/ach/0/{image_id:x}"
 
 
@@ -53,12 +70,40 @@ class _TitleHistory(_ApiModel):
     last_time_played: datetime | None = None
 
 
+class _ProductDevices(_ApiModel):
+    devices: list[str] = []
+
+
 class _Title(_ApiModel):
     title_id: str
     name: str
     display_image: str | None = None
+    # Top-level `devices` only covers the title's primary store product (e.g. MCC's PC
+    # listing), so we merge in the devices of every product (MCC's Xbox listing).
+    devices: list[str] = []
+    product_ids_with_device_types: list[_ProductDevices] = []
     achievement: _TitleAchievementSummary | None = None
     title_history: _TitleHistory | None = None
+
+
+class _Image(_ApiModel):
+    type: str
+    url: str
+
+
+class _Detail(_ApiModel):
+    description: str | None = None
+    short_description: str | None = None
+
+
+class _TitleWithDetails(_ApiModel):
+    name: str = ""
+    detail: _Detail | None = None
+    images: list[_Image] = []
+
+
+class _TitleDetailsResponse(_ApiModel):
+    titles: list[_TitleWithDetails] = []
 
 
 class _TitleHubResponse(_ApiModel):
@@ -139,6 +184,20 @@ class XboxClient:
         body = _TitleHubResponse.model_validate(self._get(TITLE_HISTORY_URL.format(xuid=self.xuid)))
         return [_to_title_progress(t) for t in body.titles]
 
+    def title_details(self, title_id: str) -> TitleDetails:
+        body = _TitleDetailsResponse.model_validate(
+            self._get(TITLE_DETAILS_URL.format(xuid=self.xuid, title_id=title_id))
+        )
+        if not body.titles:
+            return TitleDetails()
+        title = body.titles[0]
+        detail = title.detail or _Detail()
+        screenshot = next((i.url for i in title.images if i.type == "Screenshot"), None)
+        return TitleDetails(
+            description=_description(title.name, detail),
+            screenshot_url=_sized(screenshot) if screenshot else None,
+        )
+
     def achievements(self, title: TitleProgress) -> list[Achievement]:
         if title.generation is Generation.XBOX_360:
             return self._legacy_achievements(title.title_id)
@@ -212,7 +271,52 @@ def _to_title_progress(title: _Title) -> TitleProgress:
         image_url=title.display_image,
         is_mythic=summary.is_mythic,
         mythic_eligible=summary.base_game_count > 0,
+        devices=_all_devices(title),
     )
+
+
+MIN_DESCRIPTION_WORDS = 5
+
+
+def _description(name: str, detail: _Detail) -> str | None:
+    """The short blurb, else the full description, skipping placeholder text.
+
+    Some old listings use the game's name or the publisher ("Microsoft Game Studios") as
+    their description; showing nothing is better than that.
+    """
+    for text in (detail.short_description, detail.description):
+        brief = _brief(text)
+        if (
+            brief
+            and len(brief.split()) >= MIN_DESCRIPTION_WORDS
+            and brief.casefold() != name.casefold()
+        ):
+            return brief
+    return None
+
+
+def _brief(text: str | None) -> str | None:
+    """First paragraph, minus store boilerplate, cut at a sentence end if it's long."""
+    if not text:
+        return None
+    paragraph = _DESCRIPTION_NOISE.sub("", text).strip().split("\n")[0].strip()
+    if len(paragraph) > MAX_DESCRIPTION_CHARS:
+        cut = paragraph.rfind(". ", 0, MAX_DESCRIPTION_CHARS)
+        paragraph = paragraph[: cut + 1] if cut > 0 else paragraph[:MAX_DESCRIPTION_CHARS] + "…"
+    return paragraph or None
+
+
+def _sized(url: str) -> str:
+    if STORE_IMAGE_HOST in url and "?" not in url:
+        return f"{url.replace('http://', 'https://', 1)}?w={SCREENSHOT_WIDTH}"
+    return url
+
+
+def _all_devices(title: _Title) -> tuple[str, ...]:
+    devices = [*title.devices]
+    for product in title.product_ids_with_device_types:
+        devices += product.devices
+    return tuple(dict.fromkeys(devices))  # de-duplicate, keeping order
 
 
 def _from_modern(raw: _ModernAchievement) -> Achievement:

@@ -61,6 +61,20 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
 - **Placeholder unlock dates** (e.g. `1753-01-01`) mean "unlocked offline, time unknown".
 - **Xbox 360 achievement icons** come from
   `https://image-ssl.xboxlive.com/global/t.{titleId:x}/ach/0/{imageId:x}`.
+- **Mythic** comes from title history (`achievement.isMythic`): every base-game achievement
+  unlocked. Xbox computes it server-side; DLC doesn't count, so a game can be Mythic below 100%.
+- **Backward compatibility** comes from title history `devices`: a 360 title that lists
+  `XboxSeries` (or `XboxOne`) plays on current consoles; one that lists only `Xbox360` doesn't.
+  Top-level `devices` only describes the primary store product (MCC reports just `PC`), so we
+  request the `productid` decoration and merge every product's devices.
+- **Game descriptions and screenshots** come from titlehub
+  `titles/titleid({id})/decoration/detail,image`. Xbox 360 games that aren't backward compatible
+  have no store listing, so no screenshots (their `WideBackgroundImage` is mostly black).
+  For those, `artwork.py` looks for a screenshot on the Microsoft Store (remasters/PC releases),
+  then Steam, then English Wikipedia, with strict name matching. Only the game's **name** is
+  sent to those services (no Xbox data or tokens, via a separate HTTP client), and results are
+  cached in `~/.cache/achievement-hunter/screenshots.json`. Games with no match get a blurred
+  box-art backdrop. `images-eds.xboxlive.com` only works over plain http.
 
 ## Web app security
 

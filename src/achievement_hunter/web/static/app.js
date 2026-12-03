@@ -75,6 +75,7 @@ function initDashboard() {
   const cards = Array.from(grid.children);
   const search = document.querySelector("[data-search]");
   const platform = document.querySelector("[data-platform]");
+  const playOn = document.querySelector("[data-play-on]");
   const mythic = document.querySelector("[data-mythic]");
   const sort = document.querySelector("[data-sort]");
   const count = document.querySelector("[data-count]");
@@ -98,6 +99,7 @@ function initDashboard() {
       const matches =
         card.dataset.name.includes(query) &&
         (!platform.value || card.dataset.generation === platform.value) &&
+        (!playOn.value || card.dataset.playOn === playOn.value) &&
         (!mythic.value || card.dataset.mythic === mythic.value);
       card.hidden = !matches;
       visible += matches;
@@ -109,6 +111,7 @@ function initDashboard() {
 
   search.addEventListener("input", apply);
   platform.addEventListener("change", apply);
+  playOn.addEventListener("change", apply);
   mythic.addEventListener("change", apply);
   sort.addEventListener("change", apply);
   apply();

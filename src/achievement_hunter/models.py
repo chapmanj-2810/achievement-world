@@ -10,6 +10,38 @@ class Generation(StrEnum):
     MODERN = "modern"
 
 
+class PlayOn(StrEnum):
+    """The newest hardware a title can be played on, from Xbox's own device list."""
+
+    SERIES = "series"  # Xbox Series X|S (native, or backward compatible for 360 games)
+    XBOX_360 = "xbox360"  # Xbox 360 only: not backward compatible
+    PC = "pc"  # PC and/or mobile only
+    UNKNOWN = "unknown"
+
+    @classmethod
+    def from_devices(cls, devices: tuple[str, ...]) -> "PlayOn":
+        # Xbox One games also run on Series X|S, so either counts as "plays on Series".
+        if "XboxSeries" in devices or "XboxOne" in devices:
+            return cls.SERIES
+        if "Xbox360" in devices:
+            return cls.XBOX_360
+        if devices:
+            return cls.PC
+        return cls.UNKNOWN
+
+    @property
+    def label(self) -> str:
+        return _PLAY_ON_LABELS[self]
+
+
+_PLAY_ON_LABELS = {
+    PlayOn.SERIES: "Series X|S",
+    PlayOn.XBOX_360: "Xbox 360 only",
+    PlayOn.PC: "PC / mobile",
+    PlayOn.UNKNOWN: "Unknown",
+}
+
+
 @dataclass(frozen=True, slots=True)
 class Profile:
     xuid: str
@@ -33,10 +65,28 @@ class TitleProgress:
     # Xbox computes this server-side. Titles without a base-game group can't be Mythic.
     is_mythic: bool = False
     mythic_eligible: bool = False
+    devices: tuple[str, ...] = ()
+
+    @property
+    def play_on(self) -> PlayOn:
+        return PlayOn.from_devices(self.devices)
+
+    @property
+    def is_backward_compatible(self) -> bool:
+        """An Xbox 360 game that plays on Xbox Series X|S."""
+        return self.generation is Generation.XBOX_360 and self.play_on is PlayOn.SERIES
 
     @property
     def is_completed(self) -> bool:
         return self.total_gamerscore > 0 and self.current_gamerscore >= self.total_gamerscore
+
+
+@dataclass(frozen=True, slots=True)
+class TitleDetails:
+    """Store details for a game page. Either may be missing (e.g. delisted 360 games)."""
+
+    description: str | None = None
+    screenshot_url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
