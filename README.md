@@ -5,6 +5,35 @@ Track, explore, and have more fun with Xbox achievements.
 Formerly Achievement Hunter. Data saved under the old name (your sign-in, settings, hall of
 fame and cached artwork) moves across automatically the first time the app runs.
 
+## Browser version (in progress)
+
+Achievement World is being rebuilt to run entirely in the browser, at
+https://achievement-world.pages.dev, with each person's sign-in and data kept on their own
+device. See [the plan](docs/browser-version-plan.md). It lives in [`browser/`](browser/):
+
+```sh
+cd browser
+npm install
+npm run preview      # the built site + relay at http://localhost:5173 (sign-in works here)
+npm run check        # format/lint (Biome), types (tsc), unit tests (Vitest)
+npm run test:e2e     # end-to-end tests in Chrome, with Microsoft and Xbox faked
+```
+
+```
+browser/
+  src/auth/          Microsoft sign-in (PKCE) and the Xbox pass, kept in IndexedDB
+  src/xbox/          Xbox data requests, through the relay
+  src/ui/            Screens (Preact)
+  functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox
+  public/            Styles, fonts, icons and security headers
+```
+
+Merging to `main` deploys it, once CI passes. Deploys use the `CLOUDFLARE_API_TOKEN`
+(Cloudflare Pages: Edit, made 2026-12-03, **expires after a year**) and
+`CLOUDFLARE_ACCOUNT_ID` repository secrets.
+
+The Python app below keeps working until the browser version replaces it.
+
 ## Quick start
 
 Requires [uv](https://docs.astral.sh/uv/).
@@ -164,7 +193,6 @@ Content-Security-Policy.
 
 ## Sign-in caveat
 
-Sign-in currently borrows the Xbox app's public client ID via `login.live.com`. That's fine
-for personal use, but **before sharing the app** it must switch to our own Microsoft Entra
-app registration (which needs a free Azure directory — personal accounts can't register
-apps on their own).
+The Python app's sign-in borrows the Xbox app's public client ID via `login.live.com`, which
+is fine for personal use. The browser version uses our own Microsoft Entra app registration,
+Achievement World (personal Microsoft accounts only).
