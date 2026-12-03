@@ -1,0 +1,220 @@
+"""Read-only client for the Xbox Live web APIs we use.
+
+Raw API payloads are parsed with private pydantic models, then normalised into the
+app-facing dataclasses in `models`. Xbox 360 titles use the v1 achievements API;
+modern titles use v2.
+"""
+
+from collections.abc import Iterator
+from datetime import datetime
+from typing import Any
+
+import httpx
+from pydantic import BaseModel, ConfigDict
+from pydantic.alias_generators import to_camel
+
+from achievement_hunter.errors import XboxApiError
+from achievement_hunter.models import Achievement, Generation, Profile, TitleProgress
+from achievement_hunter.xbox_auth import XboxCredentials
+
+PROFILE_URL = "https://profile.xboxlive.com/users/xuid({xuid})/profile/settings"
+TITLE_HISTORY_URL = (
+    "https://titlehub.xboxlive.com/users/xuid({xuid})/titles/titlehistory/decoration/achievement"
+)
+ACHIEVEMENTS_URL = "https://achievements.xboxlive.com/users/xuid({xuid})/achievements"
+TITLE_ACHIEVEMENTS_URL = "https://achievements.xboxlive.com/users/xuid({xuid})/titleachievements"
+PAGE_SIZE = 1000
+SOURCE_VERSION_360 = 1
+
+
+class _ApiModel(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+
+# --- Title history (titlehub) ----------------------------------------------
+
+
+class _TitleAchievementSummary(_ApiModel):
+    current_achievements: int = 0
+    total_achievements: int = 0
+    current_gamerscore: int = 0
+    total_gamerscore: int = 0
+    progress_percentage: float = 0.0
+    source_version: int = 2
+
+
+class _TitleHistory(_ApiModel):
+    last_time_played: datetime | None = None
+
+
+class _Title(_ApiModel):
+    title_id: str
+    name: str
+    achievement: _TitleAchievementSummary | None = None
+    title_history: _TitleHistory | None = None
+
+
+class _TitleHubResponse(_ApiModel):
+    titles: list[_Title] = []
+
+
+# --- Achievements v2 (modern) ----------------------------------------------
+
+
+class _Reward(_ApiModel):
+    type: str
+    value: str
+
+
+class _Progression(_ApiModel):
+    time_unlocked: datetime | None = None
+
+
+class _ModernAchievement(_ApiModel):
+    id: str
+    name: str
+    description: str = ""
+    locked_description: str = ""
+    progress_state: str
+    progression: _Progression
+    rewards: list[_Reward] = []
+    is_secret: bool = False
+
+
+# --- Achievements v1 (Xbox 360) --------------------------------------------
+
+
+class _LegacyAchievement(_ApiModel):
+    id: int
+    name: str
+    description: str = ""
+    locked_description: str = ""
+    gamerscore: int = 0
+    unlocked: bool = False
+    is_secret: bool = False
+    time_unlocked: datetime | None = None
+
+
+class _PagingInfo(_ApiModel):
+    continuation_token: str | None = None
+
+
+class XboxClient:
+    def __init__(self, http: httpx.Client, credentials: XboxCredentials) -> None:
+        self._http = http
+        self._credentials = credentials
+
+    @property
+    def xuid(self) -> str:
+        return self._credentials.xuid
+
+    def profile(self) -> Profile:
+        body = self._get(
+            PROFILE_URL.format(xuid=self.xuid), params={"settings": "Gamertag,Gamerscore"}
+        )
+        settings = {s["id"]: s["value"] for s in body["profileUsers"][0]["settings"]}
+        return Profile(
+            xuid=self.xuid,
+            gamertag=settings.get("Gamertag") or self._credentials.gamertag or "",
+            gamerscore=int(settings.get("Gamerscore", 0)),
+        )
+
+    def title_history(self) -> list[TitleProgress]:
+        """Titles the user has played, most recently played first."""
+        body = _TitleHubResponse.model_validate(self._get(TITLE_HISTORY_URL.format(xuid=self.xuid)))
+        return [_to_title_progress(t) for t in body.titles]
+
+    def achievements(self, title: TitleProgress) -> list[Achievement]:
+        if title.generation is Generation.XBOX_360:
+            return self._legacy_achievements(title.title_id)
+        return [
+            _from_modern(_ModernAchievement.model_validate(raw))
+            for raw in self._paged(ACHIEVEMENTS_URL, title.title_id, contract="2")
+        ]
+
+    def _legacy_achievements(self, title_id: str) -> list[Achievement]:
+        # /titleachievements lists every achievement but never marks any unlocked;
+        # /achievements lists only the user's unlocked ones (with unlock times).
+        unlocked = {
+            a.id: a
+            for a in (
+                _LegacyAchievement.model_validate(raw)
+                for raw in self._paged(ACHIEVEMENTS_URL, title_id, contract="1")
+            )
+        }
+        return [
+            _from_legacy(a, unlocked.get(a.id))
+            for a in (
+                _LegacyAchievement.model_validate(raw)
+                for raw in self._paged(TITLE_ACHIEVEMENTS_URL, title_id, contract="1")
+            )
+        ]
+
+    def _paged(self, url_template: str, title_id: str, contract: str) -> Iterator[dict[str, Any]]:
+        params: dict[str, str | int] = {"titleId": title_id, "maxItems": PAGE_SIZE}
+        while True:
+            body = self._get(url_template.format(xuid=self.xuid), params=params, contract=contract)
+            yield from body.get("achievements", [])
+            token = _PagingInfo.model_validate(body.get("pagingInfo") or {}).continuation_token
+            if not token:
+                return
+            params["continuationToken"] = token
+
+    def _get(
+        self, url: str, params: dict[str, str | int] | None = None, contract: str = "2"
+    ) -> dict[str, Any]:
+        response = self._http.get(
+            url,
+            params=params,
+            headers={
+                "Authorization": self._credentials.authorization_header,
+                "x-xbl-contract-version": contract,
+                "Accept-Language": "en-GB",
+            },
+        )
+        if response.is_error:
+            raise XboxApiError(url, response.status_code)
+        body: dict[str, Any] = response.json()
+        return body
+
+
+def _to_title_progress(title: _Title) -> TitleProgress:
+    summary = title.achievement or _TitleAchievementSummary()
+    return TitleProgress(
+        title_id=title.title_id,
+        name=title.name,
+        generation=(
+            Generation.XBOX_360
+            if summary.source_version == SOURCE_VERSION_360
+            else Generation.MODERN
+        ),
+        current_achievements=summary.current_achievements,
+        total_achievements=summary.total_achievements,
+        current_gamerscore=summary.current_gamerscore,
+        total_gamerscore=summary.total_gamerscore,
+        progress_percentage=summary.progress_percentage,
+        last_played=title.title_history.last_time_played if title.title_history else None,
+    )
+
+
+def _from_modern(raw: _ModernAchievement) -> Achievement:
+    unlocked = raw.progress_state == "Achieved"
+    return Achievement(
+        id=raw.id,
+        name=raw.name,
+        description=raw.description if unlocked else raw.locked_description or raw.description,
+        gamerscore=sum(int(r.value) for r in raw.rewards if r.type == "Gamerscore"),
+        unlocked_at=raw.progression.time_unlocked if unlocked else None,
+        is_secret=raw.is_secret,
+    )
+
+
+def _from_legacy(raw: _LegacyAchievement, unlocked: _LegacyAchievement | None) -> Achievement:
+    return Achievement(
+        id=str(raw.id),
+        name=raw.name,
+        description=raw.description if unlocked else raw.locked_description or raw.description,
+        gamerscore=raw.gamerscore,
+        unlocked_at=unlocked.time_unlocked if unlocked else None,
+        is_secret=raw.is_secret,
+    )
