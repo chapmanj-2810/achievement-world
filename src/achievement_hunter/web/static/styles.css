@@ -52,7 +52,9 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 .topbar-actions { display: flex; align-items: center; gap: 0.5rem; }
 .topbar-actions form { margin: 0; }
 .topbar-actions a.button-quiet { text-decoration: none; }
-.gamertag { font-weight: 600; margin-right: 0.5rem; }
+.profile { display: flex; align-items: center; gap: 0.5rem; margin-right: 0.5rem; }
+.gamerpic { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--accent-track); flex-shrink: 0; }
+.gamertag { font-weight: 600; }
 .container { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
 
 /* Buttons & inputs */
@@ -225,7 +227,9 @@ input[type="search"], select {
   .game-hero:has(.hero-backdrop)::before { background: color-mix(in srgb, var(--surface) 88%, transparent); }
   .topbar { padding: 0.75rem 1rem; }
   .container { padding: 1rem; }
-  .gamertag { display: none; }
+  /* The gamerpic stands in for the gamertag; keep the name for screen readers. */
+  .gamertag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .profile { margin-right: 0.25rem; }
   .filters select { flex: 1 1 auto; }
   .achievement { flex-wrap: wrap; }
   .achievement-meta { flex-direction: row; gap: 0.75rem; width: 100%; justify-content: space-between; }
@@ -238,6 +242,11 @@ input[type="search"], select {
   .brand { font-size: 1.4rem; }
   .topbar-actions { gap: 0.35rem; }
   .topbar-actions .button-quiet { padding: 0.45rem 0.65rem; white-space: nowrap; }
+}
+@media (max-width: 360px) {
+  .topbar { gap: 0.5rem; }
+  .topbar-actions .button-quiet { padding: 0.4rem 0.5rem; font-size: 0.875rem; }
+  .gamerpic { width: 28px; height: 28px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .game-card a { transition: none; }
