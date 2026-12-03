@@ -85,7 +85,7 @@
         data-gamerscore="{{ t.current_gamerscore }}">
       <a href="/games/{{ t.title_id }}">
         <div class="art">
-          {% if t.image_url %}<img class="art-image" src="{{ t.image_url }}" alt="" loading="lazy">{% else %}<div class="art-placeholder" aria-hidden="true">{{ icon("gamepad") }}</div>{% endif %}
+          {% if t.image_url %}<img class="art-image" src="{{ t.image_url|art(TILE_ART_WIDTH) }}" alt="" loading="lazy">{% else %}<div class="art-placeholder" aria-hidden="true">{{ icon("gamepad") }}</div>{% endif %}
           {% if t.is_mythic %}{{ mythic_emblem() }}{% endif %}
         </div>
         <div class="game-card-body">
