@@ -168,6 +168,32 @@ def test_title_history(client: XboxClient) -> None:
 
 
 @respx.mock
+def test_delisted_360_game_gets_marketplace_box_art(client: XboxClient) -> None:
+    respx.get(TITLE_HISTORY_URL.format(xuid=XUID)).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "titles": [
+                    {
+                        "titleId": "1161889913",  # NASCAR 09 EU: titlehub has no image
+                        "name": "NASCAR® 09 EU",
+                        "displayImage": None,
+                        "achievement": {"sourceVersion": 1},
+                    },
+                    {"titleId": "222", "name": "Modern App", "displayImage": None},
+                ]
+            },
+        )
+    )
+    nascar, app = client.title_history()
+    assert nascar.image_url == (
+        "http://download.xbox.com/content/images/"
+        "66acd000-77fe-1000-9115-d80245410879/1033/boxartlg.jpg"
+    )
+    assert app.image_url is None  # only 360 games are in the old Marketplace
+
+
+@respx.mock
 def test_modern_achievements(client: XboxClient) -> None:
     route = respx.get(ACHIEVEMENTS_URL.format(xuid=XUID)).mock(
         return_value=httpx.Response(
@@ -353,6 +379,10 @@ def test_title_details_for_delisted_360_game(client: XboxClient) -> None:
         ("One. Two.", "One. Two."),
         ("A" * 450, "A" * 400 + "…"),
         ("Short sentence. " + "x" * 450, "Short sentence."),
+        (
+            "Race with NASCAR 09.  Some multi-player functionalities may no longer be supported.",
+            "Race with NASCAR 09.",
+        ),
     ],
 )
 def test_brief(text: str | None, expected: str | None) -> None:

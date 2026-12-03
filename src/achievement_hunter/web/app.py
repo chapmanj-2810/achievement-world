@@ -57,6 +57,7 @@ logger = logging.getLogger(__name__)
 
 
 class ScreenshotSource(Protocol):
+    def marketplace_background(self, title_id: str) -> str | None: ...
     def find(self, game: str) -> str | None: ...
 
 
@@ -70,9 +71,13 @@ def _details_or_empty(
         logger.warning("Couldn't load store details for title %s", title.title_id, exc_info=True)
         details = TitleDetails()
     if details.screenshot_url is None and screenshots is not None:
-        # Delisted Xbox 360 games have no store screenshots; look further afield.
+        # Delisted Xbox 360 games have no store screenshots: prefer the official 360
+        # Marketplace art (matched by title ID), then search elsewhere by name.
         try:
-            details = replace(details, screenshot_url=screenshots.find(title.name))
+            found = None
+            if title.generation is Generation.XBOX_360:
+                found = screenshots.marketplace_background(title.title_id)
+            details = replace(details, screenshot_url=found or screenshots.find(title.name))
         except httpx.HTTPError:
             logger.warning("Couldn't find a screenshot for %r", title.name, exc_info=True)
     return details

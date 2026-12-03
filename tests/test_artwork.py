@@ -15,6 +15,7 @@ from achievement_hunter.artwork import (
     ScreenshotFinder,
     match_store_title,
 )
+from achievement_hunter.xbox_client import legacy_marketplace_image
 
 WIKI_MEDIA = "https://en.wikipedia.org/api/rest_v1/page/media-list/"
 EN_SHOT = "//upload.wikimedia.org/wikipedia/en/1/1e/Forza_gameplay.jpg"
@@ -244,3 +245,22 @@ def test_a_failing_source_falls_through_to_the_next(finder: ScreenshotFinder) ->
     respx.get(STEAM_SEARCH_URL).mock(return_value=httpx.Response(200, json={"items": []}))
     wikipedia_page("Kinect Sports", ["//x/en/cover.png", EN_SHOT])
     assert finder.find("Kinect Sports") == f"https:{EN_SHOT}"
+
+
+@respx.mock
+def test_marketplace_background_is_checked_and_cached(tmp_path: Path) -> None:
+    url = legacy_marketplace_image("1161889913", "background.jpg")
+    assert url.endswith("/66acd000-77fe-1000-9115-d80245410879/1033/background.jpg")
+    route = respx.head(url).mock(return_value=httpx.Response(200))
+    finder = ScreenshotFinder(httpx.Client(), tmp_path / "c.json")
+    assert finder.marketplace_background("1161889913") == url
+    assert finder.marketplace_background("1161889913") == url
+    assert route.call_count == 1
+
+
+@respx.mock
+def test_missing_marketplace_background(finder: ScreenshotFinder) -> None:
+    respx.head(legacy_marketplace_image("1", "background.jpg")).mock(
+        return_value=httpx.Response(404)
+    )
+    assert finder.marketplace_background("1") is None
