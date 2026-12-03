@@ -103,8 +103,9 @@ def summary(
         f"\n🎮 [bold]{profile.gamertag}[/bold] — {profile.gamerscore:,} G · ★ {mythics} Mythic\n"
     )
     table = Table(title="Recently played")
-    table.add_column("Game")
-    table.add_column("Platform")
+    table.add_column("Game", min_width=20)
+    table.add_column("Platform", no_wrap=True)
+    table.add_column("Plays on", no_wrap=True)
     table.add_column("Achievements", justify="right")
     table.add_column("Gamerscore", justify="right")
     table.add_column("Progress", justify="right")
@@ -113,6 +114,7 @@ def summary(
         table.add_row(
             title.name,
             "Xbox 360" if title.generation is Generation.XBOX_360 else "Xbox",
+            title.play_on.label,
             _fraction(title.current_achievements, title.total_achievements),
             f"{title.current_gamerscore}/{title.total_gamerscore}",
             f"{title.progress_percentage:.0f}%",

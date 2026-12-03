@@ -61,6 +61,10 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
 - **Placeholder unlock dates** (e.g. `1753-01-01`) mean "unlocked offline, time unknown".
 - **Xbox 360 achievement icons** come from
   `https://image-ssl.xboxlive.com/global/t.{titleId:x}/ach/0/{imageId:x}`.
+- **Mythic** comes from title history (`achievement.isMythic`): every base-game achievement
+  unlocked. Xbox computes it server-side; DLC doesn't count, so a game can be Mythic below 100%.
+- **Backward compatibility** comes from title history `devices`: a 360 title that lists
+  `XboxSeries` (or `XboxOne`) plays on current consoles; one that lists only `Xbox360` doesn't.
 
 ## Web app security
 

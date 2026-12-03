@@ -6,7 +6,7 @@ import pytest
 import respx
 
 from achievement_hunter.errors import XboxApiError
-from achievement_hunter.models import Generation, Profile, TitleProgress
+from achievement_hunter.models import Generation, PlayOn, Profile, TitleProgress
 from achievement_hunter.xbox_auth import XboxCredentials
 from achievement_hunter.xbox_client import (
     ACHIEVEMENTS_URL,
@@ -102,6 +102,7 @@ def test_title_history(client: XboxClient) -> None:
                         "titleId": "111",
                         "name": "Old Game",
                         "displayImage": "https://img.example/box.jpg",
+                        "devices": ["Xbox360", "XboxOne", "XboxSeries"],
                         "achievement": {
                             "currentAchievements": 8,
                             "totalAchievements": 44,
@@ -128,6 +129,9 @@ def test_title_history(client: XboxClient) -> None:
     assert old.mythic_eligible
     assert not app.is_mythic
     assert not app.mythic_eligible
+    assert old.is_backward_compatible
+    assert old.play_on is PlayOn.SERIES
+    assert app.play_on is PlayOn.UNKNOWN
     assert (old.current_achievements, old.total_achievements) == (8, 44)
     assert old.last_played == datetime(2026, 11, 30, 20, 15, 0, 123000, tzinfo=UTC)
     assert app.generation is Generation.MODERN

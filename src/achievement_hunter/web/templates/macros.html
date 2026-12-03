@@ -3,7 +3,18 @@
 {%- endmacro %}
 
 {% macro platform(title) -%}
-<span class="badge">{{ "Xbox 360" if title.generation == XBOX_360 else "Xbox" }}</span>
+{%- if title.generation == XBOX_360 -%}
+<span class="badge">Xbox 360</span>
+{%- if title.play_on == PlayOn.SERIES -%}
+<span class="badge badge-bc" title="Backward compatible: plays on Xbox Series X|S and Xbox One">✓ Back compat</span>
+{%- elif title.play_on == PlayOn.XBOX_360 -%}
+<span class="badge badge-360-only" title="Not backward compatible: needs an Xbox 360">✕ No back compat</span>
+{%- endif -%}
+{%- elif title.play_on == PlayOn.PC -%}
+<span class="badge">PC</span>
+{%- else -%}
+<span class="badge">Xbox</span>
+{%- endif -%}
 {%- endmacro %}
 
 {% macro completed() -%}

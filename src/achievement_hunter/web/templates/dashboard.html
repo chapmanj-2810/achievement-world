@@ -25,6 +25,12 @@
       <option value="modern">Xbox</option>
       <option value="xbox360">Xbox 360</option>
     </select>
+    <select aria-label="Plays on" data-play-on>
+      <option value="">Any console</option>
+      <option value="series">Plays on Series X|S</option>
+      <option value="xbox360">Needs Xbox 360</option>
+      <option value="pc">PC / mobile only</option>
+    </select>
     <select aria-label="Mythic status" data-mythic>
       <option value="">Any status</option>
       <option value="mythic">Mythic</option>
@@ -46,6 +52,7 @@
         data-order="{{ loop.index0 }}"
         data-name="{{ t.name|lower }}"
         data-generation="{{ t.generation.value }}"
+        data-play-on="{{ t.play_on.value }}"
         data-progress="{{ t.progress_percentage }}"
         data-completed="{{ 1 if t.is_completed else 0 }}"
         data-gamerscore="{{ t.current_gamerscore }}">

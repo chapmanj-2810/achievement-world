@@ -12,7 +12,13 @@ ORIGIN = {"origin": "http://localhost"}
 
 
 def make_title(
-    title_id: str, name: str, current: int, total: int, *, mythic: bool = False
+    title_id: str,
+    name: str,
+    current: int,
+    total: int,
+    *,
+    mythic: bool = False,
+    devices: tuple[str, ...] = ("Xbox360", "XboxOne", "XboxSeries"),
 ) -> TitleProgress:
     return TitleProgress(
         title_id=title_id,
@@ -27,13 +33,14 @@ def make_title(
         image_url="https://img.example/box.jpg",
         is_mythic=mythic,
         mythic_eligible=True,
+        devices=devices,
     )
 
 
 # Borderlands 2 is Mythic without 100%: DLC achievements don't count towards Mythic.
 TITLES = [
     make_title("1", "Borderlands 2", 56, 69, mythic=True),
-    make_title("2", "Serious Sam HD", 12, 12, mythic=True),
+    make_title("2", "Serious Sam HD", 12, 12, mythic=True, devices=("Xbox360",)),
     make_title("3", "Halo 3", 10, 50),
 ]
 ACHIEVEMENTS = [
@@ -235,3 +242,16 @@ def test_game_page_for_eligible_non_mythic_game(client: TestClient) -> None:
     html = client.get("/games/3").text
     assert "is-mythic" not in html
     assert "Unlock every original achievement to earn Mythic" in html
+
+
+def test_dashboard_marks_backward_compatibility(client: TestClient) -> None:
+    html = client.get("/").text
+    assert html.count("✓ Back compat<") == 2
+    assert html.count("✕ No back compat<") == 1
+    assert 'data-play-on="xbox360"' in html
+    assert html.count('data-play-on="series"') == 2
+
+
+def test_game_page_says_which_console_to_use(client: TestClient) -> None:
+    assert "plays on Xbox Series X|S" in client.get("/games/1").text
+    assert "you'll need an Xbox 360" in client.get("/games/2").text.replace("&#39;", "'")
