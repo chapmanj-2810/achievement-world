@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, mythic_label, rarity with context %}
+{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, mythic_label, rarity, achievement_menu, hall_of_fame_badge with context %}
 {% block title %}{{ title.name }} · Achievement Hunter{% endblock %}
 {% block page %}game{% endblock %}
 {% block content %}
@@ -72,7 +72,8 @@
     {% else %}
     {% if a.icon_url %}<img src="{{ a.icon_url }}" alt="" loading="lazy">{% else %}<div class="icon-placeholder" aria-hidden="true">{{ icon("trophy") }}</div>{% endif %}
     <div class="achievement-text">
-      <h3>{{ a.name }}{% if a.is_locked_secret %} <span class="badge badge-secret">Secret</span>{% endif %}</h3>
+      {% set in_hall = (title.title_id, a.id) in hall_of_fame_keys %}
+      <h3>{{ a.name }}{% if a.is_locked_secret %} <span class="badge badge-secret">Secret</span>{% endif %}{% if a.is_unlocked %} {{ hall_of_fame_badge(in_hall) }}{% endif %}</h3>
       <p class="muted">{{ a.description }}</p>
       {{ rarity(a) }}
     </div>
@@ -81,6 +82,8 @@
       {{ gamerscore(a.gamerscore, class="gs gs-strong") }}
       <span class="muted">{% if a.is_unlocked %}<span class="status status-unlocked">{{ icon("trophy") }}{{ a.unlocked_at|date if a.unlocked_at else "Unlocked" }}</span>{% else %}<span class="status">{{ icon("lock") }}Locked</span>{% endif %}</span>
     </div>
+    {# Only unlocked achievements can go in the hall of fame. #}
+    {% if a.is_unlocked %}{{ achievement_menu(title.title_id, a, (title.title_id, a.id) in hall_of_fame_keys, "/games/" ~ title.title_id) }}{% endif %}
   </li>
   {% endfor %}
 </ul>

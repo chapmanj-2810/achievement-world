@@ -101,7 +101,7 @@ input[type="search"], select {
 .tile-value .icon-gs { width: 0.8em; height: 0.8em; color: var(--accent); }
 
 /* Filters */
-.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
+.section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; margin-bottom: 0.75rem; }
 .section-head p { margin: 0; }
 .filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 .filters input { flex: 1 1 240px; min-width: 0; }
@@ -228,10 +228,20 @@ input[type="search"], select {
 
 /* Rarest achievements showcase (dashboard) */
 .showcase { margin-bottom: 2rem; }
+/* One row: four cards fit on a wide screen; the arrows (or a swipe) scroll it. */
 .showcase-list {
   list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * 0.75rem) / 4);
+  overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
 }
+.showcase-list::-webkit-scrollbar { display: none; }
+.showcase-item { scroll-snap-align: start; min-width: 0; }
+.carousel-controls { display: flex; gap: 0.4rem; }
+.carousel-arrow { display: grid; place-items: center; padding: 0.4rem; border-radius: 999px; }
+.carousel-arrow .icon { width: 1.2em; height: 1.2em; }
+.carousel-arrow:disabled { opacity: 0.35; cursor: default; }
+@media (max-width: 1000px) { .showcase-list { grid-auto-columns: calc((100% - 0.75rem) / 2); } }
+@media (max-width: 600px) { .showcase-list { grid-auto-columns: 85%; } }
 .showcase-item a {
   display: flex; gap: 0.85rem; align-items: flex-start; height: 100%; box-sizing: border-box;
   padding: 0.85rem; text-decoration: none; background: var(--surface);
@@ -243,6 +253,100 @@ input[type="search"], select {
 .showcase-text h3 { font-size: 0.95rem; }
 .showcase-text p { margin: 0; font-size: 0.85rem; }
 .showcase-game { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+/* Hall of fame (dashboard) */
+.hall-of-fame { margin-bottom: 2rem; }
+.heading-icon { color: var(--ultra-rare-ink); margin-right: 0.35em; vertical-align: -0.12em; }
+.hof-grid {
+  list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+}
+.hof-card {
+  position: relative; min-height: 230px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
+.hof-card:not(.hof-empty) { border-color: color-mix(in srgb, var(--ultra-rare-ink) 45%, var(--border)); }
+.hof-card:not(.hof-empty):hover { border-color: var(--ultra-rare-ink); }
+.hof-link {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.35rem;
+  height: 100%; box-sizing: border-box; padding: 1.1rem 0.85rem 0.9rem; text-decoration: none;
+}
+.hof-link img, .hof-link .icon-placeholder { width: 88px; height: 88px; border-radius: 10px; object-fit: cover; margin-bottom: 0.3rem; }
+.hof-link h3 { font-size: 0.95rem; }
+.hof-link p { margin: 0; font-size: 0.85rem; }
+.hof-game { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.hof-meta { display: flex; gap: 0.6rem; justify-content: center; }
+.hof-card .menu { position: absolute; top: 0.35rem; right: 0.35rem; }
+.hof-empty { border-style: dashed; background: transparent; }
+.hof-add {
+  width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.5rem; background: none; border: 0; border-radius: var(--radius); color: var(--ink-2); cursor: pointer; font-size: 0.9rem;
+}
+.hof-add .icon { width: 2rem; height: 2rem; padding: 0.6rem; border-radius: 50%; border: 1.5px dashed currentColor; }
+.hof-add:hover { color: var(--ink); background: var(--surface); }
+@media (max-width: 600px) {
+  .hof-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .hof-card { min-height: 200px; }
+  .hof-empty { min-height: 96px; }
+}
+.badge-hall-of-fame { color: var(--ultra-rare-ink); border-color: currentColor; font-size: 0.7rem; vertical-align: middle; font-weight: 600; }
+
+/* Three-dots menu */
+.menu { position: relative; flex-shrink: 0; }
+.menu > summary { list-style: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu-button {
+  display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%;
+  cursor: pointer; color: var(--ink-2);
+}
+.menu-button:hover, .menu[open] > .menu-button { background: var(--page); color: var(--ink); }
+.menu-button .icon { width: 1.25em; height: 1.25em; }
+.menu-items {
+  position: absolute; right: 0; top: calc(100% + 0.25rem); z-index: 5; min-width: 14rem; padding: 0.3rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.menu-items form { margin: 0; }
+.menu-item {
+  width: 100%; text-align: left; background: none; border: 0; border-radius: 6px;
+  padding: 0.5rem 0.65rem; cursor: pointer; white-space: nowrap;
+}
+.menu-item:hover { background: var(--page); }
+.menu-item > span, .button-quiet > span[data-when] { display: inline-flex; align-items: center; gap: 0.5em; }
+
+/* Hall of fame picker */
+.picker {
+  width: min(560px, calc(100vw - 2rem)); max-height: min(720px, calc(100vh - 2rem)); padding: 0;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--ink);
+}
+.picker[open] { display: flex; flex-direction: column; }
+.picker::backdrop { background: rgba(0, 0, 0, 0.5); }
+.picker-head { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1rem 0.5rem 1.25rem; }
+.picker-head h2 { font-size: 1.15rem; }
+.picker-close { display: grid; place-items: center; padding: 0.4rem; border-radius: 50%; }
+.picker-body { overflow-y: auto; padding: 0.25rem 1.25rem 1.25rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.picker-search { width: 100%; box-sizing: border-box; }
+.picker-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.picker-row {
+  width: 100%; display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; text-align: left;
+  background: none; border: 1px solid var(--border); border-radius: 10px; box-sizing: border-box;
+}
+button.picker-row { cursor: pointer; }
+button.picker-row:hover { border-color: var(--ink-2); }
+.picker-row img, .picker-row .icon-placeholder { width: 48px; height: 48px; border-radius: 6px; object-fit: cover; flex-shrink: 0; font-size: 1.2rem; }
+.picker-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; font-size: 0.9rem; }
+.picker-row form { margin: 0; flex-shrink: 0; }
+.picker-row form .button-quiet { font-size: 0.85rem; padding: 0.35rem 0.65rem; }
+.picker-added { display: inline-flex; align-items: center; gap: 0.3em; font-size: 0.85rem; flex-shrink: 0; }
+.picker-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4em; font-size: 0.85rem; padding: 0.3rem 0.65rem; }
+.picker-game { font-size: 1rem; }
+
+/* Toast: confirms hall of fame changes. */
+.toast {
+  position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 20;
+  max-width: calc(100vw - 2rem); padding: 0.7rem 1.1rem; border-radius: 10px;
+  background: var(--ink); color: var(--surface); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); font-size: 0.9rem;
+}
 
 .achievement-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; white-space: nowrap; font-size: 0.9rem; }
 
