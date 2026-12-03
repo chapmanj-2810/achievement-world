@@ -5,7 +5,13 @@ from fastapi.testclient import TestClient
 
 from achievement_hunter.errors import AuthError, XboxApiError
 from achievement_hunter.microsoft_auth import DeviceCode, DeviceLoginStatus
-from achievement_hunter.models import Achievement, Generation, Profile, TitleProgress
+from achievement_hunter.models import (
+    Achievement,
+    Generation,
+    Profile,
+    TitleDetails,
+    TitleProgress,
+)
 from achievement_hunter.web.app import create_app
 
 ORIGIN = {"origin": "http://localhost"}
@@ -67,12 +73,21 @@ class FakeClient:
     def achievements(self, title: TitleProgress) -> list[Achievement]:
         return ACHIEVEMENTS
 
+    def title_details(self, title_id: str) -> TitleDetails:
+        if self.backend.details_error:
+            raise self.backend.details_error
+        return self.backend.details
+
 
 class FakeBackend:
     def __init__(self, signed_in: bool = True) -> None:
         self.signed_in = signed_in
         self.calls: list[str] = []
         self.fail_with: Exception | None = None
+        self.details = TitleDetails(
+            description="Shoot and loot.", screenshot_url="https://img.example/shot.jpg"
+        )
+        self.details_error: Exception | None = None
         self.poll_results: list[DeviceLoginStatus | Exception] = []
 
     def is_signed_in(self) -> bool:
@@ -231,17 +246,16 @@ def test_dashboard_marks_mythic_games(client: TestClient) -> None:
     assert "Mythic games" in html
 
 
-def test_game_page_explains_mythic_with_dlc_remaining(client: TestClient) -> None:
+def test_game_page_marks_mythic(client: TestClient) -> None:
     html = client.get("/games/1").text
     assert 'class="game-hero is-mythic"' in html
-    assert "Mythic achievement unlocked" in html
-    assert "add-ons" in html
+    assert "★ Mythic" in html
 
 
-def test_game_page_for_eligible_non_mythic_game(client: TestClient) -> None:
+def test_game_page_for_non_mythic_game(client: TestClient) -> None:
     html = client.get("/games/3").text
     assert "is-mythic" not in html
-    assert "Unlock every original achievement to earn Mythic" in html
+    assert "★ Mythic" not in html
 
 
 def test_dashboard_marks_backward_compatibility(client: TestClient) -> None:
@@ -255,3 +269,25 @@ def test_dashboard_marks_backward_compatibility(client: TestClient) -> None:
 def test_game_page_says_which_console_to_use(client: TestClient) -> None:
     assert "plays on Xbox Series X|S" in client.get("/games/1").text
     assert "you'll need an Xbox 360" in client.get("/games/2").text.replace("&#39;", "'")
+
+
+def test_game_page_shows_description_over_screenshot(client: TestClient) -> None:
+    html = client.get("/games/1").text
+    assert '<p class="game-description">Shoot and loot.</p>' in html
+    assert 'class="hero-backdrop " src="https://img.example/shot.jpg"' in html
+
+
+def test_game_page_without_screenshot_blurs_box_art(
+    backend: FakeBackend, client: TestClient
+) -> None:
+    backend.details = TitleDetails()
+    html = client.get("/games/1").text
+    assert 'class="hero-backdrop hero-backdrop-blur" src="https://img.example/box.jpg"' in html
+    assert "game-description" not in html
+
+
+def test_game_page_survives_details_failure(backend: FakeBackend, client: TestClient) -> None:
+    backend.details_error = XboxApiError("https://titlehub.example", 500)
+    response = client.get("/games/1")
+    assert response.status_code == 200
+    assert "Got it" in response.text

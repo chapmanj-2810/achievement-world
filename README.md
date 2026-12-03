@@ -67,6 +67,10 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   `XboxSeries` (or `XboxOne`) plays on current consoles; one that lists only `Xbox360` doesn't.
   Top-level `devices` only describes the primary store product (MCC reports just `PC`), so we
   request the `productid` decoration and merge every product's devices.
+- **Game descriptions and screenshots** come from titlehub
+  `titles/titleid({id})/decoration/detail,image`. Xbox 360 games that aren't backward compatible
+  have no store listing, so no screenshots (their `WideBackgroundImage` is mostly black); the
+  game page blurs the box art instead. `images-eds.xboxlive.com` only works over plain http.
 
 ## Web app security
 
