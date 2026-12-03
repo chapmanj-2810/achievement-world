@@ -55,3 +55,27 @@
 <p class="rarity">{{ rarity_badge(achievement.rarity) }}<span class="muted">{{ achievement.unlocked_by_percent|percent }} of gamers unlocked this</span></p>
 {%- endif -%}
 {%- endmacro %}
+
+{# A form that adds an achievement to the hall of fame, or removes it if it's already in.
+   Works as a plain form post; app.js submits it in the background and flips it. #}
+{% macro hall_of_fame_form(title_id, achievement, in_hall, next, class="menu-item") -%}
+<form method="post" action="{{ '/hall-of-fame/remove' if in_hall else '/hall-of-fame' }}" data-hall-of-fame-form>
+  <input type="hidden" name="title_id" value="{{ title_id }}">
+  <input type="hidden" name="achievement_id" value="{{ achievement.id }}">
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="{{ class }}"><span data-when="out"{% if in_hall %} hidden{% endif %}>{{ icon("medal") }}Add to hall of fame</span><span data-when="in"{% if not in_hall %} hidden{% endif %}>{{ icon("cross") }}Remove from hall of fame</span></button>
+</form>
+{%- endmacro %}
+
+{# The three-dots menu on an achievement. #}
+{% macro achievement_menu(title_id, achievement, in_hall, next) -%}
+<details class="menu" data-menu>
+  <summary class="menu-button" aria-label="More options for {{ achievement.name }}" title="More options">{{ icon("more") }}</summary>
+  <div class="menu-items">{{ hall_of_fame_form(title_id, achievement, in_hall, next) }}</div>
+</details>
+{%- endmacro %}
+
+{# Marks an achievement that's in the hall of fame (toggled by app.js). #}
+{% macro hall_of_fame_badge(in_hall) -%}
+<span class="badge badge-hall-of-fame" data-hall-of-fame-badge{% if not in_hall %} hidden{% endif %}>{{ icon("medal") }}Hall of fame</span>
+{%- endmacro %}

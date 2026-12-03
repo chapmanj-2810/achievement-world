@@ -27,6 +27,10 @@ Locked secret achievements are hidden until you click them. To always show them,
 **Settings → Always show secret achievements**. Settings are saved in
 `~/.config/achievement-hunter/settings.json` and the CLI follows them too.
 
+Your **hall of fame** (up to six achievements you're proudest of) is on the dashboard. Add
+achievements by clicking an empty slot, or from the ⋯ menu on any unlocked achievement. It's
+saved in `~/.config/achievement-hunter/hall-of-fame.json`.
+
 ## Development
 
 ```sh
@@ -46,6 +50,7 @@ src/achievement_hunter/
   microsoft_auth.py  Microsoft account sign-in (device-code flow) + token refresh
   token_store.py     Keychain-backed token storage
   settings.py        User preferences (JSON file)
+  hall_of_fame.py    The user's hall of fame (JSON file)
   artwork.py         Fallback screenshots for delisted games (Microsoft Store, Steam, Wikipedia)
   xbox_auth.py       Microsoft token -> Xbox Live XSTS credentials
   xbox_client.py     Xbox Live API client (profile, title history, achievements)

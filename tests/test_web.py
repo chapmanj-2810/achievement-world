@@ -1,11 +1,14 @@
 import re
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from achievement_hunter.errors import AuthError, XboxApiError
+from achievement_hunter.hall_of_fame import HallOfFameStore
 from achievement_hunter.microsoft_auth import DeviceCode, DeviceLoginStatus
 from achievement_hunter.models import (
     Achievement,
@@ -353,6 +356,8 @@ def test_security_headers(client: TestClient) -> None:
 def test_static_assets_served(client: TestClient) -> None:
     assert client.get("/static/app.js").status_code == 200
     assert client.get("/static/styles.css").status_code == 200
+    assert client.get("/static/favicon.svg").status_code == 200
+    assert 'rel="icon" href="http://localhost/static/favicon.svg"' in client.get("/").text
 
 
 def test_topbar_shows_gamerpic_next_to_gamertag(client: TestClient) -> None:
@@ -586,3 +591,154 @@ def test_showcase_requires_sign_in(backend: FakeBackend, client: TestClient) -> 
 )
 def test_percent_format(value: float, expected: str) -> None:
     assert format_percent(value) == expected
+
+
+# --- Hall of fame -------------------------------------------------------------
+
+JSON = {**ORIGIN, "accept": "application/json"}
+
+
+def add(client: TestClient, title_id: str, achievement_id: str, **extra: str) -> Any:
+    data = {"title_id": title_id, "achievement_id": achievement_id, **extra}
+    return client.post("/hall-of-fame", data=data, headers=JSON)
+
+
+def test_rarest_showcase_has_arrows_to_scroll_through_it(client: TestClient) -> None:
+    dashboard = page(client, "/")
+    assert 'aria-label="Previous achievements">[chevron-left]</button>' in dashboard
+    assert 'aria-label="More achievements">[chevron-right]</button>' in dashboard
+
+
+def test_empty_hall_of_fame_shows_placeholders(client: TestClient) -> None:
+    dashboard = page(client, "/")
+    assert "Hall of fame" in dashboard
+    assert dashboard.count("data-open-picker>[plus]<span>Add an achievement</span>") == 6
+
+
+def test_add_to_hall_of_fame(client: TestClient) -> None:
+    response = add(client, "1", "1b")
+    assert response.status_code == 200
+    assert response.json() == {
+        "in_hall_of_fame": True,
+        "message": "Added “Borderlands rare” to your hall of fame.",
+    }
+    section = page(client, "/hall-of-fame")
+    assert "<h3>Borderlands rare</h3>" in section
+    assert "Borderlands 2" in section  # the game it's from
+    assert section.count("data-open-picker") == 5
+    assert "[cross]Remove from hall of fame" in section
+    assert "<h3>Borderlands rare</h3>" in client.get("/").text
+
+
+def test_hall_of_fame_keeps_entries_across_app_restarts(
+    backend: FakeBackend, tmp_path: Path
+) -> None:
+    path = tmp_path / "hall-of-fame.json"
+    first = TestClient(
+        create_app(backend, hall_of_fame=HallOfFameStore(path)), base_url="http://localhost"
+    )
+    add(first, "3", "3a")
+    second = TestClient(
+        create_app(backend, hall_of_fame=HallOfFameStore(path)), base_url="http://localhost"
+    )
+    assert "<h3>Halo rare</h3>" in second.get("/").text
+
+
+def test_only_unlocked_achievements_can_be_added(client: TestClient) -> None:
+    response = add(client, "1", "a")  # "Locked one"
+    assert response.status_code == 404
+    assert response.json()["message"] == "Only unlocked achievements can be added."
+    assert add(client, "999", "1b").status_code == 404  # not one of your games
+
+
+def test_full_hall_of_fame(backend: FakeBackend) -> None:
+    client = TestClient(
+        create_app(backend, hall_of_fame=HallOfFameStore(path=None, slots=1)),
+        base_url="http://localhost",
+    )
+    add(client, "1", "1b")
+    response = add(client, "1", "1a")
+    assert response.status_code == 409
+    assert "full" in response.json()["message"]
+
+
+def test_remove_from_hall_of_fame(client: TestClient) -> None:
+    add(client, "1", "1b")
+    response = client.post(
+        "/hall-of-fame/remove", data={"title_id": "1", "achievement_id": "1b"}, headers=JSON
+    )
+    assert response.json() == {
+        "in_hall_of_fame": False,
+        "message": "Removed from your hall of fame.",
+    }
+    assert "Borderlands rare" not in client.get("/hall-of-fame").text
+
+
+def test_hall_of_fame_forms_work_without_javascript(client: TestClient) -> None:
+    data = {"title_id": "1", "achievement_id": "1b", "next": "/games/1"}
+    response = client.post("/hall-of-fame", data=data, headers=ORIGIN)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/games/1"
+    # Never redirect off-site.
+    for unsafe in ["//evil.example", "https://evil.example", "/\\evil.example"]:
+        response = client.post(
+            "/hall-of-fame/remove", data={**data, "next": unsafe}, headers=ORIGIN
+        )
+        assert response.headers["location"] == "/"
+
+
+def test_hall_of_fame_changes_need_sign_in_and_same_origin(
+    backend: FakeBackend, client: TestClient
+) -> None:
+    data = {"title_id": "1", "achievement_id": "1b"}
+    cross_site = {"sec-fetch-site": "cross-site"}
+    assert client.post("/hall-of-fame", data=data, headers=cross_site).status_code == 403
+    assert client.post("/hall-of-fame/remove", data=data, headers=cross_site).status_code == 403
+    backend.signed_in = False
+    assert client.post("/hall-of-fame", data=data, headers=ORIGIN).status_code == 401
+    for path in ["/hall-of-fame", "/hall-of-fame/picker", "/hall-of-fame/picker/1"]:
+        assert client.get(path).status_code == 401
+
+
+def test_game_page_menu_adds_unlocked_achievements_only(client: TestClient) -> None:
+    game = page(client, "/games/1")
+    assert game.count('<details class="menu" data-menu>') == 1  # just "Got it", the unlocked one
+    assert 'aria-label="More options for Got it"' in game
+    assert '<span data-when="out">[medal]Add to hall of fame</span>' in game
+    assert '<input type="hidden" name="next" value="/games/1">' in game
+    assert "data-hall-of-fame-badge hidden>" in game
+
+
+def test_game_page_marks_achievements_already_in_hall_of_fame(
+    backend: FakeBackend, client: TestClient
+) -> None:
+    UNLOCKED["1"].append(ACHIEVEMENTS[2])  # "Got it"
+    try:
+        add(client, "1", "c")
+    finally:
+        UNLOCKED["1"].pop()
+    game = page(client, "/games/1")
+    assert 'action="/hall-of-fame/remove"' in game
+    assert '<span data-when="in">[cross]Remove from hall of fame</span>' in game
+    assert "data-hall-of-fame-badge>[medal]Hall of fame</span>" in game
+
+
+def test_picker_lists_games_then_their_unlocked_achievements_rarest_first(
+    client: TestClient,
+) -> None:
+    games = client.get("/hall-of-fame/picker").text
+    assert games.count("data-picker-game=") == 3
+    assert "56 unlocked" in games
+
+    add(client, "1", "1b")
+    achievements = page(client, "/hall-of-fame/picker/1")
+    names = re.findall(r"<strong>(.*?)</strong>", achievements)
+    assert names == [
+        "Borderlands rarest",
+        "Borderlands rare",
+        "Borderlands third rarest",
+        "Borderlands common",
+    ]
+    assert achievements.count("[check]Added") == 1  # "Borderlands rare" is already in
+    assert achievements.count("data-hall-of-fame-form") == 3
+    assert client.get("/hall-of-fame/picker/999").status_code == 404

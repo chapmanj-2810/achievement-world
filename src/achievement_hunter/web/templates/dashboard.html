@@ -16,12 +16,32 @@
 <section class="showcase" aria-labelledby="showcase-heading">
   <div class="section-head">
     <h2 id="showcase-heading">Your rarest achievements</h2>
+    <div class="carousel-controls" data-carousel-controls hidden>
+      <button type="button" class="button-quiet carousel-arrow" data-scroll="-1" aria-label="Previous achievements">{{ icon("chevron-left") }}</button>
+      <button type="button" class="button-quiet carousel-arrow" data-scroll="1" aria-label="More achievements">{{ icon("chevron-right") }}</button>
+    </div>
   </div>
   {# Filled in by app.js from /showcase: it needs every game's unlocks, so it loads after the page. #}
   <div data-showcase aria-live="polite" aria-busy="true">
     <p class="muted">Finding your rarest achievements…</p>
   </div>
 </section>
+
+<section class="hall-of-fame" aria-labelledby="hall-of-fame-heading">
+  <div class="section-head">
+    <h2 id="hall-of-fame-heading">{{ icon("medal", class="heading-icon") }}Hall of fame</h2>
+    <p class="muted">The achievements you're proudest of</p>
+  </div>
+  <div data-hall-of-fame>{% include "hall_of_fame.html" %}</div>
+</section>
+
+<dialog class="picker" data-picker aria-labelledby="picker-title">
+  <div class="picker-head">
+    <h2 id="picker-title">Add to hall of fame</h2>
+    <button type="button" class="button-quiet picker-close" data-picker-close aria-label="Close">{{ icon("cross") }}</button>
+  </div>
+  <div class="picker-body" data-picker-body aria-live="polite"></div>
+</dialog>
 
 <section aria-labelledby="games-heading">
   <div class="section-head">

@@ -25,6 +25,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from achievement_hunter.artwork import ScreenshotFinder
 from achievement_hunter.errors import AchievementHunterError, AuthError, NotSignedInError
+from achievement_hunter.hall_of_fame import HallOfFameFullError, HallOfFameStore
 from achievement_hunter.microsoft_auth import DeviceCode, DeviceLoginStatus
 from achievement_hunter.models import (
     Achievement,
@@ -45,7 +46,7 @@ HERE = Path(__file__).parent
 OVERVIEW_CACHE_SECONDS = 300
 # Rarity percentages drift slowly; a game's unlocks only change when its progress does.
 SHOWCASE_CACHE_SECONDS = 24 * 3600
-SHOWCASE_SIZE = 6
+SHOWCASE_SIZE = 24  # one scrollable row on the dashboard
 SHOWCASE_PER_GAME = 2  # so one huge game (e.g. Minecraft) can't fill the whole showcase
 SHOWCASE_WORKERS = 6  # all ~90 games load in a few seconds without hitting Xbox's rate limit
 # Rejecting other Host headers blocks DNS-rebinding attacks against this local server.
@@ -134,6 +135,8 @@ class ShowcaseEntry:
 class RarestShowcase:
     """The user's rarest unlocked achievements across every game, at most two per game.
 
+    Also the source of unlocked achievements for the hall of fame picker.
+
     Needs one Xbox request per game, so each game's unlocks are cached until its progress
     changes (or for a day, as rarity drifts). Games that fail to load are skipped and
     retried next time rather than failing the whole showcase.
@@ -149,7 +152,7 @@ class RarestShowcase:
     ) -> list[ShowcaseEntry]:
         played = [t for t in titles if t.current_achievements or t.current_gamerscore]
         with ThreadPoolExecutor(max_workers=SHOWCASE_WORKERS) as pool:
-            unlocked = list(pool.map(lambda t: self._unlocked_in(xbox, t), played))
+            unlocked = list(pool.map(lambda t: self.unlocked_in(xbox, t), played))
         entries = [
             ShowcaseEntry(title, a)
             for title, achievements in zip(played, unlocked, strict=True)
@@ -166,7 +169,7 @@ class RarestShowcase:
                 shown.append(entry)
         return shown[:limit]
 
-    def _unlocked_in(self, xbox: XboxReader, title: TitleProgress) -> list[Achievement]:
+    def unlocked_in(self, xbox: XboxReader, title: TitleProgress) -> list[Achievement]:
         progress = (title.current_achievements, title.current_gamerscore)
         with self._lock:
             cached = self._unlocked.get(title.title_id)
@@ -229,6 +232,15 @@ def require_same_origin(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Cross-origin request blocked.")
 
 
+def _local_path(path: str, default: str = "/") -> str:
+    """Only redirect back to our own pages (never "//evil.example" or "https://...")."""
+    return path if path.startswith("/") and not path.startswith(("//", "/\\")) else default
+
+
+def _wants_json(request: Request) -> bool:
+    return "application/json" in request.headers.get("accept", "")
+
+
 def _format_date(value: datetime | None) -> str:
     return value.strftime("%d %b %Y") if value else ""
 
@@ -238,8 +250,10 @@ def create_app(
     on_shutdown: Callable[[], None] | None = None,
     screenshots: ScreenshotSource | None = None,
     settings: SettingsStore | None = None,
+    hall_of_fame: HallOfFameStore | None = None,
 ) -> FastAPI:
     settings = settings or SettingsStore(path=None)
+    hall_of_fame = hall_of_fame or HallOfFameStore(path=None)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -298,6 +312,8 @@ def create_app(
                 "profile": profile,
                 "titles": titles,
                 "stats": DashboardStats.from_overview(profile, titles),
+                "hall_of_fame": hall_of_fame.entries(),
+                "hall_of_fame_slots": hall_of_fame.slots,
             },
         )
 
@@ -340,8 +356,115 @@ def create_app(
                 "earned_gamerscore": sum(a.gamerscore for a in unlocked),
                 "total_gamerscore": sum(a.gamerscore for a in achievements),
                 "show_secrets": settings.load().always_show_secrets,
+                "hall_of_fame_keys": hall_of_fame.keys(),
             },
         )
+
+    # --- Hall of fame ---------------------------------------------------------
+
+    def require_signed_in() -> None:
+        if not backend.is_signed_in():
+            raise HTTPException(status_code=401, detail="Not signed in.")
+
+    @app.get(
+        "/hall-of-fame", response_class=HTMLResponse, dependencies=[Depends(require_signed_in)]
+    )
+    def hall_of_fame_section(request: Request) -> Response:
+        """The dashboard's hall of fame, re-fetched by app.js after adding or removing."""
+        return templates.TemplateResponse(
+            request,
+            "hall_of_fame.html",
+            {"hall_of_fame": hall_of_fame.entries(), "hall_of_fame_slots": hall_of_fame.slots},
+        )
+
+    @app.get(
+        "/hall-of-fame/picker",
+        response_class=HTMLResponse,
+        dependencies=[Depends(require_signed_in)],
+    )
+    def picker_games(request: Request) -> Response:
+        _, titles = state.overview()
+        played = [t for t in titles if t.current_achievements or t.current_gamerscore]
+        return templates.TemplateResponse(request, "picker_games.html", {"titles": played})
+
+    @app.get(
+        "/hall-of-fame/picker/{title_id}",
+        response_class=HTMLResponse,
+        dependencies=[Depends(require_signed_in)],
+    )
+    def picker_achievements(request: Request, title_id: str) -> Response:
+        title = find_title(title_id)
+        achievements = sorted(
+            showcase.unlocked_in(backend.client(), title),
+            key=lambda a: (a.unlocked_by_percent is None, a.unlocked_by_percent or 0),
+        )
+        return templates.TemplateResponse(
+            request,
+            "picker_achievements.html",
+            {
+                "title": title,
+                "achievements": achievements,
+                "hall_of_fame_keys": hall_of_fame.keys(),
+            },
+        )
+
+    def find_title(title_id: str) -> TitleProgress:
+        _, titles = state.overview()
+        title = next((t for t in titles if t.title_id == title_id), None)
+        if title is None:
+            raise HTTPException(status_code=404, detail="That game isn't in your history.")
+        return title
+
+    def hall_of_fame_result(
+        request: Request, next_page: str, in_hall: bool, message: str, status: int = 200
+    ) -> Response:
+        if _wants_json(request):
+            return JSONResponse(
+                {"in_hall_of_fame": in_hall, "message": message}, status_code=status
+            )
+        if status >= 400:
+            return error_page(request, message, status)
+        return RedirectResponse(_local_path(next_page), status_code=303)
+
+    @app.post(
+        "/hall-of-fame",
+        dependencies=[Depends(require_same_origin), Depends(require_signed_in)],
+    )
+    def add_to_hall_of_fame(
+        request: Request,
+        title_id: str = Form(),
+        achievement_id: str = Form(),
+        next_page: str = Form("/", alias="next"),
+    ) -> Response:
+        title = find_title(title_id)
+        achievement = next(
+            (a for a in showcase.unlocked_in(backend.client(), title) if a.id == achievement_id),
+            None,
+        )
+        if achievement is None:
+            return hall_of_fame_result(
+                request, next_page, False, "Only unlocked achievements can be added.", 404
+            )
+        try:
+            hall_of_fame.add(title, achievement)
+        except HallOfFameFullError as error:
+            return hall_of_fame_result(request, next_page, False, str(error), 409)
+        return hall_of_fame_result(
+            request, next_page, True, f"Added “{achievement.name}” to your hall of fame."
+        )
+
+    @app.post(
+        "/hall-of-fame/remove",
+        dependencies=[Depends(require_same_origin), Depends(require_signed_in)],
+    )
+    def remove_from_hall_of_fame(
+        request: Request,
+        title_id: str = Form(),
+        achievement_id: str = Form(),
+        next_page: str = Form("/", alias="next"),
+    ) -> Response:
+        hall_of_fame.remove(title_id, achievement_id)
+        return hall_of_fame_result(request, next_page, False, "Removed from your hall of fame.")
 
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(request: Request, saved: bool = False) -> Response:
@@ -431,4 +554,5 @@ def create_default_app() -> FastAPI:
         on_shutdown=close,
         screenshots=ScreenshotFinder(artwork_http),
         settings=SettingsStore(),
+        hall_of_fame=HallOfFameStore(),
     )

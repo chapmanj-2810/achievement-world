@@ -166,6 +166,169 @@ async function initShowcase() {
   } finally {
     slot.setAttribute("aria-busy", "false");
   }
+  initCarousel(slot.querySelector(".showcase-list"));
+}
+
+// One scrollable row; the arrows page through it and switch off at either end.
+function initCarousel(list) {
+  const controls = document.querySelector("[data-carousel-controls]");
+  if (!list || !controls) return;
+  const [previous, next] = controls.querySelectorAll("[data-scroll]");
+  const update = () => {
+    const max = list.scrollWidth - list.clientWidth;
+    controls.hidden = max <= 1;
+    previous.disabled = list.scrollLeft <= 1;
+    next.disabled = list.scrollLeft >= max - 1;
+  };
+  for (const button of [previous, next]) {
+    button.addEventListener("click", () => {
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      list.scrollBy({
+        left: Number(button.dataset.scroll) * list.clientWidth,
+        behavior: reduceMotion ? "auto" : "smooth",
+      });
+    });
+  }
+  list.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
+  update();
+}
+
+// --- Hall of fame -----------------------------------------------------------
+
+let toastTimer;
+function showToast(message) {
+  const toast = document.querySelector("[data-toast]");
+  if (!toast) return;
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.hidden = true;
+  }, 4000);
+}
+
+// Three-dots menus: close when clicking elsewhere, pressing Escape, or opening another.
+function initMenus() {
+  document.addEventListener("click", (event) => {
+    for (const menu of document.querySelectorAll("[data-menu][open]")) {
+      if (!menu.contains(event.target)) menu.open = false;
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    for (const menu of document.querySelectorAll("[data-menu][open]")) {
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    }
+  });
+}
+
+// Add/remove forms post in the background, then flip to the opposite action.
+function initHallOfFameForms({ onChange } = {}) {
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("[data-hall-of-fame-form]");
+    if (!form) return;
+    event.preventDefault();
+    const button = form.querySelector("button");
+    button.disabled = true;
+    let result;
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        body: new FormData(form),
+        headers: { Accept: "application/json" },
+      });
+      result = { ok: response.ok, body: await response.json() };
+    } catch {
+      result = { ok: false, body: {} };
+    }
+    button.disabled = false;
+    if (!result.ok) {
+      showToast(result.body.message || result.body.detail || "Something went wrong. Try again.");
+      return;
+    }
+    const inHall = result.body.in_hall_of_fame;
+    form.action = inHall ? "/hall-of-fame/remove" : "/hall-of-fame";
+    form.querySelector('[data-when="in"]').hidden = !inHall;
+    form.querySelector('[data-when="out"]').hidden = inHall;
+    const row = form.closest("li");
+    const badge = row?.querySelector("[data-hall-of-fame-badge]");
+    if (badge) badge.hidden = !inHall;
+    const menu = form.closest("[data-menu]");
+    if (menu) menu.open = false;
+    showToast(result.body.message);
+    onChange?.();
+  });
+}
+
+async function refreshHallOfFame() {
+  const slot = document.querySelector("[data-hall-of-fame]");
+  const response = await fetch("/hall-of-fame", { headers: { Accept: "text/html" } });
+  if (response.ok) slot.innerHTML = await response.text(); // our own escaped template
+}
+
+function initPicker() {
+  const dialog = document.querySelector("[data-picker]");
+  if (!dialog) return;
+  const body = dialog.querySelector("[data-picker-body]");
+
+  const load = async (url) => {
+    body.setAttribute("aria-busy", "true");
+    body.replaceChildren(Object.assign(document.createElement("p"), {
+      className: "muted",
+      textContent: "Loading…",
+    }));
+    try {
+      const response = await fetch(url, { headers: { Accept: "text/html" } });
+      if (!response.ok) throw new Error(String(response.status));
+      body.innerHTML = await response.text(); // our own escaped template
+    } catch {
+      body.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "muted",
+        textContent: "Couldn't load that. Try again in a moment.",
+      }));
+    } finally {
+      body.setAttribute("aria-busy", "false");
+    }
+  };
+
+  const showGames = async () => {
+    await load("/hall-of-fame/picker");
+    const search = body.querySelector("[data-picker-search]");
+    search?.focus();
+    search?.addEventListener("input", () => {
+      const query = search.value.trim().toLowerCase();
+      let shown = 0;
+      for (const item of body.querySelectorAll("[data-picker-games] > li")) {
+        item.hidden = !item.dataset.name.includes(query);
+        shown += item.hidden ? 0 : 1;
+      }
+      body.querySelector("[data-picker-empty]").hidden = shown > 0;
+    });
+  };
+
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-open-picker]")) {
+      dialog.showModal();
+      showGames();
+    }
+  });
+  body.addEventListener("click", async (event) => {
+    const game = event.target.closest("[data-picker-game]");
+    if (game) {
+      await load(`/hall-of-fame/picker/${encodeURIComponent(game.dataset.pickerGame)}`);
+      body.querySelector("[data-picker-back]")?.focus();
+    } else if (event.target.closest("[data-picker-back]")) {
+      showGames();
+    }
+  });
+  dialog.querySelector("[data-picker-close]").addEventListener("click", () => dialog.close());
+  // Clicking the backdrop (outside the dialog box) closes it too.
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  return dialog;
 }
 
 function initSecrets() {
@@ -196,10 +359,20 @@ const pages = {
   dashboard: () => {
     initDashboard();
     initShowcase();
+    initMenus();
+    const picker = initPicker();
+    initHallOfFameForms({
+      onChange: async () => {
+        await refreshHallOfFame();
+        picker?.close();
+      },
+    });
   },
   game: () => {
     initGame();
     initSecrets();
+    initMenus();
+    initHallOfFameForms();
   },
 };
 pages[document.body.dataset.page]?.();
