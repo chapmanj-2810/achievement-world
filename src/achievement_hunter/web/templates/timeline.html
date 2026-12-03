@@ -1,44 +1,50 @@
 {# A fragment: the profile page fetches it after loading (it needs every game's unlocks).
-   app.js draws the charts from data-points; the table below works without it. #}
+   app.js draws the chart from data-points; the table below works without it. #}
 {% from "macros.html" import icon with context %}
-{% macro range(high, low) -%}
+{% macro range(totals) -%}
+{%- set high, low = totals -%}
 {{ low|number }}{% if high != low %}–{{ high|number }}{% endif %}
 {%- endmacro %}
-{% if not points %}
+{% if timeline.is_empty %}
 <p class="muted">No unlocks yet.</p>
 {% else %}
-<div class="timeline" data-timeline data-points='{{ points|tojson }}'>
-  <div class="timeline-controls" role="group" aria-label="Charts to show">
-    <label class="toggle"><input type="checkbox" value="gamerscore" checked data-chart-toggle>Gamerscore</label>
-    <label class="toggle"><input type="checkbox" value="achievements" data-chart-toggle>Achievements</label>
+{% set latest = timeline.year_ends()[-1].totals %}
+<div class="timeline" data-timeline data-start="{{ start_day }}" data-points='{{ points|tojson }}'>
+  <div class="segmented timeline-picker" role="group" aria-label="Show over time">
+    {% for m in measures %}
+    <button type="button" data-measure="{{ m.value }}" data-label="{{ m.label }}" data-total="{{ latest[m][1]|number }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ m.label }}</button>
+    {% endfor %}
   </div>
-  {% set latest = points[-1] %}
-  {% for key, label, total in [("gamerscore", "Gamerscore", latest[1]), ("achievements", "Achievements", latest[3])] %}
-  <figure class="chart" data-chart="{{ key }}" data-label="{{ label }}"{% if key != "gamerscore" %} hidden{% endif %}>
-    <figcaption class="chart-title">{{ label }} <span class="chart-total">{{ total|number }} now</span></figcaption>
+  <figure class="chart">
+    <figcaption class="chart-title"><span data-chart-label>{{ measures[0].label }}</span> <span class="chart-total"><span data-chart-total>{{ latest[measures[0]][1]|number }}</span> now</span></figcaption>
     <div class="chart-plot" data-chart-plot></div>
   </figure>
-  {% endfor %}
   {% if timeline.undated %}
   <p class="muted chart-note">
     {{ timeline.undated|number }} {{ "unlock" if timeline.undated == 1 else "unlocks" }} ({{ timeline.undated_gamerscore|number }} G) {{ "has" if timeline.undated == 1 else "have" }} no date from Xbox, usually because they were earned offline on an Xbox 360.
     The shaded band covers every date they could have happened: between the unlocks either side of them, and no earlier than {% if first_xbox %}your first Xbox ({{ first_xbox.strftime("%B %Y") }}).{% else %}your first dated unlock. <a href="/settings">Tell us when you got your first Xbox</a> to make this more accurate.{% endif %}
   </p>
   {% endif %}
+  <p class="muted chart-note" data-note-for="games completions mythics" hidden>
+    A game counts from its first unlock, and as completed from its last.{% if games_without_unlocks == 1 %} 1 game you've played has no unlocks to date it by, so isn't counted.{% elif games_without_unlocks > 1 %} {{ games_without_unlocks }} games you've played have no unlocks to date them by, so aren't counted.{% endif %}
+    Xbox doesn't say which achievements are DLC, so a game could have become Mythic at any point from its first unlock to its last.
+  </p>
   {% if failed_games %}
   <p class="muted chart-note">{{ icon("cross") }}Couldn't load {{ failed_games }} {{ "game" if failed_games == 1 else "games" }} from Xbox, so these totals are short. Try Refresh.</p>
   {% endif %}
   <details class="chart-table">
     <summary>Show as a table</summary>
-    <table>
-      <caption class="visually-hidden">Totals at the end of each year{% if timeline.undated %}, as a range where undated unlocks make it uncertain{% endif %}</caption>
-      <thead><tr><th scope="col">End of</th><th scope="col">Gamerscore</th><th scope="col">Achievements</th></tr></thead>
-      <tbody>
-        {% for e in timeline.year_ends() %}
-        <tr><th scope="row">{{ e.year }}</th><td>{{ range(e.gamerscore_high, e.gamerscore_low) }}</td><td>{{ range(e.achievements_high, e.achievements_low) }}</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <div class="table-scroll">
+      <table>
+        <caption class="visually-hidden">Totals at the end of each year{% if timeline.undated %}, as a range where undated unlocks make it uncertain{% endif %}</caption>
+        <thead><tr><th scope="col">End of</th>{% for m in measures %}<th scope="col">{{ m.label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for e in timeline.year_ends() %}
+          <tr><th scope="row">{{ e.year }}</th>{% for m in measures %}<td>{{ range(e.totals[m]) }}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </details>
 </div>
 {% endif %}

@@ -26,6 +26,14 @@
   </div>
 </section>
 
+<section class="hall-of-fame" aria-labelledby="hall-of-fame-heading">
+  <div class="section-head">
+    <h2 id="hall-of-fame-heading">{{ icon("medal", class="heading-icon") }}Hall of fame</h2>
+    {{ carousel_controls("hall-of-fame", "hall of fame achievements") }}
+  </div>
+  <div data-hall-of-fame>{% include "hall_of_fame.html" %}</div>
+</section>
+
 <section class="progress" aria-labelledby="progress-heading">
   <div class="section-head">
     <h2 id="progress-heading">Your progress over time</h2>
@@ -34,14 +42,6 @@
   <div data-progress aria-live="polite" aria-busy="true">
     <p class="muted">Working out your history…</p>
   </div>
-</section>
-
-<section class="hall-of-fame" aria-labelledby="hall-of-fame-heading">
-  <div class="section-head">
-    <h2 id="hall-of-fame-heading">{{ icon("medal", class="heading-icon") }}Hall of fame</h2>
-    {{ carousel_controls("hall-of-fame", "hall of fame achievements") }}
-  </div>
-  <div data-hall-of-fame>{% include "hall_of_fame.html" %}</div>
 </section>
 
 <dialog class="picker" data-picker aria-labelledby="picker-title">

@@ -1081,6 +1081,7 @@ def history(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_profile_loads_progress_after_the_page(backend: FakeBackend, client: TestClient) -> None:
     html = client.get("/profile").text
     assert "Your progress over time" in html
+    assert html.index("Hall of fame") < html.index("Your progress over time")
     assert "data-progress" in html
     assert not [c for c in backend.calls if c.startswith("unlocked:")]
 
@@ -1089,26 +1090,61 @@ def test_profile_loads_progress_after_the_page(backend: FakeBackend, client: Tes
 def test_progress_timeline(client: TestClient) -> None:
     html = page(client, "/profile/timeline")
     assert "data-timeline" in html
-    assert 'value="gamerscore" checked data-chart-toggle>Gamerscore' in html
-    assert 'value="achievements" data-chart-toggle>Achievements' in html
-    assert 'Gamerscore <span class="chart-total">100 now</span>' in html
-    assert 'Achievements <span class="chart-total">5 now</span>' in html
+    # One chart, and a choice of what it shows.
+    assert html.count('class="chart"') == 1
+    for measure, label, total in [
+        ("gamerscore", "Gamerscore", "100"),
+        ("achievements", "Achievements", "5"),
+        ("games", "Games played", "3"),
+        ("completions", "Games completed", "1"),  # Serious Sam
+        ("mythics", "Mythic games", "2"),  # Borderlands and Serious Sam
+    ]:
+        pressed = "true" if measure == "gamerscore" else "false"
+        assert (
+            f'data-measure="{measure}" data-label="{label}" data-total="{total}" '
+            f'aria-pressed="{pressed}">{label}</button>'
+        ) in html
+    assert '<span data-chart-label>Gamerscore</span> <span class="chart-total">' in html
+    assert "<span data-chart-total>100</span> now" in html
+    assert "could have become Mythic at any point from its first unlock to its last" in html
+    assert "you've played ha" not in html  # all three have unlocks
     assert "2 unlocks (60 G) have no date from Xbox" in html
     assert '<a href="/settings">Tell us when you got your first Xbox</a>' in html
     # Without a first Xbox date, the earliest dated unlock (21 Mar 2012) is the floor:
     # Halo's undated 50 G could be any time from then until it was last played.
-    assert '<tr><th scope="row">2012</th><td>35\u201385</td><td>3\u20134</td></tr>' in html
-    assert '<tr><th scope="row">2026</th><td>100</td><td>5</td></tr>' in html
+    # Columns: gamerscore, achievements, games, completions, Mythic games.
+    assert (
+        '<tr><th scope="row">2012</th><td>35\u201385</td><td>3\u20134</td>'
+        "<td>1\u20132</td><td>0</td><td>1</td></tr>"
+    ) in html
+    assert (
+        '<tr><th scope="row">2026</th><td>100</td><td>5</td><td>3</td><td>1</td><td>2</td></tr>'
+    ) in html
+
+
+@pytest.mark.usefixtures("history")
+def test_progress_timeline_explains_games_without_unlocks(
+    monkeypatch: pytest.MonkeyPatch, client: TestClient
+) -> None:
+    monkeypatch.setitem(UNLOCKED, "3", [])
+    html = page(client, "/profile/timeline")
+    assert 'data-measure="games" data-label="Games played" data-total="2"' in html
+    assert "1 game you've played has no unlocks to date it by, so isn't counted." in html
 
 
 @pytest.mark.usefixtures("history")
 def test_progress_timeline_points_are_one_per_day(client: TestClient) -> None:
     html = client.get("/profile/timeline").text
     points = json.loads(html.split("data-points='")[1].split("'")[0])
-    days = [p[0] for p in points]
+    assert set(points) == {"gamerscore", "achievements", "games", "completions", "mythics"}
+    start = int(datetime(2012, 3, 21, tzinfo=UTC).timestamp() // 86400)  # first possible unlock
+    assert f'data-start="{start}"' in html
+    gamerscore = points["gamerscore"]
+    days = [p[0] for p in gamerscore]
     assert days == sorted(set(days))
-    assert points[0] == [int(datetime(2012, 3, 21, tzinfo=UTC).timestamp() // 86400), 65, 5, 3, 1]
-    assert points[-1][1:] == [100, 100, 5, 5]
+    assert gamerscore[0] == [int(datetime(2012, 3, 21, tzinfo=UTC).timestamp() // 86400), 65, 5]
+    assert gamerscore[-1][1:] == [100, 100]
+    assert points["achievements"][-1][1:] == [5, 5]
 
 
 @pytest.mark.usefixtures("history")
@@ -1117,7 +1153,7 @@ def test_progress_timeline_uses_first_xbox_setting(client: TestClient) -> None:
     html = page(client, "/profile/timeline")
     assert "no earlier than your first Xbox (October 2007)." in html
     assert "Tell us when" not in html
-    assert '<tr><th scope="row">2007</th><td>0\u201350</td><td>0\u20131</td></tr>' in html
+    assert '<tr><th scope="row">2007</th><td>0\u201350</td><td>0\u20131</td>' in html
 
 
 @pytest.mark.usefixtures("history")
