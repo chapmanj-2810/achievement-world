@@ -44,9 +44,18 @@ SCREENSHOT_WIDTH = 1600
 MAX_DESCRIPTION_CHARS = 400
 # Boilerplate that old Games on Demand listings put at the start of their descriptions.
 _DESCRIPTION_NOISE = re.compile(
-    r"The Games on Demand version supports[^.]*\.\s*|Download the manual for this game[^.]*\.\s*",
+    r"The Games on Demand version supports[^.]*\.\s*|Download the manual for this game[^.]*\.\s*"
+    r"|Some multi-?player functionalit(?:y|ies) may no longer be supported\.\s*",
+    re.IGNORECASE,
 )
 GAMERPIC_SIZE = 128  # px; shown at 32px, so sharp on high-DPI screens too
+# The old Xbox 360 Marketplace's image store, still online. Every 360 game has its box art
+# and a 1280x720 dashboard background here, keyed by title ID, even games that are no
+# longer sold (which titlehub has no images for). Plain http only: its https endpoint
+# doesn't answer.
+LEGACY_MARKETPLACE_IMAGE_URL = (
+    "http://download.xbox.com/content/images/66acd000-77fe-1000-9115-d802{title_id:08x}/1033/{file}"
+)
 LEGACY_ICON_URL = "https://image-ssl.xboxlive.com/global/t.{title_id:x}/ach/0/{image_id:x}"
 
 
@@ -256,23 +265,26 @@ class XboxClient:
         return body
 
 
+def legacy_marketplace_image(title_id: str, file: str) -> str:
+    """An Xbox 360 Marketplace image: "boxartlg.jpg" (219x300) or "background.jpg"."""
+    return LEGACY_MARKETPLACE_IMAGE_URL.format(title_id=int(title_id), file=file)
+
+
 def _to_title_progress(title: _Title) -> TitleProgress:
     summary = title.achievement or _TitleAchievementSummary()
+    is_360 = summary.source_version == SOURCE_VERSION_360
     return TitleProgress(
         title_id=title.title_id,
         name=title.name,
-        generation=(
-            Generation.XBOX_360
-            if summary.source_version == SOURCE_VERSION_360
-            else Generation.MODERN
-        ),
+        generation=Generation.XBOX_360 if is_360 else Generation.MODERN,
         current_achievements=summary.current_achievements,
         total_achievements=summary.total_achievements,
         current_gamerscore=summary.current_gamerscore,
         total_gamerscore=summary.total_gamerscore,
         progress_percentage=summary.progress_percentage,
         last_played=title.title_history.last_time_played if title.title_history else None,
-        image_url=title.display_image,
+        image_url=title.display_image
+        or (legacy_marketplace_image(title.title_id, "boxartlg.jpg") if is_360 else None),
         is_mythic=summary.is_mythic,
         mythic_eligible=summary.base_game_count > 0,
         devices=_all_devices(title),

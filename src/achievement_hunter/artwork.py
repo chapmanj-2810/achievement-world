@@ -1,14 +1,17 @@
-"""Find a gameplay screenshot for games Xbox has no store images for.
+"""Find banner artwork for games Xbox has no store images for.
 
-Xbox 360 games that were never made backward compatible have no current store listing,
-so titlehub returns no screenshots for them. This module looks elsewhere, in order:
+Xbox 360 games that are no longer sold have no current store listing, so titlehub
+returns no screenshots for them. `marketplace_background` asks the old Xbox 360
+Marketplace image store first: official art, matched by title ID, so always the right
+game. Failing that, `find` searches by name, in order:
 
 1. Microsoft Store: a remaster or PC release of the same game (e.g. Skyrim Special Edition).
 2. Steam: a PC release (e.g. L.A. Noire, Batman: Arkham Asylum GOTY Edition).
 3. English Wikipedia: the gameplay screenshot most game articles carry.
 
-Matching is deliberately strict: a wrong game's screenshot is worse than none. Results,
-including misses, are cached on disk so each game is only looked up once in a while.
+Name matching is deliberately strict: a wrong game's screenshot is worse than none.
+Results, including misses, are cached on disk so each game is only looked up once in a
+while.
 """
 
 import json
@@ -23,6 +26,8 @@ from typing import Any
 from urllib.parse import quote
 
 import httpx
+
+from achievement_hunter.xbox_client import legacy_marketplace_image
 
 logger = logging.getLogger(__name__)
 
@@ -127,22 +132,36 @@ class ScreenshotFinder:
         self._lock = threading.Lock()
         self._cache: dict[str, dict[str, Any]] = self._load_cache()
 
+    def marketplace_background(self, title_id: str) -> str | None:
+        """The Xbox 360 Marketplace's official 1280x720 background for a 360 game."""
+        url = legacy_marketplace_image(title_id, "background.jpg")
+        return self._cached(f"xbox360:{title_id}", lambda: url if self._exists(url) else None)
+
     def find(self, game: str) -> str | None:
-        key = _normalise(game)
+        """A screenshot found by searching other stores and Wikipedia for the game's name."""
+        return self._cached(_normalise(game), lambda: self._search(game))
+
+    def _cached(self, key: str, lookup: Callable[[], str | None]) -> str | None:
         with self._lock:
             cached = self._cache.get(key)
         if cached and (cached["url"] or self._clock() - cached["at"] < MISS_TTL_SECONDS):
             url: str | None = cached["url"]
             return url
         try:
-            url = self._search(game)
+            url = lookup()
         except RateLimitedError:
-            logger.info("Screenshot lookup for %r was rate limited; will retry later", game)
+            logger.info("Artwork lookup %r was rate limited; will retry later", key)
             return None
         with self._lock:
             self._cache[key] = {"url": url, "at": self._clock()}
             self._save_cache()
         return url
+
+    def _exists(self, url: str) -> bool:
+        response = self._http.head(url)
+        if response.status_code == 429:
+            raise RateLimitedError(url)
+        return response.is_success
 
     def _search(self, game: str) -> str | None:
         for source in (self._microsoft_store, self._steam, self._wikipedia):
