@@ -34,6 +34,10 @@ TITLE_DETAILS_URL = (
 ACHIEVEMENTS_URL = "https://achievements.xboxlive.com/users/xuid({xuid})/achievements"
 TITLE_ACHIEVEMENTS_URL = "https://achievements.xboxlive.com/users/xuid({xuid})/titleachievements"
 PAGE_SIZE = 1000
+# Achievement contract versions that include rarity (the share of players who unlocked
+# each one). Same fields as the older versions otherwise.
+MODERN_CONTRACT = "4"
+LEGACY_CONTRACT = "3"
 SOURCE_VERSION_360 = 1
 # Xbox reports placeholder dates (e.g. 1753-01-01) for offline 360 unlocks; anything
 # before the Xbox 360 launched means "unlocked, time unknown".
@@ -134,6 +138,10 @@ class _MediaAsset(_ApiModel):
     url: str
 
 
+class _Rarity(_ApiModel):
+    current_percentage: float | None = None
+
+
 class _Progression(_ApiModel):
     time_unlocked: datetime | None = None
 
@@ -148,6 +156,7 @@ class _ModernAchievement(_ApiModel):
     rewards: list[_Reward] = []
     media_assets: list[_MediaAsset] = []
     is_secret: bool = False
+    rarity: _Rarity | None = None
 
 
 # --- Achievements v1 (Xbox 360) --------------------------------------------
@@ -164,6 +173,7 @@ class _LegacyAchievement(_ApiModel):
     is_secret: bool = False
     image_id: int | None = None
     time_unlocked: datetime | None = None
+    rarity: _Rarity | None = None
 
 
 class _PagingInfo(_ApiModel):
@@ -220,7 +230,25 @@ class XboxClient:
             return self._legacy_achievements(title.title_id)
         return [
             _from_modern(_ModernAchievement.model_validate(raw))
-            for raw in self._paged(ACHIEVEMENTS_URL, title.title_id, contract="2")
+            for raw in self._paged(ACHIEVEMENTS_URL, title.title_id, contract=MODERN_CONTRACT)
+        ]
+
+    def unlocked_achievements(self, title: TitleProgress) -> list[Achievement]:
+        """Only the achievements the user has unlocked: one request, however big the game."""
+        if title.generation is Generation.XBOX_360:
+            # The 360 /achievements endpoint only ever lists unlocked ones.
+            return [
+                _from_legacy(a, a)
+                for a in (
+                    _LegacyAchievement.model_validate(raw)
+                    for raw in self._paged(ACHIEVEMENTS_URL, title.title_id, LEGACY_CONTRACT)
+                )
+            ]
+        return [
+            _from_modern(_ModernAchievement.model_validate(raw))
+            for raw in self._paged(
+                ACHIEVEMENTS_URL, title.title_id, MODERN_CONTRACT, unlocked_only=True
+            )
         ]
 
     def _legacy_achievements(self, title_id: str) -> list[Achievement]:
@@ -230,19 +258,23 @@ class XboxClient:
             a.id: a
             for a in (
                 _LegacyAchievement.model_validate(raw)
-                for raw in self._paged(ACHIEVEMENTS_URL, title_id, contract="1")
+                for raw in self._paged(ACHIEVEMENTS_URL, title_id, LEGACY_CONTRACT)
             )
         }
         return [
             _from_legacy(a, unlocked.get(a.id))
             for a in (
                 _LegacyAchievement.model_validate(raw)
-                for raw in self._paged(TITLE_ACHIEVEMENTS_URL, title_id, contract="1")
+                for raw in self._paged(TITLE_ACHIEVEMENTS_URL, title_id, LEGACY_CONTRACT)
             )
         ]
 
-    def _paged(self, url_template: str, title_id: str, contract: str) -> Iterator[dict[str, Any]]:
+    def _paged(
+        self, url_template: str, title_id: str, contract: str, unlocked_only: bool = False
+    ) -> Iterator[dict[str, Any]]:
         params: dict[str, str | int] = {"titleId": title_id, "maxItems": PAGE_SIZE}
+        if unlocked_only:
+            params["unlockedOnly"] = "true"
         while True:
             body = self._get(url_template.format(xuid=self.xuid), params=params, contract=contract)
             yield from body.get("achievements", [])
@@ -382,6 +414,7 @@ def _from_modern(raw: _ModernAchievement) -> Achievement:
         unlocked_at=_real_unlock_time(raw.progression.time_unlocked) if unlocked else None,
         is_secret=raw.is_secret,
         icon_url=next((m.url for m in raw.media_assets if m.type == "Icon"), None),
+        unlocked_by_percent=raw.rarity.current_percentage if raw.rarity else None,
     )
 
 
@@ -399,6 +432,7 @@ def _from_legacy(raw: _LegacyAchievement, unlocked: _LegacyAchievement | None) -
             if raw.image_id is not None
             else None
         ),
+        unlocked_by_percent=raw.rarity.current_percentage if raw.rarity else None,
     )
 
 

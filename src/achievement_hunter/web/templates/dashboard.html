@@ -13,6 +13,16 @@
   <div class="tile"><span class="tile-label">Achievements unlocked</span><span class="tile-value">{{ stats.achievements_unlocked|number }}</span></div>
 </section>
 
+<section class="showcase" aria-labelledby="showcase-heading">
+  <div class="section-head">
+    <h2 id="showcase-heading">Your rarest achievements</h2>
+  </div>
+  {# Filled in by app.js from /showcase: it needs every game's unlocks, so it loads after the page. #}
+  <div data-showcase aria-live="polite" aria-busy="true">
+    <p class="muted">Finding your rarest achievements…</p>
+  </div>
+</section>
+
 <section aria-labelledby="games-heading">
   <div class="section-head">
     <h2 id="games-heading">Your games</h2>

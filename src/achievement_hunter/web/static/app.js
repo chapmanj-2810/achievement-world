@@ -129,6 +129,43 @@ function initGame() {
       });
     });
   }
+
+  // Sort by how many gamers unlocked each one; achievements without rarity data go last.
+  const list = document.querySelector("[data-achievements]");
+  const sort = document.querySelector("[data-achievement-sort]");
+  if (!list || !sort) return;
+  const items = Array.from(list.children);
+  const rarityOf = (row) => (row.dataset.rarity === undefined ? null : Number(row.dataset.rarity));
+  sort.addEventListener("change", () => {
+    const order = (row) => Number(row.dataset.order);
+    const sorted = [...items].sort((a, b) => {
+      if (sort.value === "default") return order(a) - order(b);
+      const ra = rarityOf(a);
+      const rb = rarityOf(b);
+      if (ra === null || rb === null) return (ra === null) - (rb === null) || order(a) - order(b);
+      return (sort.value === "rarest" ? ra - rb : rb - ra) || order(a) - order(b);
+    });
+    list.append(...sorted);
+  });
+}
+
+async function initShowcase() {
+  const slot = document.querySelector("[data-showcase]");
+  if (!slot) return;
+  try {
+    const response = await fetch("/showcase", { headers: { Accept: "text/html" } });
+    if (!response.ok) throw new Error(String(response.status));
+    // Server-rendered (and escaped) by our own template, same origin.
+    slot.innerHTML = await response.text();
+  } catch {
+    slot.innerHTML = "";
+    const message = document.createElement("p");
+    message.className = "muted";
+    message.textContent = "Couldn't load your rarest achievements. Try Refresh.";
+    slot.append(message);
+  } finally {
+    slot.setAttribute("aria-busy", "false");
+  }
 }
 
 function initSecrets() {
@@ -156,7 +193,10 @@ function initSecrets() {
 
 const pages = {
   login: initLogin,
-  dashboard: initDashboard,
+  dashboard: () => {
+    initDashboard();
+    initShowcase();
+  },
   game: () => {
     initGame();
     initSecrets();

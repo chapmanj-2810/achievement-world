@@ -13,7 +13,14 @@ from rich.console import Console
 from rich.table import Table
 
 from achievement_hunter.errors import AchievementHunterError
-from achievement_hunter.models import Achievement, Generation, TitleProgress, sort_for_display
+from achievement_hunter.models import (
+    Achievement,
+    Generation,
+    Rarity,
+    TitleProgress,
+    format_percent,
+    sort_for_display,
+)
 from achievement_hunter.session import XboxSession, make_http_client
 from achievement_hunter.settings import SettingsStore
 from achievement_hunter.token_store import KeyringTokenStore, TokenStore
@@ -138,6 +145,7 @@ def game(
             help="Show locked secret achievements. Defaults to your web app setting.",
         ),
     ] = None,
+    rarest: Annotated[bool, typer.Option("--rarest", help="Sort by rarity, rarest first.")] = False,
 ) -> None:
     """List achievements for a game you've played."""
     show = (
@@ -148,6 +156,9 @@ def game(
         achievements = xbox.achievements(title)
 
     achievements = sort_for_display(achievements)
+    if rarest:
+        # Stable sort: ties (and achievements without rarity data, last) keep display order.
+        achievements.sort(key=lambda a: (a.unlocked_by_percent is None, a.unlocked_by_percent or 0))
     unlocked = [a for a in achievements if a.is_unlocked]
     console.print(
         f"\n[bold]{title.name}[/bold] — {len(unlocked)}/{len(achievements)} unlocked, "
@@ -158,12 +169,14 @@ def game(
     table.add_column("Achievement")
     table.add_column("G", justify="right")
     table.add_column("Unlocked")
+    table.add_column("Gamers unlocked", justify="right")
     for a in achievements:
         table.add_row(
             "[green]Unlocked[/green]" if a.is_unlocked else "[dim]Locked[/dim]",
             _achievement_label(a, show),
             str(a.gamerscore),
             a.unlocked_at.strftime("%d %b %Y") if a.unlocked_at else "",  # unknown or locked
+            _rarity_label(a),
         )
     console.print(table)
 
@@ -185,6 +198,18 @@ def _find_title(titles: list[TitleProgress], query: str) -> TitleProgress:
         raise AchievementHunterError(f"No game matching '{query}' in your history.")
     names = ", ".join(t.name for t in matches[:5])
     raise AchievementHunterError(f"'{query}' matches several games: {names}. Be more specific.")
+
+
+_RARITY_STYLES = {Rarity.RARE: "magenta", Rarity.ULTRA_RARE: "bold yellow"}
+
+
+def _rarity_label(achievement: Achievement) -> str:
+    """ "41.4%", or "4.1% Rare" / "0.35% Ultra rare" in colour."""
+    if achievement.unlocked_by_percent is None or achievement.rarity is None:
+        return ""
+    percent = format_percent(achievement.unlocked_by_percent)
+    style = _RARITY_STYLES.get(achievement.rarity)
+    return f"[{style}]{percent} {achievement.rarity.label}[/{style}]" if style else percent
 
 
 def _achievement_label(achievement: Achievement, show_secrets: bool) -> str:

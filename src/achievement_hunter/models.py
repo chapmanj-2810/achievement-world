@@ -34,6 +34,41 @@ class PlayOn(StrEnum):
         return _PLAY_ON_LABELS[self]
 
 
+class Rarity(StrEnum):
+    """How few gamers have unlocked an achievement.
+
+    Xbox itself only has Common and Rare (under 10%); Ultra rare (under 1%) is ours.
+    """
+
+    COMMON = "common"
+    RARE = "rare"
+    ULTRA_RARE = "ultra-rare"
+
+    @classmethod
+    def from_percentage(cls, percentage: float) -> "Rarity":
+        if percentage < ULTRA_RARE_BELOW_PERCENT:
+            return cls.ULTRA_RARE
+        if percentage < RARE_BELOW_PERCENT:
+            return cls.RARE
+        return cls.COMMON
+
+    @property
+    def label(self) -> str:
+        return _RARITY_LABELS[self]
+
+
+RARE_BELOW_PERCENT = 10.0  # Xbox's own cut-off
+ULTRA_RARE_BELOW_PERCENT = 1.0
+_RARITY_LABELS = {Rarity.COMMON: "Common", Rarity.RARE: "Rare", Rarity.ULTRA_RARE: "Ultra rare"}
+
+
+def format_percent(value: float) -> str:
+    """41.4%, or two decimals under 1% so ultra rare ones don't all read "0.3%"."""
+    if value < 0.01:
+        return "under 0.01%"
+    return f"{value:.1f}%" if value >= 1 else f"{value:.2f}%"
+
+
 _PLAY_ON_LABELS = {
     PlayOn.SERIES: "Series X|S",
     PlayOn.XBOX_360: "Xbox 360 only",
@@ -100,6 +135,13 @@ class Achievement:
     unlocked_at: datetime | None  # None while locked, or if Xbox doesn't know when
     is_secret: bool
     icon_url: str | None = None
+    unlocked_by_percent: float | None = None  # share of the game's players who unlocked it
+
+    @property
+    def rarity(self) -> Rarity | None:
+        if self.unlocked_by_percent is None:
+            return None
+        return Rarity.from_percentage(self.unlocked_by_percent)
 
     @property
     def is_locked_secret(self) -> bool:

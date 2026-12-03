@@ -16,7 +16,7 @@ Or from the terminal:
 ```sh
 uv run achievement-hunter login     # enter the code shown at microsoft.com/link
 uv run achievement-hunter summary   # gamerscore + recently played games
-uv run achievement-hunter game "borderlands 2"   # --show-secrets to reveal secret achievements
+uv run achievement-hunter game "borderlands 2"   # --show-secrets to reveal secrets, --rarest to sort by rarity
 uv run achievement-hunter logout
 ```
 
@@ -66,7 +66,13 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
 - **Apps are hidden** by leaving out titles with no gamerscore and no achievements. Title
   history can't be trusted to tell apps apart: Halo Waypoint has `type: "Game"`, while real
   games like The Witcher 3 have `mediaItemType: "Application"`.
-- **No rarity data** is returned by the v2 achievements endpoint for our account.
+- **Rarity** ("% of gamers unlocked this", as `rarity.currentPercentage`) only comes with newer
+  contract versions: v4 on `/achievements` for modern titles, v3 on both endpoints for Xbox 360.
+  Every achievement has it, locked or not. Xbox's own categories are Common and Rare (under
+  10%); Ultra rare (under 1%) is ours.
+- **Unlocked only:** modern `/achievements` takes `unlockedOnly=true`; the 360 `/achievements`
+  endpoint only lists unlocked ones anyway. The dashboard's rarest-achievements showcase uses
+  this (one request per game, cached until that game's progress changes).
 - **Placeholder unlock dates** (e.g. `1753-01-01`) mean "unlocked offline, time unknown".
 - **Xbox 360 achievement icons** come from
   `https://image-ssl.xboxlive.com/global/t.{titleId:x}/ach/0/{imageId:x}`.

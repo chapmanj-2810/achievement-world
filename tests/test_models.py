@@ -6,6 +6,7 @@ from achievement_hunter.models import (
     Achievement,
     Generation,
     PlayOn,
+    Rarity,
     TitleProgress,
     sort_for_display,
 )
@@ -55,3 +56,27 @@ def test_is_backward_compatible(
 ) -> None:
     title = TitleProgress("1", "Game", generation, 0, 0, 0, 0, 0.0, None, devices=devices)
     assert title.is_backward_compatible is expected
+
+
+@pytest.mark.parametrize(
+    ("percentage", "expected"),
+    [
+        (41.43, Rarity.COMMON),
+        (10.03, Rarity.COMMON),
+        (10.0, Rarity.COMMON),  # Xbox: Rare is under 10%
+        (9.99, Rarity.RARE),
+        (1.0, Rarity.RARE),
+        (0.99, Rarity.ULTRA_RARE),
+        (0.0, Rarity.ULTRA_RARE),
+    ],
+)
+def test_rarity_tiers(percentage: float, expected: Rarity) -> None:
+    assert Rarity.from_percentage(percentage) is expected
+
+
+def test_achievement_rarity_is_unknown_without_a_percentage() -> None:
+    assert achievement("1", None, unlocked=False).rarity is None
+    assert Achievement("1", "", "", 0, True, None, False, unlocked_by_percent=0.35).rarity is (
+        Rarity.ULTRA_RARE
+    )
+    assert Rarity.ULTRA_RARE.label == "Ultra rare"

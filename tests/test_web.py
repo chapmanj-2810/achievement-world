@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -12,6 +13,7 @@ from achievement_hunter.models import (
     Profile,
     TitleDetails,
     TitleProgress,
+    format_percent,
 )
 from achievement_hunter.web.app import create_app
 
@@ -61,10 +63,38 @@ TITLES = [
     make_title("3", "Halo 3", 10, 50),
 ]
 ACHIEVEMENTS = [
-    Achievement("a", "Locked one", "Do the thing", 20, False, None, False),
-    Achievement("b", "Hidden", "Spoiler!", 10, False, None, True),
-    Achievement("c", "Got it", "Did it", 5, True, datetime(2024, 3, 1, tzinfo=UTC), False),
+    Achievement(
+        "a", "Locked one", "Do the thing", 20, False, None, False, unlocked_by_percent=41.43
+    ),
+    Achievement("b", "Hidden", "Spoiler!", 10, False, None, True, unlocked_by_percent=0.35),
+    Achievement(
+        "c",
+        "Got it",
+        "Did it",
+        5,
+        True,
+        datetime(2024, 3, 1, tzinfo=UTC),
+        False,
+        unlocked_by_percent=4.12,
+    ),
 ]
+
+
+def unlocked(id_: str, name: str, percent: float | None) -> Achievement:
+    return Achievement(id_, name, "", 10, True, None, False, unlocked_by_percent=percent)
+
+
+# What each game's unlocked-only request returns, for the rarest-achievements showcase.
+UNLOCKED = {
+    "1": [
+        unlocked("1a", "Borderlands common", 50.0),
+        unlocked("1b", "Borderlands rare", 2.5),
+        unlocked("1c", "Borderlands third rarest", 3.0),
+        unlocked("1d", "Borderlands rarest", 0.8),
+    ],
+    "2": [unlocked("2a", "Serious ultra rare", 0.42), unlocked("2b", "No rarity data", None)],
+    "3": [unlocked("3a", "Halo rare", 7.0)],
+}
 
 
 class FakeClient:
@@ -89,6 +119,12 @@ class FakeClient:
     def achievements(self, title: TitleProgress) -> list[Achievement]:
         return ACHIEVEMENTS
 
+    def unlocked_achievements(self, title: TitleProgress) -> list[Achievement]:
+        self.backend.calls.append(f"unlocked:{title.title_id}")
+        if title.title_id in self.backend.unlocked_errors:
+            raise XboxApiError("https://achievements.example", 500)
+        return UNLOCKED[title.title_id]
+
     def title_details(self, title_id: str) -> TitleDetails:
         if self.backend.details_error:
             raise self.backend.details_error
@@ -106,6 +142,7 @@ class FakeBackend:
         self.details_error: Exception | None = None
         self.gamerpic_url: str | None = "https://img.example/gamerpic.png"
         self.poll_results: list[DeviceLoginStatus | Exception] = []
+        self.unlocked_errors: set[str] = set()
 
     def is_signed_in(self) -> bool:
         return self.signed_in
@@ -448,3 +485,104 @@ def test_status_and_placeholder_icons(client: TestClient) -> None:
     assert '<span class="status status-unlocked">[trophy]01 Mar 2024</span>' in game
     assert "data-secret-cover>[eye-off]</div>" in game
     assert "[arrow-left]All games" in game
+
+
+def test_game_page_shows_how_many_gamers_unlocked_each_achievement(client: TestClient) -> None:
+    game = page(client, "/games/1")
+    assert '<span class="muted">41.4% of gamers unlocked this</span>' in game
+    # Rare (under 10%) gets the diamond badge; Ultra rare (under 1%) its own icon.
+    assert (
+        '<span class="badge badge-rarity badge-rare">[diamond]Rare</span>'
+        '<span class="muted">4.1% of gamers unlocked this</span>'
+    ) in game
+    assert '<span class="badge badge-rarity badge-ultra-rare">[ultra-rare]Ultra rare</span>' in game
+    assert "0.35% of gamers unlocked this" in game
+    assert "Common" not in game  # common ones get the percentage only
+
+
+def test_hidden_secret_still_shows_its_rarity(client: TestClient) -> None:
+    html = client.get("/games/1").text
+    secret = html[html.index("data-secret>") : html.index("</li>", html.index("data-secret>"))]
+    content_end = secret.index("</div>", secret.index("data-secret-content>"))
+    # Outside the hidden details, so it's visible before revealing (it isn't a spoiler).
+    assert secret.index("0.35% of gamers unlocked this") > content_end
+
+
+def test_achievements_can_be_sorted_by_rarity(client: TestClient) -> None:
+    html = client.get("/games/1").text
+    assert '<option value="rarest">Rarest first</option>' in html
+    assert '<option value="common">Most common first</option>' in html
+    assert 'data-order="0" data-rarity="4.12"' in html  # sorted client-side by app.js
+
+
+def test_achievement_without_rarity_shows_no_line(backend: FakeBackend, client: TestClient) -> None:
+    ACHIEVEMENTS.append(Achievement("d", "Unknown", "", 5, False, None, False))
+    try:
+        html = client.get("/games/1").text
+    finally:
+        ACHIEVEMENTS.pop()
+    row = html[html.rindex('data-order="3"') :]
+    assert "data-rarity" not in row[: row.index(">")]
+    assert html.count("of gamers unlocked this") == 3
+
+
+def test_dashboard_loads_rarest_showcase_after_the_page(
+    backend: FakeBackend, client: TestClient
+) -> None:
+    html = client.get("/").text
+    assert "Your rarest achievements" in html
+    assert "data-showcase" in html
+    # The dashboard itself doesn't wait on ~90 achievement requests.
+    assert not [c for c in backend.calls if c.startswith("unlocked:")]
+
+
+def test_showcase_lists_rarest_unlocked_achievements_across_games(client: TestClient) -> None:
+    html = page(client, "/showcase")
+    names = re.findall(r"<h3>(.*?)</h3>", html)
+    # Rarest first, at most two per game (Borderlands' other two are left out).
+    assert names == ["Serious ultra rare", "Borderlands rarest", "Borderlands rare", "Halo rare"]
+    assert "No rarity data" not in html
+    assert "[ultra-rare]Ultra rare" in html
+    assert "<strong>0.42%</strong>" in html
+    assert 'href="/games/2"' in html
+    assert "Serious Sam HD" in html  # the game each one is from
+
+
+def test_showcase_is_cached_until_a_games_progress_changes(
+    backend: FakeBackend, client: TestClient
+) -> None:
+    client.get("/showcase")
+    client.get("/showcase")
+    assert backend.calls.count("unlocked:1") == 1
+
+    TITLES[0] = replace(TITLES[0], current_achievements=57, current_gamerscore=570)
+    try:
+        client.post("/refresh", headers=ORIGIN)
+        client.get("/showcase")
+    finally:
+        TITLES[0] = replace(TITLES[0], current_achievements=56, current_gamerscore=560)
+    assert backend.calls.count("unlocked:1") == 2
+    assert backend.calls.count("unlocked:3") == 1
+
+
+def test_showcase_skips_a_game_that_fails_to_load(backend: FakeBackend, client: TestClient) -> None:
+    backend.unlocked_errors = {"2"}
+    response = client.get("/showcase")
+    assert response.status_code == 200
+    assert "Borderlands rare" in response.text
+    assert "Serious ultra rare" not in response.text
+    backend.unlocked_errors = set()
+    assert "Serious ultra rare" in client.get("/showcase").text  # failures aren't cached
+
+
+def test_showcase_requires_sign_in(backend: FakeBackend, client: TestClient) -> None:
+    backend.signed_in = False
+    assert client.get("/showcase").status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(41.43, "41.4%"), (10.0, "10.0%"), (1.0, "1.0%"), (0.35, "0.35%"), (0.004, "under 0.01%")],
+)
+def test_percent_format(value: float, expected: str) -> None:
+    assert format_percent(value) == expected

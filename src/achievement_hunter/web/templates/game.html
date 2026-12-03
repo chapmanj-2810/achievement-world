@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, mythic_label with context %}
+{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, mythic_label, rarity with context %}
 {% block title %}{{ title.name }} · Achievement Hunter{% endblock %}
 {% block page %}game{% endblock %}
 {% block content %}
@@ -36,15 +36,22 @@
 </section>
 
 {% if achievements %}
-<div class="segmented" role="group" aria-label="Show">
-  <button type="button" data-filter="all" aria-pressed="true">All</button>
-  <button type="button" data-filter="unlocked" aria-pressed="false">Unlocked</button>
-  <button type="button" data-filter="locked" aria-pressed="false">Locked</button>
+<div class="list-controls">
+  <div class="segmented" role="group" aria-label="Show">
+    <button type="button" data-filter="all" aria-pressed="true">All</button>
+    <button type="button" data-filter="unlocked" aria-pressed="false">Unlocked</button>
+    <button type="button" data-filter="locked" aria-pressed="false">Locked</button>
+  </div>
+  <select aria-label="Sort achievements" data-achievement-sort>
+    <option value="default">Unlocked first</option>
+    <option value="rarest">Rarest first</option>
+    <option value="common">Most common first</option>
+  </select>
 </div>
-<ul class="achievement-list">
+<ul class="achievement-list" data-achievements>
   {% for a in achievements %}
   {% set hidden = a.is_locked_secret and not show_secrets %}
-  <li class="achievement {{ 'is-locked' if not a.is_unlocked }} {{ 'is-hidden-secret' if hidden }}" data-state="{{ 'unlocked' if a.is_unlocked else 'locked' }}" {% if hidden %}data-secret{% endif %}>
+  <li class="achievement {{ 'is-locked' if not a.is_unlocked }} {{ 'is-hidden-secret' if hidden }}" data-state="{{ 'unlocked' if a.is_unlocked else 'locked' }}" data-order="{{ loop.index0 }}"{% if a.unlocked_by_percent is not none %} data-rarity="{{ a.unlocked_by_percent }}"{% endif %} {% if hidden %}data-secret{% endif %}>
     {% if hidden %}
     {# Spoiler-free until clicked: the real details are in the page but hidden. #}
     <div class="icon-placeholder" aria-hidden="true" data-secret-cover>{{ icon("eye-off") }}</div>
@@ -58,6 +65,8 @@
         <h3>{{ a.name }} <span class="badge badge-secret">Secret</span></h3>
         <p class="muted">{{ a.description }}</p>
       </div>
+      {# Rarity isn't a spoiler, so it shows even while the secret is hidden. #}
+      {{ rarity(a) }}
     </div>
     <button class="button-quiet secret-toggle" type="button" aria-expanded="false" aria-controls="secret-{{ a.id }}" data-secret-toggle><span data-when="hidden">{{ icon("eye") }}Reveal</span><span data-when="shown" hidden>{{ icon("eye-off") }}Hide</span></button>
     {% else %}
@@ -65,6 +74,7 @@
     <div class="achievement-text">
       <h3>{{ a.name }}{% if a.is_locked_secret %} <span class="badge badge-secret">Secret</span>{% endif %}</h3>
       <p class="muted">{{ a.description }}</p>
+      {{ rarity(a) }}
     </div>
     {% endif %}
     <div class="achievement-meta">

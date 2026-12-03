@@ -39,3 +39,19 @@
 {% macro mythic_label() -%}
 <span class="badge badge-mythic">{{ icon("star") }}Mythic</span>
 {%- endmacro %}
+
+{# Rare (diamond) and Ultra rare (gem with sparkles) badges; nothing for common ones. #}
+{% macro rarity_badge(rarity) -%}
+{%- if rarity == Rarity.ULTRA_RARE -%}
+<span class="badge badge-rarity badge-ultra-rare">{{ icon("ultra-rare") }}{{ rarity.label }}</span>
+{%- elif rarity == Rarity.RARE -%}
+<span class="badge badge-rarity badge-rare">{{ icon("diamond") }}{{ rarity.label }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{# "[Rare] 4.1% of gamers unlocked this". #}
+{% macro rarity(achievement) -%}
+{%- if achievement.unlocked_by_percent is not none -%}
+<p class="rarity">{{ rarity_badge(achievement.rarity) }}<span class="muted">{{ achievement.unlocked_by_percent|percent }} of gamers unlocked this</span></p>
+{%- endif -%}
+{%- endmacro %}
