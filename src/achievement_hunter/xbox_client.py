@@ -45,6 +45,7 @@ MAX_DESCRIPTION_CHARS = 400
 _DESCRIPTION_NOISE = re.compile(
     r"The Games on Demand version supports[^.]*\.\s*|Download the manual for this game[^.]*\.\s*",
 )
+GAMERPIC_SIZE = 128  # px; shown at 32px, so sharp on high-DPI screens too
 LEGACY_ICON_URL = "https://image-ssl.xboxlive.com/global/t.{title_id:x}/ach/0/{image_id:x}"
 
 
@@ -170,13 +171,15 @@ class XboxClient:
 
     def profile(self) -> Profile:
         body = self._get(
-            PROFILE_URL.format(xuid=self.xuid), params={"settings": "Gamertag,Gamerscore"}
+            PROFILE_URL.format(xuid=self.xuid),
+            params={"settings": "Gamertag,Gamerscore,GameDisplayPicRaw"},
         )
         settings = {s["id"]: s["value"] for s in body["profileUsers"][0]["settings"]}
         return Profile(
             xuid=self.xuid,
             gamertag=settings.get("Gamertag") or self._credentials.gamertag or "",
             gamerscore=int(settings.get("Gamerscore", 0)),
+            gamerpic_url=_gamerpic(settings.get("GameDisplayPicRaw")),
         )
 
     def title_history(self) -> list[TitleProgress]:
@@ -304,6 +307,13 @@ def _brief(text: str | None) -> str | None:
         cut = paragraph.rfind(". ", 0, MAX_DESCRIPTION_CHARS)
         paragraph = paragraph[: cut + 1] if cut > 0 else paragraph[:MAX_DESCRIPTION_CHARS] + "…"
     return paragraph or None
+
+
+def _gamerpic(url: str | None) -> str | None:
+    # The raw URL is rejected (400) by the image service until a size is given.
+    if not url:
+        return None
+    return f"{url}{'&' if '?' in url else '?'}w={GAMERPIC_SIZE}&h={GAMERPIC_SIZE}"
 
 
 def _sized(url: str) -> str:
