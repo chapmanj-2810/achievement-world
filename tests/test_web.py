@@ -195,21 +195,70 @@ def client(backend: FakeBackend) -> TestClient:
 
 def test_signed_out_redirects_to_login(backend: FakeBackend, client: TestClient) -> None:
     backend.signed_in = False
-    for path in ["/", "/games/1"]:
+    for path in ["/", "/profile", "/games/1"]:
         response = client.get(path)
         assert response.status_code == 303
         assert response.headers["location"] == "/login"
 
 
-def test_dashboard(client: TestClient) -> None:
+def test_games_page(client: TestClient) -> None:
     response = client.get("/")
     assert response.status_code == 200
     html = response.text
     assert "Tester" in html
-    assert "65,900" in html
+    assert '<h1 id="games-heading">Your games</h1>' in html
     assert "Borderlands 2" in html
     assert "[check]Completed" in page(client, "/")  # Serious Sam is 100%
     assert 'href="/games/1"' in html
+
+
+def test_profile_page_has_stats_showcase_and_hall_of_fame(client: TestClient) -> None:
+    html = page(client, "/profile")
+    assert "<title>Tester · Achievement Hunter</title>" in html
+    assert "65,900" in html
+    assert "Your rarest achievements" in html
+    assert "Hall of fame" in html
+    assert "data-picker" in html
+    assert "data-grid" not in html  # the games live on their own page
+
+
+def test_games_page_leaves_stats_showcase_and_hall_of_fame_to_the_profile(
+    client: TestClient,
+) -> None:
+    html = page(client, "/")
+    assert 'class="kpis"' not in html
+    assert "data-showcase" not in html
+    assert "data-hall-of-fame" not in html
+    assert "data-picker" not in html
+
+
+def test_top_bar_links_profile_and_games(client: TestClient) -> None:
+    games = page(client, "/")
+    assert '<a href="/profile">Profile</a>' in games
+    assert '<a href="/" aria-current="page">Games</a>' in games
+    # The gamertag goes to the profile too.
+    assert '<a class="profile" href="/profile" title="Your profile">' in games
+    profile = page(client, "/profile")
+    assert '<a href="/profile" aria-current="page">Profile</a>' in profile
+    assert '<a href="/">Games</a>' in profile
+    # A game page counts as part of Games.
+    assert '<a href="/" aria-current="page">Games</a>' in page(client, "/games/1")
+
+
+def test_profile_and_games_share_one_overview(backend: FakeBackend, client: TestClient) -> None:
+    client.get("/")
+    client.get("/profile")
+    assert backend.calls.count("profile") == 1
+
+
+def test_hall_of_fame_forms_on_the_profile_return_there(client: TestClient) -> None:
+    add(client, "1", "1b")
+    assert '<input type="hidden" name="next" value="/profile">' in page(client, "/hall-of-fame")
+    picker = page(client, "/hall-of-fame/picker/3")
+    assert '<input type="hidden" name="next" value="/profile">' in picker
+    data = {"title_id": "3", "achievement_id": "3a"}
+    response = client.post("/hall-of-fame", data=data, headers=ORIGIN)
+    assert response.headers["location"] == "/profile"
 
 
 def test_overview_is_cached_until_refresh(backend: FakeBackend, client: TestClient) -> None:
@@ -387,11 +436,11 @@ def test_topbar_without_gamerpic(backend: FakeBackend, client: TestClient) -> No
     assert '<span class="gamertag">Tester</span>' in html
 
 
-def test_dashboard_marks_mythic_games(client: TestClient) -> None:
+def test_games_page_marks_mythic_games(client: TestClient) -> None:
     html = client.get("/").text
     assert html.count('class="game-card is-mythic"') == 2
     assert html.count('class="mythic-emblem"') == 2
-    assert "Mythic games" in html
+    assert "Mythic games" in client.get("/profile").text
 
 
 def test_game_page_marks_mythic(client: TestClient) -> None:
@@ -418,8 +467,8 @@ def test_backward_compatibility_shows_on_the_game_page_not_the_tiles(client: Tes
 
 def test_tiles_leave_mythic_to_the_art(client: TestClient) -> None:
     html = page(client, "/")
-    # The emblem on the "Mythic games" stat, then on Borderlands and Serious Sam.
-    assert html.count('alt="Mythic"') == 3
+    # The emblem on Borderlands and Serious Sam.
+    assert html.count('alt="Mythic"') == 2
     assert "[star]Mythic" not in html
 
 
@@ -522,9 +571,10 @@ def test_store_screenshot_skips_fallback_source(backend: FakeBackend) -> None:
 
 
 def test_gamerscore_symbol_next_to_every_gamerscore(client: TestClient) -> None:
-    dashboard = page(client, "/")
-    assert '<span class="gs tile-value">[gamerscore:Gamerscore]65,900</span>' in dashboard
-    assert '<span class="gs muted">[gamerscore:Gamerscore]560 / 690</span>' in dashboard
+    profile = page(client, "/profile")
+    assert '<span class="gs tile-value">[gamerscore:Gamerscore]65,900</span>' in profile
+    games = page(client, "/")
+    assert '<span class="gs muted">[gamerscore:Gamerscore]560 / 690</span>' in games
     game = page(client, "/games/1")
     assert '<span class="gs gs-strong">[gamerscore:Gamerscore]20</span>' in game
 
@@ -582,13 +632,13 @@ def test_achievement_without_rarity_shows_no_line(backend: FakeBackend, client: 
     assert html.count("of gamers unlocked this") == 3
 
 
-def test_dashboard_loads_rarest_showcase_after_the_page(
+def test_profile_loads_rarest_showcase_after_the_page(
     backend: FakeBackend, client: TestClient
 ) -> None:
-    html = client.get("/").text
+    html = client.get("/profile").text
     assert "Your rarest achievements" in html
     assert "data-showcase" in html
-    # The dashboard itself doesn't wait on ~90 achievement requests.
+    # The profile page itself doesn't wait on ~90 achievement requests.
     assert not [c for c in backend.calls if c.startswith("unlocked:")]
 
 
@@ -655,8 +705,8 @@ def add(client: TestClient, title_id: str, achievement_id: str, **extra: str) ->
     return client.post("/hall-of-fame", data=data, headers=JSON)
 
 
-def test_both_dashboard_rows_have_arrows_to_scroll_through_them(client: TestClient) -> None:
-    dashboard = page(client, "/")
+def test_both_profile_rows_have_arrows_to_scroll_through_them(client: TestClient) -> None:
+    dashboard = page(client, "/profile")
     assert 'data-carousel-controls="showcase"' in dashboard
     assert 'aria-label="Previous rare achievements">[chevron-left]</button>' in dashboard
     assert 'aria-label="More rare achievements">[chevron-right]</button>' in dashboard
@@ -666,7 +716,7 @@ def test_both_dashboard_rows_have_arrows_to_scroll_through_them(client: TestClie
 
 
 def test_empty_hall_of_fame_fills_a_row_with_placeholders(client: TestClient) -> None:
-    dashboard = page(client, "/")
+    dashboard = page(client, "/profile")
     assert "Hall of fame" in dashboard
     assert "proudest of" not in dashboard
     assert dashboard.count("data-open-picker>[plus]<span>Add an achievement</span>") == 4
@@ -702,7 +752,7 @@ def test_add_to_hall_of_fame(client: TestClient) -> None:
     assert section.count("data-open-picker") == 3  # the first row of four, filled out
     assert 'href="/games/1#achievement-1b"' in section
     assert "[cross]Remove from hall of fame" in section
-    assert "<h3>Borderlands rare</h3>" in client.get("/").text
+    assert "<h3>Borderlands rare</h3>" in client.get("/profile").text
 
 
 def test_hall_of_fame_keeps_entries_across_app_restarts(
@@ -716,7 +766,7 @@ def test_hall_of_fame_keeps_entries_across_app_restarts(
     second = TestClient(
         create_app(backend, hall_of_fame=HallOfFameStore(path)), base_url="http://localhost"
     )
-    assert "<h3>Halo rare</h3>" in second.get("/").text
+    assert "<h3>Halo rare</h3>" in second.get("/profile").text
 
 
 def test_only_unlocked_achievements_can_be_added(client: TestClient) -> None:

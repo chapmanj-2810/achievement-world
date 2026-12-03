@@ -1,48 +1,11 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, carousel_controls, filter_dropdown, select_wrapper with context %}
-{% block page %}dashboard{% endblock %}
+{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, filter_dropdown, select_wrapper with context %}
+{% block title %}Games · Achievement Hunter{% endblock %}
+{% block page %}games{% endblock %}
 {% block content %}
-<section class="kpis" aria-label="Your stats">
-  <div class="tile tile-hero"><span class="tile-label">Gamerscore</span>{{ gamerscore(stats.gamerscore, class="gs tile-value") }}</div>
-  <div class="tile"><span class="tile-label">Games played</span><span class="tile-value">{{ stats.games_played|number }}</span></div>
-  <div class="tile tile-mythic">
-    <span class="tile-label">Mythic games</span>
-    <span class="tile-value">{{ mythic_emblem("tile-emblem") }}{{ stats.mythics|number }}</span>
-  </div>
-  <div class="tile"><span class="tile-label">Games completed</span><span class="tile-value">{{ stats.games_completed|number }}</span></div>
-  <div class="tile"><span class="tile-label">Achievements unlocked</span><span class="tile-value">{{ stats.achievements_unlocked|number }}</span></div>
-</section>
-
-<section class="showcase" aria-labelledby="showcase-heading">
-  <div class="section-head">
-    <h2 id="showcase-heading">Your rarest achievements</h2>
-    {{ carousel_controls("showcase", "rare achievements") }}
-  </div>
-  {# Filled in by app.js from /showcase: it needs every game's unlocks, so it loads after the page. #}
-  <div data-showcase aria-live="polite" aria-busy="true">
-    <p class="muted">Finding your rarest achievements…</p>
-  </div>
-</section>
-
-<section class="hall-of-fame" aria-labelledby="hall-of-fame-heading">
-  <div class="section-head">
-    <h2 id="hall-of-fame-heading">{{ icon("medal", class="heading-icon") }}Hall of fame</h2>
-    {{ carousel_controls("hall-of-fame", "hall of fame achievements") }}
-  </div>
-  <div data-hall-of-fame>{% include "hall_of_fame.html" %}</div>
-</section>
-
-<dialog class="picker" data-picker aria-labelledby="picker-title">
-  <div class="picker-head">
-    <h2 id="picker-title">Add to hall of fame</h2>
-    <button type="button" class="button-quiet picker-close" data-picker-close aria-label="Close">{{ icon("cross") }}</button>
-  </div>
-  <div class="picker-body" data-picker-body aria-live="polite"></div>
-</dialog>
-
 <section aria-labelledby="games-heading">
   <div class="section-head">
-    <h2 id="games-heading">Your games</h2>
+    <h1 id="games-heading">Your games</h1>
     <p class="muted" data-count aria-live="polite"></p>
   </div>
   <div class="filters">
