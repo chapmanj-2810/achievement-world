@@ -1,21 +1,25 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { beginSignIn } from "../auth/microsoft";
-import type { XboxSession } from "../auth/xbox";
-import type { AppState } from "../session";
+import { type GameFilters, NO_FILTERS } from "../games";
+import { type AppState, EXPIRED_MESSAGE, explain, type Library, type Overview } from "../session";
 import type { Profile } from "../xbox/api";
+import { Icon } from "./components";
+import { GamePlaceholder, GamesPage } from "./GamesPage";
 
-const numbers = new Intl.NumberFormat("en-GB");
+const TOAST_MS = 4000;
 
-export function Icon({ name, className = "" }: { name: string; className?: string }) {
-  return (
-    <svg class={`icon ${className}`} aria-hidden="true" focusable="false">
-      <use href={`/icons.svg#${name}`} />
-    </svg>
-  );
-}
-
-function TopBar({ profile, onSignOut }: { profile?: Profile; onSignOut: () => void }) {
+function TopBar({
+  profile,
+  refreshing,
+  onRefresh,
+  onSignOut,
+}: {
+  profile?: Profile;
+  refreshing: boolean;
+  onRefresh: () => void;
+  onSignOut: () => void;
+}) {
   return (
     <header class="topbar">
       <a class="brand" href="/">
@@ -30,6 +34,9 @@ function TopBar({ profile, onSignOut }: { profile?: Profile; onSignOut: () => vo
             )}
             <span class="gamertag">{profile.gamertag}</span>
           </span>
+          <button class="button-quiet" type="button" onClick={onRefresh} disabled={refreshing}>
+            {refreshing ? "Refreshing…" : "Refresh"}
+          </button>
           <button class="button-quiet" type="button" onClick={onSignOut}>
             Sign out
           </button>
@@ -64,38 +71,150 @@ function SignIn({ message }: { message: string | undefined }) {
   );
 }
 
-function Welcome({ profile }: { profile: Profile }) {
-  return (
-    <section class="login-card">
-      <h1>Hello, {profile.gamertag}</h1>
-      <p>
-        <strong>{numbers.format(profile.gamerscore)} G</strong>
-      </p>
-      <p class="muted">
-        This is the new Achievement World, running entirely in your browser. Your games,
-        achievements and profile arrive here stage by stage.
-      </p>
-    </section>
-  );
-}
-
 export function redirectUri(): string {
   return `${location.origin}/`;
 }
 
-export function App({ session, initial }: { session: XboxSession; initial: Promise<AppState> }) {
-  const [state, setState] = useState<AppState>({ kind: "loading" });
+/**
+ * The current page, from the address bar. Links within the site change it without reloading,
+ * and Back returns to where you were on the page.
+ */
+function usePath(): string {
+  const [path, setPath] = useState(location.pathname);
+  const scrollTo = useRef<number | null>(null);
+
   useEffect(() => {
-    initial.then(setState);
-  }, [initial]);
+    history.scrollRestoration = "manual";
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element | null)?.closest("a");
+      if (!link || link.origin !== location.origin || link.target || link.hasAttribute("download"))
+        return;
+      event.preventDefault();
+      if (link.pathname === location.pathname) return;
+      history.replaceState({ scroll: window.scrollY }, "");
+      history.pushState(null, "", link.pathname);
+      scrollTo.current = 0;
+      setPath(link.pathname);
+    };
+    const onPopState = (event: PopStateEvent) => {
+      scrollTo.current = (event.state as { scroll?: number } | null)?.scroll ?? 0;
+      setPath(location.pathname);
+    };
+    document.addEventListener("click", onClick);
+    addEventListener("popstate", onPopState);
+    return () => {
+      document.removeEventListener("click", onClick);
+      removeEventListener("popstate", onPopState);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (scrollTo.current === null) return;
+    window.scrollTo(0, scrollTo.current);
+    scrollTo.current = null;
+  }, [path]);
+
+  return path;
+}
+
+/** Dropdown menus close when you click elsewhere or press Escape. */
+function useMenusClose() {
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      for (const menu of document.querySelectorAll<HTMLDetailsElement>("[data-menu][open]")) {
+        if (!menu.contains(event.target as Node)) menu.open = false;
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      for (const menu of document.querySelectorAll<HTMLDetailsElement>("[data-menu][open]")) {
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      }
+    };
+    document.addEventListener("click", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("click", onClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
+}
+
+function Page({
+  path,
+  overview,
+  filters,
+  onFilters,
+}: {
+  path: string;
+  overview: Overview;
+  filters: GameFilters;
+  onFilters: (filters: GameFilters) => void;
+}) {
+  const gameId = /^\/games\/([^/]+)$/.exec(path)?.[1];
+  const title = gameId ? overview.titles.find((t) => t.titleId === gameId) : undefined;
+  const heading = gameId ? (title?.name ?? "Game") : "Games";
+  useEffect(() => {
+    document.title = `${heading} · Achievement World`;
+  }, [heading]);
+  if (gameId) return <GamePlaceholder title={title} />;
+  return <GamesPage titles={overview.titles} filters={filters} onFilters={onFilters} />;
+}
+
+export function App({ library, initial }: { library: Library; initial: Promise<AppState> }) {
+  const [state, setState] = useState<AppState>({ kind: "loading" });
+  const [refreshing, setRefreshing] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [filters, setFilters] = useState<GameFilters>(NO_FILTERS);
+  const path = usePath();
+  useMenusClose();
+
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+  }, []);
+
+  /** Fetch a new copy from Xbox. A failure keeps what's showing and says so. */
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const overview = await library.refresh();
+      setState(
+        overview
+          ? { kind: "signed-in", overview }
+          : { kind: "signed-out", message: EXPIRED_MESSAGE },
+      );
+    } catch (error) {
+      const outcome = await explain(error, library);
+      if (outcome.kind === "failed")
+        showToast(outcome.message.replace("Something went wrong", "Couldn't refresh"));
+      else setState(outcome);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [library, showToast]);
+
+  useEffect(() => {
+    initial.then((first) => {
+      setState(first);
+      // A saved copy shows straight away; if it's a few minutes old, a new one loads behind it.
+      if (first.kind === "signed-in" && !library.isFresh(first.overview)) refresh();
+    });
+  }, [initial, library, refresh]);
 
   const signOut = async () => {
-    await session.signOut();
+    await library.signOut();
+    setFilters(NO_FILTERS);
     setState({ kind: "signed-out" });
   };
 
   let content: ComponentChildren;
-  if (state.kind === "loading") content = <p class="muted">Loading…</p>;
+  if (state.kind === "loading") content = <p class="muted">Loading your games…</p>;
   else if (state.kind === "signed-out") content = <SignIn message={state.message} />;
   else if (state.kind === "failed")
     content = (
@@ -103,15 +222,23 @@ export function App({ session, initial }: { session: XboxSession; initial: Promi
         {state.message}
       </p>
     );
-  else content = <Welcome profile={state.profile} />;
+  else
+    content = (
+      <Page path={path} overview={state.overview} filters={filters} onFilters={setFilters} />
+    );
 
   return (
     <>
       <TopBar
-        {...(state.kind === "signed-in" ? { profile: state.profile } : {})}
+        {...(state.kind === "signed-in" ? { profile: state.overview.profile } : {})}
+        refreshing={refreshing}
+        onRefresh={refresh}
         onSignOut={signOut}
       />
       <main class="container">{content}</main>
+      <div class="toast" role="status" aria-live="polite" hidden={!toast}>
+        {toast}
+      </div>
     </>
   );
 }

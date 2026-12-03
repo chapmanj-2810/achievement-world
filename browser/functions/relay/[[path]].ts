@@ -13,7 +13,15 @@
  */
 
 const PREFIX = "/relay/";
-const ALLOWED_HOSTS = [/^[a-z0-9-]+\.xboxlive\.com$/];
+const XBOX_DATA = /^[a-z0-9-]+\.xboxlive\.com$/;
+// The old Xbox 360 Marketplace still has box art for every 360 game, but only over plain
+// http, which a secure site can't show. These are public pictures, so the relay asks for
+// nothing but them, and browsers may keep them.
+const MARKETPLACE_IMAGES = {
+  host: "download.xbox.com",
+  path: /^\/content\/images\/[\w./-]+\.(jpg|png)$/,
+};
+const IMAGE_CACHE = "public, max-age=604800"; // a week
 const FORWARDED_REQUEST_HEADERS = [
   "accept",
   "accept-language",
@@ -40,9 +48,8 @@ export async function relay(request: Request, fetcher: typeof fetch = fetch): Pr
   const slash = rest.indexOf("/");
   const host = slash < 0 ? rest : rest.slice(0, slash);
   const path = slash < 0 ? "/" : rest.slice(slash);
-  if (!ALLOWED_HOSTS.some((allowed) => allowed.test(host))) {
-    return refuse(400, "The relay can't reach that service.");
-  }
+  if (host === MARKETPLACE_IMAGES.host) return marketplaceImage(request, path, fetcher);
+  if (!XBOX_DATA.test(host)) return refuse(400, "The relay can't reach that service.");
 
   const headers = new Headers();
   for (const name of FORWARDED_REQUEST_HEADERS) {
@@ -62,6 +69,24 @@ export async function relay(request: Request, fetcher: typeof fetch = fetch): Pr
     if (value) returned.set(name, value);
   }
   return new Response(upstream.body, { status: upstream.status, headers: returned });
+}
+
+async function marketplaceImage(
+  request: Request,
+  path: string,
+  fetcher: typeof fetch,
+): Promise<Response> {
+  if (request.method !== "GET" || !MARKETPLACE_IMAGES.path.test(path)) {
+    return refuse(400, "The relay can't reach that service.");
+  }
+  const upstream = await fetcher(`http://${MARKETPLACE_IMAGES.host}${path}`, {
+    redirect: "manual",
+  });
+  const type = upstream.headers.get("content-type") ?? "";
+  if (!upstream.ok || !type.startsWith("image/")) return refuse(404, "No such image.");
+  return new Response(upstream.body, {
+    headers: { "Content-Type": type, "Cache-Control": IMAGE_CACHE },
+  });
 }
 
 export const onRequest = (context: { request: Request }): Promise<Response> =>
