@@ -98,13 +98,17 @@ def summary(
         profile = xbox.profile()
         titles = xbox.title_history()
 
-    console.print(f"\n🎮 [bold]{profile.gamertag}[/bold] — {profile.gamerscore:,} G\n")
+    mythics = sum(t.is_mythic for t in titles)
+    console.print(
+        f"\n🎮 [bold]{profile.gamertag}[/bold] — {profile.gamerscore:,} G · ★ {mythics} Mythic\n"
+    )
     table = Table(title="Recently played")
     table.add_column("Game")
     table.add_column("Platform")
     table.add_column("Achievements", justify="right")
     table.add_column("Gamerscore", justify="right")
     table.add_column("Progress", justify="right")
+    table.add_column("Mythic")
     for title in titles[:limit]:
         table.add_row(
             title.name,
@@ -112,6 +116,7 @@ def summary(
             _fraction(title.current_achievements, title.total_achievements),
             f"{title.current_gamerscore}/{title.total_gamerscore}",
             f"{title.progress_percentage:.0f}%",
+            "[green]★ Mythic[/green]" if title.is_mythic else "",
         )
     console.print(table)
 
