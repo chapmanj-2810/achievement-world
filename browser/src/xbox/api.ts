@@ -1,6 +1,21 @@
 /** Reading Xbox data. Every request goes through the relay (see functions/relay). */
 import type { XboxCredentials } from "../auth/xbox";
 import { XboxApiError } from "../errors";
+import {
+  ACHIEVEMENTS_URL,
+  type Achievement,
+  fromLegacy,
+  fromModern,
+  LEGACY_CONTRACT,
+  MODERN_CONTRACT,
+  PAGE_SIZE,
+  parseTitleDetails,
+  type RawLegacy,
+  type RawModern,
+  TITLE_ACHIEVEMENTS_URL,
+  TITLE_DETAILS_URL,
+  type TitleDetails,
+} from "./achievements";
 import { parseTitleHistory, TITLE_HISTORY_URL, type Title } from "./titles";
 
 const PROFILE_URL = "https://profile.xboxlive.com/users/xuid({xuid})/profile/settings";
@@ -57,6 +72,48 @@ export class XboxApi {
     return parseTitleHistory(
       await this.get(TITLE_HISTORY_URL.replace("{xuid}", this.credentials.xuid), "2"),
     );
+  }
+
+  /** Every achievement in a game, in the game's own order. */
+  async achievements(title: Pick<Title, "titleId" | "generation">): Promise<Achievement[]> {
+    if (title.generation === "modern") {
+      const raw = await this.paged(ACHIEVEMENTS_URL, title.titleId, MODERN_CONTRACT);
+      return (raw as RawModern[]).map(fromModern);
+    }
+    // Xbox 360: /titleachievements lists every achievement but never marks any unlocked;
+    // /achievements lists only the ones you've unlocked (with when).
+    const [all, unlocked] = await Promise.all([
+      this.paged(TITLE_ACHIEVEMENTS_URL, title.titleId, LEGACY_CONTRACT),
+      this.paged(ACHIEVEMENTS_URL, title.titleId, LEGACY_CONTRACT),
+    ]);
+    const byId = new Map((unlocked as RawLegacy[]).map((a) => [a.id, a]));
+    return (all as RawLegacy[]).map((a) => fromLegacy(a, byId.get(a.id)));
+  }
+
+  /** A game's store description and first screenshot. */
+  async titleDetails(titleId: string): Promise<TitleDetails> {
+    const url = TITLE_DETAILS_URL.replace("{xuid}", this.credentials.xuid).replace(
+      "{titleId}",
+      titleId,
+    );
+    return parseTitleDetails(await this.get(url, "2"));
+  }
+
+  /** Every page of a list of achievements. */
+  private async paged(template: string, titleId: string, contract: string): Promise<unknown[]> {
+    const items: unknown[] = [];
+    const params = new URLSearchParams({ titleId, maxItems: String(PAGE_SIZE) });
+    for (;;) {
+      const url = `${template.replace("{xuid}", this.credentials.xuid)}?${params}`;
+      const body = (await this.get(url, contract)) as {
+        achievements?: unknown[];
+        pagingInfo?: { continuationToken?: string | null } | null;
+      };
+      items.push(...(body.achievements ?? []));
+      const token = body.pagingInfo?.continuationToken;
+      if (!token) return items;
+      params.set("continuationToken", token);
+    }
   }
 
   private async get(url: string, contract: string): Promise<unknown> {
