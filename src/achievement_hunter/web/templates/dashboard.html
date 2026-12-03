@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, mythic_label with context %}
+{% from "macros.html" import icon, gamerscore, meter, platform, completed, mythic_emblem, mythic_label, carousel_controls with context %}
 {% block page %}dashboard{% endblock %}
 {% block content %}
 <section class="kpis" aria-label="Your stats">
@@ -16,10 +16,7 @@
 <section class="showcase" aria-labelledby="showcase-heading">
   <div class="section-head">
     <h2 id="showcase-heading">Your rarest achievements</h2>
-    <div class="carousel-controls" data-carousel-controls hidden>
-      <button type="button" class="button-quiet carousel-arrow" data-scroll="-1" aria-label="Previous achievements">{{ icon("chevron-left") }}</button>
-      <button type="button" class="button-quiet carousel-arrow" data-scroll="1" aria-label="More achievements">{{ icon("chevron-right") }}</button>
-    </div>
+    {{ carousel_controls("showcase", "rare achievements") }}
   </div>
   {# Filled in by app.js from /showcase: it needs every game's unlocks, so it loads after the page. #}
   <div data-showcase aria-live="polite" aria-busy="true">
@@ -30,7 +27,7 @@
 <section class="hall-of-fame" aria-labelledby="hall-of-fame-heading">
   <div class="section-head">
     <h2 id="hall-of-fame-heading">{{ icon("medal", class="heading-icon") }}Hall of fame</h2>
-    <p class="muted">The achievements you're proudest of</p>
+    {{ carousel_controls("hall-of-fame", "hall of fame achievements") }}
   </div>
   <div data-hall-of-fame>{% include "hall_of_fame.html" %}</div>
 </section>

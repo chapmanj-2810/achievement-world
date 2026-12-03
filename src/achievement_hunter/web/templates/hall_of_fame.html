@@ -1,22 +1,17 @@
-{# The hall of fame grid: on the dashboard, and re-fetched by app.js after changes. #}
-{% from "macros.html" import icon, rarity_badge, gamerscore, achievement_menu with context %}
-<ol class="hof-grid">
+{# The hall of fame row: on the dashboard, and re-fetched by app.js after changes.
+   Empty slots fill out the first row, and there's always one at the end to add more. #}
+{% from "macros.html" import icon, achievement_card, achievement_menu with context %}
+{% set count = hall_of_fame|length %}
+{% set empty_slots = 0 if count >= hall_of_fame_slots else [4 - count, 1]|max %}
+<ol class="carousel" data-carousel="hall-of-fame">
   {% for e in hall_of_fame %}
-  {% set a = e.achievement %}
-  <li class="hof-card">
-    <a class="hof-link" href="/games/{{ e.title_id }}">
-      {% if a.icon_url %}<img src="{{ a.icon_url }}" alt="" loading="lazy">{% else %}<div class="icon-placeholder" aria-hidden="true">{{ icon("trophy") }}</div>{% endif %}
-      <h3>{{ a.name }}</h3>
-      <p class="muted hof-game">{{ e.title_name }}</p>
-      <p class="hof-meta">{{ gamerscore(a.gamerscore, class="gs") }}</p>
-      {% if a.unlocked_by_percent is not none %}<p class="muted">{{ a.unlocked_by_percent|percent }} of gamers</p>{% endif %}
-      {{ rarity_badge(a.rarity) }}
-    </a>
-    {{ achievement_menu(e.title_id, a, true, "/") }}
+  <li class="ach-card ach-card-hof">
+    {{ achievement_card(e.title_id, e.title_name, e.achievement) }}
+    {{ achievement_menu(e.title_id, e.achievement, true, "/") }}
   </li>
   {% endfor %}
-  {% for _ in range(hall_of_fame_slots - hall_of_fame|length) %}
-  <li class="hof-card hof-empty">
+  {% for _ in range(empty_slots) %}
+  <li class="ach-card ach-card-empty">
     <button type="button" class="hof-add" data-open-picker>{{ icon("plus") }}<span>Add an achievement</span></button>
   </li>
   {% endfor %}

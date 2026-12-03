@@ -226,69 +226,50 @@ input[type="search"], select {
 .list-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 1rem; }
 .list-controls .segmented { margin-bottom: 0; }
 
-/* Rarest achievements showcase (dashboard) */
-.showcase { margin-bottom: 2rem; }
-/* One row: four cards fit on a wide screen; the arrows (or a swipe) scroll it. */
-.showcase-list {
+/* Dashboard achievement rows: "Your rarest achievements" and the hall of fame. Each is one
+   row of cards (four on a wide screen) that the arrows, or a swipe, scroll through. */
+.showcase, .hall-of-fame { margin-bottom: 2rem; }
+.carousel {
   list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem;
   grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * 0.75rem) / 4);
   overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
 }
-.showcase-list::-webkit-scrollbar { display: none; }
-.showcase-item { scroll-snap-align: start; min-width: 0; }
+.carousel::-webkit-scrollbar { display: none; }
 .carousel-controls { display: flex; gap: 0.4rem; }
 .carousel-arrow { display: grid; place-items: center; padding: 0.4rem; border-radius: 999px; }
 .carousel-arrow .icon { width: 1.2em; height: 1.2em; }
 .carousel-arrow:disabled { opacity: 0.35; cursor: default; }
-@media (max-width: 1000px) { .showcase-list { grid-auto-columns: calc((100% - 0.75rem) / 2); } }
-@media (max-width: 600px) { .showcase-list { grid-auto-columns: 85%; } }
-.showcase-item a {
-  display: flex; gap: 0.85rem; align-items: flex-start; height: 100%; box-sizing: border-box;
-  padding: 0.85rem; text-decoration: none; background: var(--surface);
-  border: 1px solid var(--border); border-radius: var(--radius);
-}
-.showcase-item a:hover { border-color: var(--ink-2); }
-.showcase-item img, .showcase-item .icon-placeholder { width: 64px; height: 64px; border-radius: 8px; flex-shrink: 0; object-fit: cover; }
-.showcase-text { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
-.showcase-text h3 { font-size: 0.95rem; }
-.showcase-text p { margin: 0; font-size: 0.85rem; }
-.showcase-game { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+@media (max-width: 1000px) { .carousel { grid-auto-columns: calc((100% - 0.75rem) / 2); } }
+@media (max-width: 600px) { .carousel { grid-auto-columns: 85%; } }
 
-/* Hall of fame (dashboard) */
-.hall-of-fame { margin-bottom: 2rem; }
+.ach-card {
+  position: relative; scroll-snap-align: start; min-width: 0; min-height: 9.5rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.ach-card:hover { border-color: var(--ink-2); }
+.ach-card-link {
+  display: flex; gap: 0.85rem; align-items: flex-start; height: 100%; box-sizing: border-box;
+  padding: 0.85rem; text-decoration: none; border-radius: inherit;
+}
+.ach-card-link img, .ach-card-link .icon-placeholder { width: 64px; height: 64px; border-radius: 8px; flex-shrink: 0; object-fit: cover; }
+.ach-card-text { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+.ach-card-text h3 { font-size: 0.95rem; }
+.ach-card-text p { margin: 0; font-size: 0.85rem; }
+.ach-card-game { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+/* Hall of fame */
 .heading-icon { color: var(--ultra-rare-ink); margin-right: 0.35em; vertical-align: -0.12em; }
-.hof-grid {
-  list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem;
-  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
-}
-.hof-card {
-  position: relative; min-height: 230px; background: var(--surface);
-  border: 1px solid var(--border); border-radius: var(--radius);
-}
-.hof-card:not(.hof-empty) { border-color: color-mix(in srgb, var(--ultra-rare-ink) 45%, var(--border)); }
-.hof-card:not(.hof-empty):hover { border-color: var(--ultra-rare-ink); }
-.hof-link {
-  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.35rem;
-  height: 100%; box-sizing: border-box; padding: 1.1rem 0.85rem 0.9rem; text-decoration: none;
-}
-.hof-link img, .hof-link .icon-placeholder { width: 88px; height: 88px; border-radius: 10px; object-fit: cover; margin-bottom: 0.3rem; }
-.hof-link h3 { font-size: 0.95rem; }
-.hof-link p { margin: 0; font-size: 0.85rem; }
-.hof-game { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.hof-meta { display: flex; gap: 0.6rem; justify-content: center; }
-.hof-card .menu { position: absolute; top: 0.35rem; right: 0.35rem; }
-.hof-empty { border-style: dashed; background: transparent; }
+.ach-card-hof { border-color: color-mix(in srgb, var(--ultra-rare-ink) 45%, var(--border)); }
+.ach-card-hof:hover { border-color: var(--ultra-rare-ink); }
+.ach-card-hof .ach-card-link { padding-right: 2.5rem; } /* room for the menu button */
+.ach-card-hof .menu { position: absolute; top: 0.4rem; right: 0.4rem; }
+.ach-card-empty { border-style: dashed; background: transparent; }
 .hof-add {
   width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 0.5rem; background: none; border: 0; border-radius: var(--radius); color: var(--ink-2); cursor: pointer; font-size: 0.9rem;
 }
 .hof-add .icon { width: 2rem; height: 2rem; padding: 0.6rem; border-radius: 50%; border: 1.5px dashed currentColor; }
 .hof-add:hover { color: var(--ink); background: var(--surface); }
-@media (max-width: 600px) {
-  .hof-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
-  .hof-card { min-height: 200px; }
-  .hof-empty { min-height: 96px; }
-}
 .badge-hall-of-fame { color: var(--ultra-rare-ink); border-color: currentColor; font-size: 0.7rem; vertical-align: middle; font-weight: 600; }
 
 /* Three-dots menu */
@@ -347,6 +328,10 @@ button.picker-row:hover { border-color: var(--ink-2); }
   max-width: calc(100vw - 2rem); padding: 0.7rem 1.1rem; border-radius: 10px;
   background: var(--ink); color: var(--surface); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); font-size: 0.9rem;
 }
+
+/* Arriving from a dashboard card: clear the sticky top bar and highlight the achievement. */
+.achievement { scroll-margin-top: 6rem; }
+.achievement:target { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 
 .achievement-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; white-space: nowrap; font-size: 0.9rem; }
 

@@ -17,7 +17,7 @@ from achievement_hunter.models import Achievement, TitleProgress
 logger = logging.getLogger(__name__)
 
 DEFAULT_HALL_OF_FAME_PATH = Path.home() / ".config" / "achievement-hunter" / "hall-of-fame.json"
-HALL_OF_FAME_SLOTS = 6
+HALL_OF_FAME_SLOTS = 50  # a generous cap; the dashboard row scrolls
 
 
 class HallOfFameFullError(Exception):

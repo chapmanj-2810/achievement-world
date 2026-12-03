@@ -166,31 +166,40 @@ async function initShowcase() {
   } finally {
     slot.setAttribute("aria-busy", "false");
   }
-  initCarousel(slot.querySelector(".showcase-list"));
+  initCarousel("showcase");
 }
 
-// One scrollable row; the arrows page through it and switch off at either end.
-function initCarousel(list) {
-  const controls = document.querySelector("[data-carousel-controls]");
-  if (!list || !controls) return;
+// One scrollable row; its arrows page through it and switch off at either end. Safe to
+// call again when the row is replaced (the hall of fame re-renders after changes).
+function initCarousel(name) {
+  const controls = document.querySelector(`[data-carousel-controls="${name}"]`);
+  const list = document.querySelector(`[data-carousel="${name}"]`);
+  if (!controls) return;
   const [previous, next] = controls.querySelectorAll("[data-scroll]");
   const update = () => {
-    const max = list.scrollWidth - list.clientWidth;
+    const row = controls.carouselList;
+    const max = row ? row.scrollWidth - row.clientWidth : 0;
     controls.hidden = max <= 1;
-    previous.disabled = list.scrollLeft <= 1;
-    next.disabled = list.scrollLeft >= max - 1;
+    previous.disabled = !row || row.scrollLeft <= 1;
+    next.disabled = !row || row.scrollLeft >= max - 1;
   };
-  for (const button of [previous, next]) {
-    button.addEventListener("click", () => {
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      list.scrollBy({
-        left: Number(button.dataset.scroll) * list.clientWidth,
-        behavior: reduceMotion ? "auto" : "smooth",
+  if (!controls.carouselReady) {
+    controls.carouselReady = true;
+    for (const button of [previous, next]) {
+      button.addEventListener("click", () => {
+        const row = controls.carouselList;
+        if (!row) return;
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        row.scrollBy({
+          left: Number(button.dataset.scroll) * row.clientWidth,
+          behavior: reduceMotion ? "auto" : "smooth",
+        });
       });
-    });
+    }
+    window.addEventListener("resize", update);
   }
-  list.addEventListener("scroll", update, { passive: true });
-  window.addEventListener("resize", update);
+  controls.carouselList = list;
+  list?.addEventListener("scroll", update, { passive: true });
   update();
 }
 
@@ -266,6 +275,7 @@ async function refreshHallOfFame() {
   const slot = document.querySelector("[data-hall-of-fame]");
   const response = await fetch("/hall-of-fame", { headers: { Accept: "text/html" } });
   if (response.ok) slot.innerHTML = await response.text(); // our own escaped template
+  initCarousel("hall-of-fame");
 }
 
 function initPicker() {
@@ -359,6 +369,7 @@ const pages = {
   dashboard: () => {
     initDashboard();
     initShowcase();
+    initCarousel("hall-of-fame");
     initMenus();
     const picker = initPicker();
     initHallOfFameForms({

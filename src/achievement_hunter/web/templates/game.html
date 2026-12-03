@@ -51,7 +51,7 @@
 <ul class="achievement-list" data-achievements>
   {% for a in achievements %}
   {% set hidden = a.is_locked_secret and not show_secrets %}
-  <li class="achievement {{ 'is-locked' if not a.is_unlocked }} {{ 'is-hidden-secret' if hidden }}" data-state="{{ 'unlocked' if a.is_unlocked else 'locked' }}" data-order="{{ loop.index0 }}"{% if a.unlocked_by_percent is not none %} data-rarity="{{ a.unlocked_by_percent }}"{% endif %} {% if hidden %}data-secret{% endif %}>
+  <li id="achievement-{{ a.id }}" class="achievement {{ 'is-locked' if not a.is_unlocked }} {{ 'is-hidden-secret' if hidden }}" data-state="{{ 'unlocked' if a.is_unlocked else 'locked' }}" data-order="{{ loop.index0 }}"{% if a.unlocked_by_percent is not none %} data-rarity="{{ a.unlocked_by_percent }}"{% endif %} {% if hidden %}data-secret{% endif %}>
     {% if hidden %}
     {# Spoiler-free until clicked: the real details are in the page but hidden. #}
     <div class="icon-placeholder" aria-hidden="true" data-secret-cover>{{ icon("eye-off") }}</div>
