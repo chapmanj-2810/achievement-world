@@ -291,3 +291,28 @@ def test_game_page_survives_details_failure(backend: FakeBackend, client: TestCl
     response = client.get("/games/1")
     assert response.status_code == 200
     assert "Got it" in response.text
+
+
+class FakeScreenshots:
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+
+    def find(self, game: str) -> str | None:
+        self.asked.append(game)
+        return "https://img.example/found.jpg"
+
+
+def test_game_without_store_screenshot_uses_fallback_source(backend: FakeBackend) -> None:
+    screenshots = FakeScreenshots()
+    client = TestClient(create_app(backend, screenshots=screenshots), base_url="http://localhost")
+    backend.details = TitleDetails(description="Old game.")
+    html = client.get("/games/2").text
+    assert 'class="hero-backdrop " src="https://img.example/found.jpg"' in html
+    assert screenshots.asked == ["Serious Sam HD"]
+
+
+def test_store_screenshot_skips_fallback_source(backend: FakeBackend) -> None:
+    screenshots = FakeScreenshots()
+    client = TestClient(create_app(backend, screenshots=screenshots), base_url="http://localhost")
+    client.get("/games/1")
+    assert screenshots.asked == []
