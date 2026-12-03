@@ -3,7 +3,8 @@
 Xbox 360 games that are no longer sold have no current store listing, so titlehub
 returns no screenshots for them. `marketplace_background` asks the old Xbox 360
 Marketplace image store first: official art, matched by title ID, so always the right
-game. Failing that, `find` searches by name, in order:
+game. A few of those backgrounds are nearly empty (Skyrim's is black with a small logo),
+so tiny files are skipped. Failing that, `find` searches by name, in order:
 
 1. Microsoft Store: a remaster or PC release of the same game (e.g. Skyrim Special Edition).
 2. Steam: a PC release (e.g. L.A. Noire, Batman: Arkham Asylum GOTY Edition).
@@ -44,6 +45,9 @@ SCREENSHOT_WIDTH = 1600
 # An exact-name match to a newer release is usually a different game that happens to share
 # the name (Steam's 2025 "Game Room"). Re-releases are fine: they carry an edition suffix.
 LATEST_ORIGINAL_RELEASE_YEAR = 2015
+# 360 Marketplace backgrounds are 1280x720 JPEGs, 47-150 KB when they show real artwork.
+# Skyrim's, black but for a small logo, is 16 KB: anything this small isn't worth showing.
+MIN_MARKETPLACE_BACKGROUND_BYTES = 30_000
 # Wikipedia rate-limits anonymous clients but usually only asks for a couple of seconds.
 MAX_RETRY_AFTER_SECONDS = 5
 
@@ -133,9 +137,13 @@ class ScreenshotFinder:
         self._cache: dict[str, dict[str, Any]] = self._load_cache()
 
     def marketplace_background(self, title_id: str) -> str | None:
-        """The Xbox 360 Marketplace's official 1280x720 background for a 360 game."""
+        """The Xbox 360 Marketplace's official 1280x720 background for a 360 game, unless
+        it's missing or nearly empty."""
         url = legacy_marketplace_image(title_id, "background.jpg")
-        return self._cached(f"xbox360:{title_id}", lambda: url if self._exists(url) else None)
+        # "-v2": earlier versions kept nearly empty backgrounds, so check them all again.
+        return self._cached(
+            f"xbox360-v2:{title_id}", lambda: url if self._worth_showing(url) else None
+        )
 
     def find(self, game: str) -> str | None:
         """A screenshot found by searching other stores and Wikipedia for the game's name."""
@@ -157,11 +165,15 @@ class ScreenshotFinder:
             self._save_cache()
         return url
 
-    def _exists(self, url: str) -> bool:
+    def _worth_showing(self, url: str) -> bool:
         response = self._http.head(url)
         if response.status_code == 429:
             raise RateLimitedError(url)
-        return response.is_success
+        try:
+            size = int(response.headers["content-length"])
+        except (KeyError, ValueError):
+            size = None  # unknown size: trust it
+        return response.is_success and (size is None or size >= MIN_MARKETPLACE_BACKGROUND_BYTES)
 
     def _search(self, game: str) -> str | None:
         for source in (self._microsoft_store, self._steam, self._wikipedia):
