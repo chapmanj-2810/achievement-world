@@ -1,0 +1,208 @@
+from datetime import UTC, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from achievement_hunter.errors import AuthError, XboxApiError
+from achievement_hunter.microsoft_auth import DeviceCode, DeviceLoginStatus
+from achievement_hunter.models import Achievement, Generation, Profile, TitleProgress
+from achievement_hunter.web.app import create_app
+
+ORIGIN = {"origin": "http://localhost"}
+
+
+def make_title(title_id: str, name: str, current: int, total: int) -> TitleProgress:
+    return TitleProgress(
+        title_id=title_id,
+        name=name,
+        generation=Generation.XBOX_360,
+        current_achievements=current,
+        total_achievements=total,
+        current_gamerscore=current * 10,
+        total_gamerscore=total * 10,
+        progress_percentage=100 * current / total,
+        last_played=datetime(2026, 11, 30, tzinfo=UTC),
+        image_url="https://img.example/box.jpg",
+    )
+
+
+TITLES = [make_title("1", "Borderlands 2", 56, 69), make_title("2", "Serious Sam HD", 12, 12)]
+ACHIEVEMENTS = [
+    Achievement("a", "Locked one", "Do the thing", 20, False, None, False),
+    Achievement("b", "Hidden", "Spoiler!", 10, False, None, True),
+    Achievement("c", "Got it", "Did it", 5, True, datetime(2024, 3, 1, tzinfo=UTC), False),
+]
+
+
+class FakeClient:
+    def __init__(self, backend: "FakeBackend") -> None:
+        self.backend = backend
+
+    def profile(self) -> Profile:
+        self.backend.calls.append("profile")
+        if self.backend.fail_with:
+            raise self.backend.fail_with
+        return Profile(xuid="1", gamertag="Tester", gamerscore=65900)
+
+    def title_history(self) -> list[TitleProgress]:
+        self.backend.calls.append("title_history")
+        return TITLES
+
+    def achievements(self, title: TitleProgress) -> list[Achievement]:
+        return ACHIEVEMENTS
+
+
+class FakeBackend:
+    def __init__(self, signed_in: bool = True) -> None:
+        self.signed_in = signed_in
+        self.calls: list[str] = []
+        self.fail_with: Exception | None = None
+        self.poll_results: list[DeviceLoginStatus | Exception] = []
+
+    def is_signed_in(self) -> bool:
+        return self.signed_in
+
+    def client(self) -> FakeClient:
+        return FakeClient(self)
+
+    def start_device_login(self) -> DeviceCode:
+        return DeviceCode(
+            user_code="ABCD1234",
+            device_code="dev",
+            verification_uri="https://www.microsoft.com/link",
+        )
+
+    def poll_device_login(self, code: DeviceCode) -> DeviceLoginStatus:
+        result = self.poll_results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        if result is DeviceLoginStatus.COMPLETE:
+            self.signed_in = True
+        return result
+
+    def sign_out(self) -> None:
+        self.signed_in = False
+
+
+@pytest.fixture
+def backend() -> FakeBackend:
+    return FakeBackend()
+
+
+@pytest.fixture
+def client(backend: FakeBackend) -> TestClient:
+    return TestClient(create_app(backend), base_url="http://localhost", follow_redirects=False)
+
+
+def test_signed_out_redirects_to_login(backend: FakeBackend, client: TestClient) -> None:
+    backend.signed_in = False
+    for path in ["/", "/games/1"]:
+        response = client.get(path)
+        assert response.status_code == 303
+        assert response.headers["location"] == "/login"
+
+
+def test_dashboard(client: TestClient) -> None:
+    response = client.get("/")
+    assert response.status_code == 200
+    html = response.text
+    assert "Tester" in html
+    assert "65,900" in html
+    assert "Borderlands 2" in html
+    assert "✓ Completed" in html  # Serious Sam is 100%
+    assert 'href="/games/1"' in html
+
+
+def test_overview_is_cached_until_refresh(backend: FakeBackend, client: TestClient) -> None:
+    client.get("/")
+    client.get("/games/1")
+    assert backend.calls.count("profile") == 1
+
+    response = client.post("/refresh", headers=ORIGIN)
+    assert response.status_code == 303
+    client.get("/")
+    assert backend.calls.count("profile") == 2
+
+
+def test_game_page_orders_unlocked_first_and_hides_secrets(client: TestClient) -> None:
+    html = client.get("/games/1").text
+    assert "1</strong> / 3 achievements" in html
+    assert "5</strong> / 35 G" in html
+    assert html.index("Got it") < html.index("Locked one")
+    assert "Secret achievement" in html
+    assert "Spoiler!" not in html
+
+
+def test_unknown_game_is_404(client: TestClient) -> None:
+    response = client.get("/games/nope")
+    assert response.status_code == 404
+    assert "in your history" in response.text
+
+
+def test_xbox_errors_render_error_page(backend: FakeBackend, client: TestClient) -> None:
+    backend.fail_with = XboxApiError("https://xbox.example", 503)
+    response = client.get("/")
+    assert response.status_code == 502
+    assert "503" in response.text
+
+
+def test_login_page_redirects_when_signed_in(client: TestClient) -> None:
+    assert client.get("/login").headers["location"] == "/"
+
+
+def test_device_login_flow(backend: FakeBackend, client: TestClient) -> None:
+    backend.signed_in = False
+    assert client.get("/login").status_code == 200
+
+    start = client.post("/login/start", headers=ORIGIN).json()
+    assert start["user_code"] == "ABCD1234"
+
+    backend.poll_results = [DeviceLoginStatus.PENDING, DeviceLoginStatus.COMPLETE]
+    assert client.post("/login/poll", headers=ORIGIN).json() == {"status": "authorization_pending"}
+    assert client.post("/login/poll", headers=ORIGIN).json() == {"status": "complete"}
+
+    # The pending code is consumed once sign-in completes.
+    assert client.post("/login/poll", headers=ORIGIN).status_code == 409
+    assert client.get("/").status_code == 200
+
+
+def test_device_login_error(backend: FakeBackend, client: TestClient) -> None:
+    client.post("/login/start", headers=ORIGIN)
+    backend.poll_results = [AuthError("Sign-in failed: expired_token")]
+    response = client.post("/login/poll", headers=ORIGIN)
+    assert response.status_code == 400
+    assert response.json() == {"status": "error", "message": "Sign-in failed: expired_token"}
+
+
+def test_logout(backend: FakeBackend, client: TestClient) -> None:
+    response = client.post("/logout", headers=ORIGIN)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+    assert not backend.signed_in
+
+
+@pytest.mark.parametrize(
+    "headers", [{}, {"origin": "https://evil.example"}, {"origin": "http://localhost:9999"}]
+)
+def test_cross_origin_posts_are_rejected(
+    backend: FakeBackend, client: TestClient, headers: dict[str, str]
+) -> None:
+    assert client.post("/logout", headers=headers).status_code == 403
+    assert backend.signed_in
+
+
+def test_untrusted_host_is_rejected(backend: FakeBackend) -> None:
+    rebinding = TestClient(create_app(backend), base_url="http://evil.example")
+    assert rebinding.get("/").status_code == 400
+
+
+def test_security_headers(client: TestClient) -> None:
+    headers = client.get("/").headers
+    assert "script-src 'self'" in headers["content-security-policy"]
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["referrer-policy"] == "no-referrer"
+
+
+def test_static_assets_served(client: TestClient) -> None:
+    assert client.get("/static/app.js").status_code == 200
+    assert client.get("/static/styles.css").status_code == 200

@@ -1,5 +1,6 @@
 """Command-line interface: `achievement-hunter --help`."""
 
+import threading
 import webbrowser
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -7,17 +8,17 @@ from typing import Annotated
 
 import httpx
 import typer
+import uvicorn
 from rich.console import Console
 from rich.table import Table
 
-from achievement_hunter import __version__, xbox_auth
 from achievement_hunter.errors import AchievementHunterError
-from achievement_hunter.microsoft_auth import MicrosoftAuth
-from achievement_hunter.models import Achievement, Generation, TitleProgress
+from achievement_hunter.models import Achievement, Generation, TitleProgress, sort_for_display
+from achievement_hunter.session import XboxSession, make_http_client
 from achievement_hunter.token_store import KeyringTokenStore, TokenStore
 from achievement_hunter.xbox_client import XboxClient
 
-HTTP_TIMEOUT_SECONDS = 15
+WEB_HOST = "127.0.0.1"  # never expose credentials beyond this machine
 
 app = typer.Typer(no_args_is_help=True, help="Track, explore, and have fun with Xbox achievements.")
 console = Console()
@@ -28,13 +29,10 @@ def make_token_store() -> TokenStore:
 
 
 @contextmanager
-def _http() -> Iterator[httpx.Client]:
-    with httpx.Client(
-        timeout=HTTP_TIMEOUT_SECONDS,
-        headers={"User-Agent": f"achievement-hunter/{__version__}"},
-    ) as http:
+def _session() -> Iterator[XboxSession]:
+    with make_http_client() as http:
         try:
-            yield http
+            yield XboxSession(http, make_token_store())
         except AchievementHunterError as error:
             console.print(f"[red]{error}[/red]")
             raise typer.Exit(1) from None
@@ -45,25 +43,23 @@ def _http() -> Iterator[httpx.Client]:
 
 @contextmanager
 def _xbox() -> Iterator[XboxClient]:
-    with _http() as http:
-        token = MicrosoftAuth(http, make_token_store()).access_token()
-        yield XboxClient(http, xbox_auth.authenticate(http, token))
+    with _session() as session:
+        yield session.client()
 
 
 @app.command()
 def login() -> None:
     """Sign in with your Microsoft account (opens microsoft.com/link)."""
-    with _http() as http:
-        auth = MicrosoftAuth(http, make_token_store())
-        code = auth.start_device_login()
+    with _session() as session:
+        code = session.start_device_login()
         console.print(
             f"\nGo to [link]{code.verification_uri}[/link] and enter code: "
             f"[bold cyan]{code.user_code}[/bold cyan]\n"
         )
         webbrowser.open(code.verification_uri)
         with console.status("Waiting for you to finish signing in..."):
-            auth.complete_device_login(code)
-        profile = XboxClient(http, xbox_auth.authenticate(http, auth.access_token())).profile()
+            session.complete_device_login(code)
+        profile = session.client().profile()
     console.print(f"[green]Signed in as {profile.gamertag}.[/green]")
 
 
@@ -72,6 +68,25 @@ def logout() -> None:
     """Forget saved credentials."""
     make_token_store().clear()
     console.print("Signed out.")
+
+
+@app.command()
+def serve(
+    port: Annotated[int, typer.Option(help="Port to listen on.")] = 8000,
+    open_browser: Annotated[bool, typer.Option(help="Open the app in your browser.")] = True,
+) -> None:
+    """Run the web app at http://localhost:PORT."""
+    url = f"http://localhost:{port}"
+    console.print(f"Achievement Hunter running at [link]{url}[/link] (Ctrl+C to stop)")
+    if open_browser:
+        threading.Timer(1.0, webbrowser.open, args=[url]).start()
+    uvicorn.run(
+        "achievement_hunter.web.app:create_default_app",
+        factory=True,
+        host=WEB_HOST,
+        port=port,
+        log_level="warning",
+    )
 
 
 @app.command()
@@ -108,10 +123,8 @@ def game(name: Annotated[str, typer.Argument(help="Part of the game's name.")]) 
         title = _find_title(xbox.title_history(), name)
         achievements = xbox.achievements(title)
 
-    unlocked = sorted(
-        (a for a in achievements if a.unlocked_at), key=lambda a: a.unlocked_at or 0, reverse=True
-    )
-    locked = [a for a in achievements if not a.is_unlocked]
+    achievements = sort_for_display(achievements)
+    unlocked = [a for a in achievements if a.is_unlocked]
     console.print(
         f"\n[bold]{title.name}[/bold] — {len(unlocked)}/{len(achievements)} unlocked, "
         f"{sum(a.gamerscore for a in unlocked)}/{sum(a.gamerscore for a in achievements)} G\n"
@@ -121,12 +134,12 @@ def game(name: Annotated[str, typer.Argument(help="Part of the game's name.")]) 
     table.add_column("Achievement")
     table.add_column("G", justify="right")
     table.add_column("Unlocked")
-    for a in [*unlocked, *locked]:
+    for a in achievements:
         table.add_row(
             "🏆" if a.is_unlocked else "🔒",
             _achievement_label(a),
             str(a.gamerscore),
-            a.unlocked_at.strftime("%d %b %Y") if a.unlocked_at else "",
+            a.unlocked_at.strftime("%d %b %Y") if a.unlocked_at else "",  # unknown or locked
         )
     console.print(table)
 

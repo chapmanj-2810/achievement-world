@@ -1,5 +1,7 @@
 """Exchange a Microsoft access token for Xbox Live (XSTS) credentials."""
 
+from datetime import datetime
+
 import httpx
 from pydantic import BaseModel
 
@@ -14,6 +16,7 @@ class XboxCredentials(BaseModel):
     user_hash: str
     xsts_token: str
     xuid: str
+    expires_at: datetime
     gamertag: str | None = None
 
     @property
@@ -60,5 +63,6 @@ def authenticate(http: httpx.Client, microsoft_access_token: str) -> XboxCredent
         user_hash=claims["uhs"],
         xsts_token=body["Token"],
         xuid=claims["xid"],
+        expires_at=body["NotAfter"],
         gamertag=claims.get("gtg"),
     )

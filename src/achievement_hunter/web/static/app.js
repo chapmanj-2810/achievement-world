@@ -1,0 +1,128 @@
+"use strict";
+
+async function postJson(url) {
+  const response = await fetch(url, { method: "POST", headers: { Accept: "application/json" } });
+  let body = {};
+  try {
+    body = await response.json();
+  } catch {
+    /* non-JSON error page */
+  }
+  return { ok: response.ok, body };
+}
+
+function initLogin() {
+  const $ = (sel) => document.querySelector(sel);
+  const startButton = $("[data-start]");
+  const errorEl = $("[data-error]");
+
+  const showError = (message) => {
+    errorEl.textContent = message;
+    errorEl.hidden = false;
+    $('[data-step="start"]').hidden = false;
+    $('[data-step="code"]').hidden = true;
+    startButton.disabled = false;
+  };
+
+  $("[data-copy]").addEventListener("click", async (event) => {
+    await navigator.clipboard.writeText($("[data-code]").textContent);
+    event.target.textContent = "Copied";
+  });
+
+  startButton.addEventListener("click", async () => {
+    startButton.disabled = true;
+    errorEl.hidden = true;
+    const { ok, body } = await postJson("/login/start");
+    if (!ok) {
+      showError(body.message || "Couldn't start sign-in. Please try again.");
+      return;
+    }
+    const link = $("[data-link]");
+    link.href = body.verification_uri;
+    link.textContent = body.verification_uri.replace(/^https?:\/\/(www\.)?/, "");
+    $("[data-code]").textContent = body.user_code;
+    $('[data-step="start"]').hidden = true;
+    $('[data-step="code"]').hidden = false;
+    window.open(body.verification_uri, "_blank", "noopener");
+
+    let delay = body.interval * 1000;
+    const poll = async () => {
+      let result;
+      try {
+        result = await postJson("/login/poll");
+      } catch {
+        setTimeout(poll, delay); // transient network error: keep waiting
+        return;
+      }
+      const status = result.body.status;
+      if (status === "complete") {
+        $("[data-status]").textContent = "Signed in! Loading your games…";
+        window.location.assign("/");
+      } else if (status === "error" || !result.ok) {
+        showError(result.body.message || "Sign-in failed. Please try again.");
+      } else {
+        if (status === "slow_down") delay += 5000;
+        setTimeout(poll, delay);
+      }
+    };
+    setTimeout(poll, delay);
+  });
+}
+
+function initDashboard() {
+  const grid = document.querySelector("[data-grid]");
+  if (!grid) return;
+  const cards = Array.from(grid.children);
+  const search = document.querySelector("[data-search]");
+  const platform = document.querySelector("[data-platform]");
+  const sort = document.querySelector("[data-sort]");
+  const count = document.querySelector("[data-count]");
+  const empty = document.querySelector("[data-empty]");
+
+  const num = (card, key) => Number(card.dataset[key]);
+  const byName = (a, b) => a.dataset.name.localeCompare(b.dataset.name);
+  const comparators = {
+    recent: (a, b) => num(a, "order") - num(b, "order"),
+    // Unfinished games nearest to 100% first; completed games sink to the bottom.
+    progress: (a, b) =>
+      num(a, "completed") - num(b, "completed") || num(b, "progress") - num(a, "progress") || byName(a, b),
+    gamerscore: (a, b) => num(b, "gamerscore") - num(a, "gamerscore") || byName(a, b),
+    name: byName,
+  };
+
+  const apply = () => {
+    const query = search.value.trim().toLowerCase();
+    let visible = 0;
+    for (const card of cards) {
+      const matches =
+        card.dataset.name.includes(query) && (!platform.value || card.dataset.generation === platform.value);
+      card.hidden = !matches;
+      visible += matches;
+    }
+    grid.append(...[...cards].sort(comparators[sort.value]));
+    count.textContent = visible === cards.length ? `${cards.length} games` : `Showing ${visible} of ${cards.length} games`;
+    empty.hidden = visible > 0;
+  };
+
+  search.addEventListener("input", apply);
+  platform.addEventListener("change", apply);
+  sort.addEventListener("change", apply);
+  apply();
+}
+
+function initGame() {
+  const buttons = document.querySelectorAll("[data-filter]");
+  const rows = document.querySelectorAll("[data-state]");
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const filter = button.dataset.filter;
+      buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+      rows.forEach((row) => {
+        row.hidden = filter !== "all" && row.dataset.state !== filter;
+      });
+    });
+  }
+}
+
+const pages = { login: initLogin, dashboard: initDashboard, game: initGame };
+pages[document.body.dataset.page]?.();

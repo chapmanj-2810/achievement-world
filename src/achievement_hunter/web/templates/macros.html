@@ -1,0 +1,11 @@
+{% macro meter(percent, label) -%}
+<progress class="meter" max="100" value="{{ percent }}" aria-label="{{ label }}">{{ percent|round|int }}%</progress>
+{%- endmacro %}
+
+{% macro platform(title) -%}
+<span class="badge">{{ "Xbox 360" if title.generation == XBOX_360 else "Xbox" }}</span>
+{%- endmacro %}
+
+{% macro completed() -%}
+<span class="completed">✓ Completed</span>
+{%- endmacro %}
