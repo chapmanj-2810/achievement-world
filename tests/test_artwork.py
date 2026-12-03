@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from typing import Any
 
@@ -251,7 +252,9 @@ def test_a_failing_source_falls_through_to_the_next(finder: ScreenshotFinder) ->
 def test_marketplace_background_is_checked_and_cached(tmp_path: Path) -> None:
     url = legacy_marketplace_image("1161889913", "background.jpg")
     assert url.endswith("/66acd000-77fe-1000-9115-d80245410879/1033/background.jpg")
-    route = respx.head(url).mock(return_value=httpx.Response(200))
+    route = respx.head(url).mock(
+        return_value=httpx.Response(200, headers={"content-length": "123267"})
+    )
     finder = ScreenshotFinder(httpx.Client(), tmp_path / "c.json")
     assert finder.marketplace_background("1161889913") == url
     assert finder.marketplace_background("1161889913") == url
@@ -264,3 +267,31 @@ def test_missing_marketplace_background(finder: ScreenshotFinder) -> None:
         return_value=httpx.Response(404)
     )
     assert finder.marketplace_background("1") is None
+
+
+@respx.mock
+def test_nearly_empty_marketplace_background_is_skipped(finder: ScreenshotFinder) -> None:
+    # Skyrim's is black but for a small logo: 16 KB, against 47 KB+ for real artwork.
+    respx.head(legacy_marketplace_image("1112737766", "background.jpg")).mock(
+        return_value=httpx.Response(200, headers={"content-length": "16192"})
+    )
+    assert finder.marketplace_background("1112737766") is None
+
+
+@respx.mock
+def test_marketplace_background_of_unknown_size_is_trusted(finder: ScreenshotFinder) -> None:
+    url = legacy_marketplace_image("1", "background.jpg")
+    respx.head(url).mock(return_value=httpx.Response(200))
+    assert finder.marketplace_background("1") == url
+
+
+def test_backgrounds_kept_by_earlier_versions_are_checked_again(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    stale = legacy_marketplace_image("1112737766", "background.jpg")
+    path.write_text(json.dumps({"xbox360:1112737766": {"url": stale, "at": 0}}))
+    with respx.mock:
+        route = respx.head(stale).mock(
+            return_value=httpx.Response(200, headers={"content-length": "16192"})
+        )
+        assert ScreenshotFinder(httpx.Client(), path).marketplace_background("1112737766") is None
+        assert route.called
