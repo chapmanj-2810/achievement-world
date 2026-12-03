@@ -87,7 +87,8 @@ def test_profile(client: XboxClient) -> None:
                             {"id": "Gamerscore", "value": "65900"},
                             {
                                 "id": "GameDisplayPicRaw",
-                                "value": "https://images-eds-ssl.xboxlive.com/image?url=abc",
+                                "value": "https://images-eds-ssl.xboxlive.com/image?url=a%2Bb"
+                                "&background=0xababab&mode=Padding&format=png",
                             },
                         ],
                     }
@@ -99,7 +100,8 @@ def test_profile(client: XboxClient) -> None:
         xuid=XUID,
         gamertag="Tester",
         gamerscore=65900,
-        gamerpic_url="https://images-eds-ssl.xboxlive.com/image?url=abc&w=128&h=128",
+        # Full-bleed (no grey padding), sized, with the encoded url param kept intact.
+        gamerpic_url="https://images-eds-ssl.xboxlive.com/image?url=a%2Bb&format=png&w=128&h=128",
     )
     assert "GameDisplayPicRaw" in route.calls.last.request.url.params["settings"]
     assert route.calls.last.request.headers["Authorization"] == "XBL3.0 x=uhs123;xsts-token"

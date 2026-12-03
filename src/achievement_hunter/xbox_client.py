@@ -9,6 +9,7 @@ import re
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 from pydantic import BaseModel, ConfigDict
@@ -310,10 +311,18 @@ def _brief(text: str | None) -> str | None:
 
 
 def _gamerpic(url: str | None) -> str | None:
-    # The raw URL is rejected (400) by the image service until a size is given.
+    """A full-bleed, sized gamerpic URL.
+
+    Xbox asks for `mode=Padding&background=0xababab`, which shrinks the picture inside a
+    grey border; dropping both fills the frame. The image service also rejects (400) the
+    raw URL until a size is given.
+    """
     if not url:
         return None
-    return f"{url}{'&' if '?' in url else '?'}w={GAMERPIC_SIZE}&h={GAMERPIC_SIZE}"
+    parts = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parts.query) if k not in {"mode", "background"}]
+    query += [("w", str(GAMERPIC_SIZE)), ("h", str(GAMERPIC_SIZE))]
+    return urlunsplit(parts._replace(query=urlencode(query)))
 
 
 def _sized(url: str) -> str:
