@@ -4,7 +4,7 @@
 sign-in and data stay on their own device. The repo is the only thing needed to run it: no
 Mac, and no server holding anyone's data.
 
-**Status:** proposed, for approval. The sign-in test on the `experiment-browser-signin`
+**Status:** approved with the decisions below. The sign-in test on the `experiment-browser-signin`
 branch showed the approach works (December 2026).
 
 ## How it fits together
@@ -48,7 +48,7 @@ only fetch what changed, so this is far more than one person needs. It would onl
 revisiting if the app became popular.
 
 Merging a PR deploys it automatically, once the checks pass. The address would be
-`achievement-world.pages.dev`, unless you'd like your own domain (about £10 a year).
+`achievement-world.pages.dev`.
 
 ## How it's built
 
@@ -98,7 +98,7 @@ current Python app keeps working throughout.
 | 5 | **Settings and backup** | Settings, the backup file, and a one-off import of your current hall of fame and settings. |
 | 6 | **Polish** | Checking every page in Chrome and Safari, at phone and desktop sizes, against the current app. |
 | 7 | **Phone install** | Home-screen icon, full-screen mode and offline browsing of what you've already seen (option 3 from earlier). |
-| 8 | **Retire the Python app** | Once the browser version does everything, remove the old code (see decisions). |
+| 8 | **Retire the Python app** | Once the browser version does everything, remove the old code, including the terminal commands. |
 
 **What I need from you, in stage 0 only:**
 
@@ -107,14 +107,12 @@ current Python app keeps working throughout.
 2. Add the live address as a second redirect URI on the Achievement World registration in
    Microsoft Entra.
 
-## Decisions for you
+## Decisions
 
-1. **The command-line tool.** The Python app also has terminal commands (`summary`,
-   `game`). Retire them with the rest in stage 8, or keep them? I'd retire them, since
-   keeping two versions of everything in step doubles the work.
-2. **Address.** The free `achievement-world.pages.dev`, or your own domain?
-3. **Order.** Anything you'd like sooner? Stage 7 (phone install) could move up, for
-   example, to try the app on your phone early.
+1. **The command-line tool** (`summary`, `game`) is retired with the rest of the Python app
+   in stage 8, since keeping two versions of everything in step doubles the work.
+2. **Address:** the free `achievement-world.pages.dev`.
+3. **Order:** as listed above.
 
 ## Risks
 
