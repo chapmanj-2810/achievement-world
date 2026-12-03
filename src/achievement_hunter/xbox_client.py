@@ -193,9 +193,13 @@ class XboxClient:
         )
 
     def title_history(self) -> list[TitleProgress]:
-        """Titles the user has played, most recently played first."""
+        """Titles the user has played, most recently played first.
+
+        Leaves out titles with nothing to earn: apps like Halo Waypoint (which Xbox
+        still labels a "Game") and the odd PC/mobile game without achievements.
+        """
         body = _TitleHubResponse.model_validate(self._get(TITLE_HISTORY_URL.format(xuid=self.xuid)))
-        return [_to_title_progress(t) for t in body.titles]
+        return [_to_title_progress(t) for t in body.titles if _has_achievements(t)]
 
     def title_details(self, title_id: str) -> TitleDetails:
         body = _TitleDetailsResponse.model_validate(
@@ -268,6 +272,12 @@ class XboxClient:
 def legacy_marketplace_image(title_id: str, file: str) -> str:
     """An Xbox 360 Marketplace image: "boxartlg.jpg" (219x300) or "background.jpg"."""
     return LEGACY_MARKETPLACE_IMAGE_URL.format(title_id=int(title_id), file=file)
+
+
+def _has_achievements(title: _Title) -> bool:
+    # Modern titles report totalAchievements as 0, so gamerscore is the reliable signal.
+    summary = title.achievement
+    return summary is not None and (summary.total_gamerscore > 0 or summary.total_achievements > 0)
 
 
 def _to_title_progress(title: _Title) -> TitleProgress:
