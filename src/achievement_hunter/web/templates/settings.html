@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Settings · Achievement Hunter{% endblock %}
+{% block page %}settings{% endblock %}
+{% block content %}
+<a class="back" href="/">← All games</a>
+<section class="settings-card">
+  <h1>Settings</h1>
+  <form method="post" action="/settings">
+    <fieldset>
+      <legend>Secret achievements</legend>
+      <label class="setting">
+        <input type="checkbox" name="always_show_secrets" value="true" {{ 'checked' if settings.always_show_secrets }}>
+        <span>
+          <strong>Always show secret achievements</strong>
+          <span class="muted">Show the name and description of secret achievements you haven't unlocked yet. When this is off, they stay hidden until you click one.</span>
+        </span>
+      </label>
+    </fieldset>
+    <div class="settings-actions">
+      <button class="button-primary" type="submit">Save</button>
+      {% if saved %}<span class="saved" role="status">✓ Saved</span>{% endif %}
+    </div>
+  </form>
+</section>
+{% endblock %}

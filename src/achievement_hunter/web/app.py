@@ -17,7 +17,7 @@ from typing import Protocol
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -36,6 +36,7 @@ from achievement_hunter.models import (
     sort_for_display,
 )
 from achievement_hunter.session import XboxSession, make_http_client
+from achievement_hunter.settings import Settings, SettingsStore
 from achievement_hunter.token_store import KeyringTokenStore
 
 HERE = Path(__file__).parent
@@ -138,9 +139,19 @@ class _AppState:
 
 
 def require_same_origin(request: Request) -> None:
-    """Reject state-changing requests from other sites (CSRF)."""
-    origin = request.headers.get("origin")
-    if origin is None or urlsplit(origin).netloc != request.headers.get("host"):
+    """Reject state-changing requests from other sites (CSRF).
+
+    Browsers set Sec-Fetch-Site themselves and pages can't forge it. Prefer it over
+    Origin: with our no-referrer policy, form posts send `Origin: null` even from our
+    own pages. Origin remains the fallback for browsers without Fetch Metadata.
+    """
+    site = request.headers.get("sec-fetch-site")
+    if site is not None:
+        allowed = site == "same-origin"
+    else:
+        origin = request.headers.get("origin")
+        allowed = origin is not None and urlsplit(origin).netloc == request.headers.get("host")
+    if not allowed:
         raise HTTPException(status_code=403, detail="Cross-origin request blocked.")
 
 
@@ -152,7 +163,10 @@ def create_app(
     backend: Backend,
     on_shutdown: Callable[[], None] | None = None,
     screenshots: ScreenshotSource | None = None,
+    settings: SettingsStore | None = None,
 ) -> FastAPI:
+    settings = settings or SettingsStore(path=None)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
@@ -236,8 +250,26 @@ def create_app(
                 "unlocked_count": len(unlocked),
                 "earned_gamerscore": sum(a.gamerscore for a in unlocked),
                 "total_gamerscore": sum(a.gamerscore for a in achievements),
+                "show_secrets": settings.load().always_show_secrets,
             },
         )
+
+    @app.get("/settings", response_class=HTMLResponse)
+    def settings_page(request: Request, saved: bool = False) -> Response:
+        if not backend.is_signed_in():
+            return RedirectResponse("/login", status_code=303)
+        profile, _ = state.overview()
+        return templates.TemplateResponse(
+            request,
+            "settings.html",
+            {"profile": profile, "settings": settings.load(), "saved": saved},
+        )
+
+    @app.post("/settings", dependencies=[Depends(require_same_origin)])
+    def save_settings(always_show_secrets: bool = Form(False)) -> Response:
+        # An unticked checkbox isn't submitted at all, hence the False default.
+        settings.save(Settings(always_show_secrets=always_show_secrets))
+        return RedirectResponse("/settings?saved=1", status_code=303)
 
     @app.get("/login", response_class=HTMLResponse)
     def login_page(request: Request) -> Response:
@@ -307,4 +339,5 @@ def create_default_app() -> FastAPI:
         XboxSession(http, KeyringTokenStore()),
         on_shutdown=close,
         screenshots=ScreenshotFinder(artwork_http),
+        settings=SettingsStore(),
     )

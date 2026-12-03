@@ -9,10 +9,11 @@
 </head>
 <body data-page="{% block page %}{% endblock %}">
   <header class="topbar">
-    <a class="brand" href="/">🏆 Achievement Hunter</a>
+    <a class="brand" href="/"><span aria-hidden="true">🏆</span> <span class="brand-name">Achievement Hunter</span></a>
     {% if profile %}
     <div class="topbar-actions">
       <span class="gamertag">{{ profile.gamertag }}</span>
+      <a class="button-quiet" href="/settings">Settings</a>
       <form method="post" action="/refresh"><button class="button-quiet" type="submit">Refresh</button></form>
       <form method="post" action="/logout"><button class="button-quiet" type="submit">Sign out</button></form>
     </div>

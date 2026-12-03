@@ -51,6 +51,7 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 .brand { font-weight: 700; text-decoration: none; }
 .topbar-actions { display: flex; align-items: center; gap: 0.5rem; }
 .topbar-actions form { margin: 0; }
+.topbar-actions a.button-quiet { text-decoration: none; }
 .gamertag { font-weight: 600; margin-right: 0.5rem; }
 .container { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
 
@@ -187,6 +188,12 @@ input[type="search"], select {
 .achievement-text { flex: 1; min-width: 0; }
 .achievement-text h3 { font-size: 1rem; }
 .achievement-text p { margin: 0.2rem 0 0; font-size: 0.9rem; }
+/* Locked secrets: hidden until clicked. The whole row toggles; the button is for keyboards. */
+.achievement.is-hidden-secret { cursor: pointer; }
+.achievement.is-hidden-secret:hover { border-color: var(--ink-2); }
+.achievement.is-hidden-secret:not(.is-revealed) .achievement-text h3 { color: var(--ink-2); font-style: italic; }
+.secret-toggle { flex-shrink: 0; font-size: 0.85rem; padding: 0.35rem 0.75rem; }
+.badge-secret { font-size: 0.7rem; vertical-align: middle; font-weight: 400; }
 .achievement-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; white-space: nowrap; font-size: 0.9rem; }
 
 /* Login */
@@ -199,6 +206,19 @@ input[type="search"], select {
 .device-code { font-size: 2rem; font-weight: 700; letter-spacing: 0.15em; }
 .error { color: var(--error-ink); }
 
+/* Settings */
+.settings-card {
+  max-width: 640px; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.settings-card fieldset { border: 0; margin: 0 0 1rem; padding: 0; }
+.settings-card legend { font-weight: 600; margin-bottom: 0.75rem; padding: 0; }
+.setting { display: flex; gap: 0.75rem; align-items: flex-start; cursor: pointer; }
+.setting input { width: 1.15rem; height: 1.15rem; margin: 0.1rem 0 0; accent-color: var(--accent); flex-shrink: 0; }
+.setting > span { display: flex; flex-direction: column; gap: 0.2rem; }
+.settings-actions { display: flex; align-items: center; gap: 1rem; }
+.saved { color: var(--success-ink); font-weight: 600; }
+
 @media (max-width: 600px) {
   .game-hero { flex-direction: column; align-items: flex-start; }
   /* Stacked layout: text spans the full width, so wash the backdrop evenly. */
@@ -209,6 +229,15 @@ input[type="search"], select {
   .filters select { flex: 1 1 auto; }
   .achievement { flex-wrap: wrap; }
   .achievement-meta { flex-direction: row; gap: 0.75rem; width: 100%; justify-content: space-between; }
+}
+@media (max-width: 480px) {
+  /* Room for Settings, Refresh and Sign out: the trophy stands in for the name. */
+  .brand-name {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .brand { font-size: 1.4rem; }
+  .topbar-actions { gap: 0.35rem; }
+  .topbar-actions .button-quiet { padding: 0.45rem 0.65rem; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   .game-card a { transition: none; }

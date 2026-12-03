@@ -8,6 +8,7 @@ from typer.testing import CliRunner
 from achievement_hunter import cli
 from achievement_hunter.errors import AchievementHunterError
 from achievement_hunter.models import Achievement, Generation, Profile, TitleProgress
+from achievement_hunter.settings import Settings, SettingsStore
 from tests.conftest import MemoryTokenStore
 
 runner = CliRunner()
@@ -34,6 +35,13 @@ TITLES = [make_title("Halo 3"), make_title("Halo 3: ODST"), make_title("Forza Ho
 def empty_store(monkeypatch: pytest.MonkeyPatch) -> MemoryTokenStore:
     store = MemoryTokenStore()
     monkeypatch.setattr(cli, "make_token_store", lambda: store)
+    return store
+
+
+@pytest.fixture(autouse=True)
+def settings(monkeypatch: pytest.MonkeyPatch) -> SettingsStore:
+    store = SettingsStore(path=None)  # never read the real settings file
+    monkeypatch.setattr(cli, "make_settings_store", lambda: store)
     return store
 
 
@@ -107,3 +115,17 @@ def test_game_lists_unlocked_first_and_hides_secrets() -> None:
     assert result.output.index("First steps") < result.output.index("Finish the fight")
     assert "Secret achievement" in result.output
     assert "Shh" not in result.output
+
+
+@pytest.mark.usefixtures("fake_xbox")
+def test_game_shows_secrets_when_asked() -> None:
+    result = runner.invoke(cli.app, ["game", "forza", "--show-secrets"])
+    assert result.exit_code == 0, result.output
+    assert "Shh" in result.output
+
+
+@pytest.mark.usefixtures("fake_xbox")
+def test_game_follows_the_always_show_secrets_setting(settings: SettingsStore) -> None:
+    settings.save(Settings(always_show_secrets=True))
+    assert "Shh" in runner.invoke(cli.app, ["game", "forza"]).output
+    assert "Shh" not in runner.invoke(cli.app, ["game", "forza", "--hide-secrets"]).output

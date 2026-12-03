@@ -43,13 +43,30 @@
 </div>
 <ul class="achievement-list">
   {% for a in achievements %}
-  {% set hidden_secret = a.is_secret and not a.is_unlocked %}
-  <li class="achievement {{ 'is-locked' if not a.is_unlocked }}" data-state="{{ 'unlocked' if a.is_unlocked else 'locked' }}">
-    {% if a.icon_url and not hidden_secret %}<img src="{{ a.icon_url }}" alt="" loading="lazy">{% else %}<div class="icon-placeholder" aria-hidden="true">?</div>{% endif %}
+  {% set hidden = a.is_locked_secret and not show_secrets %}
+  <li class="achievement {{ 'is-locked' if not a.is_unlocked }} {{ 'is-hidden-secret' if hidden }}" data-state="{{ 'unlocked' if a.is_unlocked else 'locked' }}" {% if hidden %}data-secret{% endif %}>
+    {% if hidden %}
+    {# Spoiler-free until clicked: the real details are in the page but hidden. #}
+    <div class="icon-placeholder" aria-hidden="true" data-secret-cover>?</div>
+    {% if a.icon_url %}<img src="{{ a.icon_url }}" alt="" hidden data-secret-content>{% else %}<div class="icon-placeholder" aria-hidden="true" hidden data-secret-content>?</div>{% endif %}
     <div class="achievement-text">
-      <h3>{{ "Secret achievement" if hidden_secret else a.name }}</h3>
-      <p class="muted">{{ "Keep playing to find out." if hidden_secret else a.description }}</p>
+      <div data-secret-cover>
+        <h3>Secret achievement</h3>
+        <p class="muted">Hidden to avoid spoilers. Click to reveal.</p>
+      </div>
+      <div id="secret-{{ a.id }}" hidden data-secret-content>
+        <h3>{{ a.name }} <span class="badge badge-secret">Secret</span></h3>
+        <p class="muted">{{ a.description }}</p>
+      </div>
     </div>
+    <button class="button-quiet secret-toggle" type="button" aria-expanded="false" aria-controls="secret-{{ a.id }}" data-secret-toggle>Reveal</button>
+    {% else %}
+    {% if a.icon_url %}<img src="{{ a.icon_url }}" alt="" loading="lazy">{% else %}<div class="icon-placeholder" aria-hidden="true">?</div>{% endif %}
+    <div class="achievement-text">
+      <h3>{{ a.name }}{% if a.is_locked_secret %} <span class="badge badge-secret">Secret</span>{% endif %}</h3>
+      <p class="muted">{{ a.description }}</p>
+    </div>
+    {% endif %}
     <div class="achievement-meta">
       <strong>{{ a.gamerscore }} G</strong>
       <span class="muted">{% if a.unlocked_at %}🏆 {{ a.unlocked_at|date }}{% elif a.is_unlocked %}🏆 Unlocked{% else %}🔒 Locked{% endif %}</span>

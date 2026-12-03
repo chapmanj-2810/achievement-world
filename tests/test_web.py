@@ -155,13 +155,56 @@ def test_overview_is_cached_until_refresh(backend: FakeBackend, client: TestClie
     assert backend.calls.count("profile") == 2
 
 
-def test_game_page_orders_unlocked_first_and_hides_secrets(client: TestClient) -> None:
+def test_game_page_orders_unlocked_first(client: TestClient) -> None:
     html = client.get("/games/1").text
     assert "1</strong> / 3 achievements" in html
     assert "5</strong> / 35 G" in html
     assert html.index("Got it") < html.index("Locked one")
-    assert "Secret achievement" in html
-    assert "Spoiler!" not in html
+
+
+def test_locked_secrets_are_hidden_until_clicked(client: TestClient) -> None:
+    html = client.get("/games/1").text
+    secret = html[html.index("data-secret>") : html.index("</li>", html.index("data-secret>"))]
+    assert "<h3>Secret achievement</h3>" in secret
+    # The real details are in the page, but hidden until the Reveal toggle is used.
+    assert '<div id="secret-b" hidden data-secret-content>' in secret
+    assert "Spoiler!" in secret
+    assert 'aria-controls="secret-b" data-secret-toggle>Reveal</button>' in secret
+    assert html.count("data-secret>") == 1  # unlocked and non-secret rows are untouched
+
+
+def test_always_show_secrets_setting(client: TestClient) -> None:
+    response = client.post("/settings", data={"always_show_secrets": "true"}, headers=ORIGIN)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/settings?saved=1"
+
+    html = client.get("/games/1").text
+    assert "data-secret>" not in html
+    assert "Secret achievement" not in html
+    assert '<h3>Hidden <span class="badge badge-secret">Secret</span></h3>' in html
+
+    # Unticked checkboxes aren't submitted at all: that means "off".
+    client.post("/settings", data={}, headers=ORIGIN)
+    assert "data-secret>" in client.get("/games/1").text
+
+
+def test_settings_page(client: TestClient) -> None:
+    html = client.get("/settings").text
+    assert "Always show secret achievements" in html
+    assert 'name="always_show_secrets" value="true" >' in html  # unchecked
+    assert "Saved" not in html
+
+    client.post("/settings", data={"always_show_secrets": "true"}, headers=ORIGIN)
+    html = client.get("/settings?saved=1").text
+    assert 'value="true" checked>' in html
+    assert "✓ Saved" in html
+
+
+def test_settings_require_sign_in_and_same_origin(backend: FakeBackend, client: TestClient) -> None:
+    assert client.post("/settings", data={"always_show_secrets": "true"}).status_code == 403
+    assert "data-secret>" in client.get("/games/1").text
+    backend.signed_in = False
+    assert client.get("/settings").headers["location"] == "/login"
 
 
 def test_unknown_game_is_404(client: TestClient) -> None:
@@ -213,13 +256,32 @@ def test_logout(backend: FakeBackend, client: TestClient) -> None:
 
 
 @pytest.mark.parametrize(
-    "headers", [{}, {"origin": "https://evil.example"}, {"origin": "http://localhost:9999"}]
+    "headers",
+    [
+        {},
+        {"origin": "https://evil.example"},
+        {"origin": "http://localhost:9999"},
+        {"origin": "null"},
+        # Fetch Metadata wins over a matching Origin.
+        {"sec-fetch-site": "cross-site", "origin": "http://localhost"},
+        {"sec-fetch-site": "same-site", "origin": "http://localhost"},
+    ],
 )
 def test_cross_origin_posts_are_rejected(
     backend: FakeBackend, client: TestClient, headers: dict[str, str]
 ) -> None:
     assert client.post("/logout", headers=headers).status_code == 403
     assert backend.signed_in
+
+
+def test_form_posts_from_our_own_pages_are_allowed(
+    backend: FakeBackend, client: TestClient
+) -> None:
+    # What Chrome actually sends for a <form method="post"> under Referrer-Policy: no-referrer.
+    headers = {"origin": "null", "sec-fetch-site": "same-origin"}
+    assert client.post("/refresh", headers=headers).status_code == 303
+    assert client.post("/logout", headers=headers).status_code == 303
+    assert not backend.signed_in
 
 
 def test_untrusted_host_is_rejected(backend: FakeBackend) -> None:
