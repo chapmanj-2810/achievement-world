@@ -100,6 +100,11 @@ class Achievement:
     is_secret: bool
     icon_url: str | None = None
 
+    @property
+    def is_locked_secret(self) -> bool:
+        """Its name and description are spoilers, so hide them unless asked."""
+        return self.is_secret and not self.is_unlocked
+
 
 _EARLIEST = datetime.min.replace(tzinfo=UTC)
 

@@ -131,5 +131,34 @@ function initGame() {
   }
 }
 
-const pages = { login: initLogin, dashboard: initDashboard, game: initGame };
+function initSecrets() {
+  for (const row of document.querySelectorAll("[data-secret]")) {
+    const toggle = row.querySelector("[data-secret-toggle]");
+    const setRevealed = (revealed) => {
+      toggle.setAttribute("aria-expanded", String(revealed));
+      toggle.textContent = revealed ? "Hide" : "Reveal";
+      row.classList.toggle("is-revealed", revealed);
+      row.querySelectorAll("[data-secret-cover]").forEach((el) => (el.hidden = revealed));
+      row.querySelectorAll("[data-secret-content]").forEach((el) => (el.hidden = !revealed));
+    };
+    toggle.addEventListener("click", (event) => {
+      event.stopPropagation();
+      setRevealed(toggle.getAttribute("aria-expanded") !== "true");
+    });
+    // The whole row is a click target, not just the button. Ignore clicks that end a
+    // text selection, so copying the revealed description doesn't hide it again.
+    row.addEventListener("click", () => {
+      if (!window.getSelection()?.toString()) toggle.click();
+    });
+  }
+}
+
+const pages = {
+  login: initLogin,
+  dashboard: initDashboard,
+  game: () => {
+    initGame();
+    initSecrets();
+  },
+};
 pages[document.body.dataset.page]?.();
