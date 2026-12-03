@@ -66,6 +66,7 @@ class DashboardStats:
     gamerscore: int
     games_played: int
     games_completed: int
+    mythics: int
     achievements_unlocked: int
 
     @classmethod
@@ -74,6 +75,7 @@ class DashboardStats:
             gamerscore=profile.gamerscore,
             games_played=len(titles),
             games_completed=sum(t.is_completed for t in titles),
+            mythics=sum(t.is_mythic for t in titles),
             achievements_unlocked=sum(t.current_achievements for t in titles),
         )
 

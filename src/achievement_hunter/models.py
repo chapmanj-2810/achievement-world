@@ -29,6 +29,10 @@ class TitleProgress:
     progress_percentage: float
     last_played: datetime | None
     image_url: str | None = None
+    # Mythic = every original (base game) achievement unlocked; DLC doesn't count.
+    # Xbox computes this server-side. Titles without a base-game group can't be Mythic.
+    is_mythic: bool = False
+    mythic_eligible: bool = False
 
     @property
     def is_completed(self) -> bool:

@@ -109,6 +109,9 @@ def test_title_history(client: XboxClient) -> None:
                             "totalGamerscore": 1000,
                             "progressPercentage": 15.0,
                             "sourceVersion": 1,
+                            "baseGameCount": 1,
+                            "baseGameCompleted": 1,
+                            "isMythic": True,
                         },
                         "titleHistory": {"lastTimePlayed": "2026-11-30T20:15:00.1230000Z"},
                     },
@@ -121,6 +124,10 @@ def test_title_history(client: XboxClient) -> None:
 
     assert old.generation is Generation.XBOX_360
     assert old.image_url == "https://img.example/box.jpg"
+    assert old.is_mythic
+    assert old.mythic_eligible
+    assert not app.is_mythic
+    assert not app.mythic_eligible
     assert (old.current_achievements, old.total_achievements) == (8, 44)
     assert old.last_played == datetime(2026, 11, 30, 20, 15, 0, 123000, tzinfo=UTC)
     assert app.generation is Generation.MODERN

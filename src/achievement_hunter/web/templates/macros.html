@@ -9,3 +9,12 @@
 {% macro completed() -%}
 <span class="completed">✓ Completed</span>
 {%- endmacro %}
+
+{# Original emblem (star in a laurel), in the spirit of Xbox's Mythic styling. #}
+{% macro mythic_emblem(class="mythic-emblem") -%}
+<img class="{{ class }}" src="{{ url_for('static', path='mythic.svg') }}" alt="Mythic" width="64" height="64">
+{%- endmacro %}
+
+{% macro mythic_label() -%}
+<span class="badge badge-mythic">★ Mythic</span>
+{%- endmacro %}
