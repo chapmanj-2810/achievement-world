@@ -28,3 +28,9 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
+      - id: browser-check
+        name: browser checks (biome, tsc, vitest)
+        entry: npm --prefix browser run check
+        language: system
+        files: ^browser/
+        pass_filenames: false
