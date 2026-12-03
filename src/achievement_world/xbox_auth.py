@@ -5,7 +5,7 @@ from datetime import datetime
 import httpx
 from pydantic import BaseModel
 
-from achievement_hunter.errors import AuthError, XboxAccountError
+from achievement_world.errors import AuthError, XboxAccountError
 
 USER_AUTH_URL = "https://user.auth.xboxlive.com/user/authenticate"
 XSTS_URL = "https://xsts.auth.xboxlive.com/xsts/authorize"

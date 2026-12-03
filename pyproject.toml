@@ -1,5 +1,5 @@
 [project]
-name = "achievement-hunter"
+name = "achievement-world"
 version = "0.1.0"
 description = "Track, explore, and have more fun with Xbox achievements."
 readme = "README.md"
@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.scripts]
-achievement-hunter = "achievement_hunter.cli:app"
+achievement-world = "achievement_world.cli:app"
 
 [build-system]
 requires = ["uv_build>=0.11.4,<0.12.0"]
@@ -64,4 +64,4 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--strict-markers --cov=achievement_hunter --cov-report=term-missing"
+addopts = "--strict-markers --cov=achievement_world --cov-report=term-missing"

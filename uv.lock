@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [[package]]
-name = "achievement-hunter"
+name = "achievement-world"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

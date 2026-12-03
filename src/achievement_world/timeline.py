@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from achievement_hunter.models import Achievement, TitleProgress
+from achievement_world.models import Achievement, TitleProgress
 
 _MONTH = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 

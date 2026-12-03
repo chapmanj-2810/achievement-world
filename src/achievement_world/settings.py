@@ -8,7 +8,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SETTINGS_PATH = Path.home() / ".config" / "achievement-hunter" / "settings.json"
+DEFAULT_SETTINGS_PATH = Path.home() / ".config" / "achievement-world" / "settings.json"
 
 
 @dataclass(frozen=True, slots=True)

@@ -15,15 +15,15 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
-from achievement_hunter.errors import XboxApiError
-from achievement_hunter.models import (
+from achievement_world.errors import XboxApiError
+from achievement_world.models import (
     Achievement,
     Generation,
     Profile,
     TitleDetails,
     TitleProgress,
 )
-from achievement_hunter.xbox_auth import XboxCredentials
+from achievement_world.xbox_auth import XboxCredentials
 
 PROFILE_URL = "https://profile.xboxlive.com/users/xuid({xuid})/profile/settings"
 TITLE_HISTORY_URL = "https://titlehub.xboxlive.com/users/xuid({xuid})/titles/titlehistory/decoration/achievement,productid"

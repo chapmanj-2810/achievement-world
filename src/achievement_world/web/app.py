@@ -1,6 +1,6 @@
 """Local, single-user web UI.
 
-Bound to localhost by `achievement-hunter serve`. Tokens stay server-side (in the OS
+Bound to localhost by `achievement-world serve`. Tokens stay server-side (in the OS
 keychain); the browser only ever sees rendered achievement data.
 """
 
@@ -23,11 +23,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from achievement_hunter.artwork import ScreenshotFinder
-from achievement_hunter.errors import AchievementHunterError, AuthError, NotSignedInError
-from achievement_hunter.hall_of_fame import HallOfFameFullError, HallOfFameStore
-from achievement_hunter.microsoft_auth import DeviceCode, DeviceLoginStatus
-from achievement_hunter.models import (
+from achievement_world.artwork import ScreenshotFinder
+from achievement_world.errors import AchievementHunterError, AuthError, NotSignedInError
+from achievement_world.hall_of_fame import HallOfFameFullError, HallOfFameStore
+from achievement_world.microsoft_auth import DeviceCode, DeviceLoginStatus
+from achievement_world.models import (
     Achievement,
     Generation,
     PlayOn,
@@ -38,9 +38,9 @@ from achievement_hunter.models import (
     format_percent,
     sort_for_display,
 )
-from achievement_hunter.session import XboxSession, make_http_client
-from achievement_hunter.settings import Settings, SettingsStore
-from achievement_hunter.timeline import (
+from achievement_world.session import XboxSession, make_http_client
+from achievement_world.settings import Settings, SettingsStore
+from achievement_world.timeline import (
     Measure,
     Timeline,
     build_timeline,
@@ -48,8 +48,8 @@ from achievement_hunter.timeline import (
     parse_month,
     unlock_windows,
 )
-from achievement_hunter.token_store import KeyringTokenStore
-from achievement_hunter.xbox_client import store_image
+from achievement_world.token_store import KeyringTokenStore
+from achievement_world.xbox_client import store_image
 
 HERE = Path(__file__).parent
 OVERVIEW_CACHE_SECONDS = 300
@@ -806,7 +806,7 @@ def create_app(
 
 
 def create_default_app() -> FastAPI:
-    """Factory used by `achievement-hunter serve` (uvicorn --factory)."""
+    """Factory used by `achievement-world serve` (uvicorn --factory)."""
     http = make_http_client()
     # A separate client for third-party artwork lookups, so nothing Xbox-related (like the
     # Authorization header) could ever be sent to Steam or Wikipedia.

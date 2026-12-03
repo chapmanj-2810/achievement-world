@@ -1,6 +1,9 @@
-# achievement-hunter
+# Achievement World
 
 Track, explore, and have more fun with Xbox achievements.
+
+Formerly Achievement Hunter. Data saved under the old name (your sign-in, settings, hall of
+fame and cached artwork) moves across automatically the first time the app runs.
 
 ## Quick start
 
@@ -8,16 +11,16 @@ Requires [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync
-uv run achievement-hunter serve     # web app at http://localhost:8000 (sign in from the browser)
+uv run achievement-world serve     # web app at http://localhost:8000 (sign in from the browser)
 ```
 
 Or from the terminal:
 
 ```sh
-uv run achievement-hunter login     # enter the code shown at microsoft.com/link
-uv run achievement-hunter summary   # gamerscore + recently played games
-uv run achievement-hunter game "borderlands 2"   # --show-secrets to reveal secrets, --rarest to sort by rarity
-uv run achievement-hunter logout
+uv run achievement-world login     # enter the code shown at microsoft.com/link
+uv run achievement-world summary   # gamerscore + recently played games
+uv run achievement-world game "borderlands 2"   # --show-secrets to reveal secrets, --rarest to sort by rarity
+uv run achievement-world logout
 ```
 
 Credentials are stored in your OS keychain (macOS Keychain, Windows Credential Manager,
@@ -32,11 +35,11 @@ The web app has two pages, linked from the top bar:
 
 Locked secret achievements are hidden until you click them. To always show them, turn on
 **Settings → Always show secret achievements**. Settings are saved in
-`~/.config/achievement-hunter/settings.json` and the CLI follows them too.
+`~/.config/achievement-world/settings.json` and the CLI follows them too.
 
 Your **hall of fame** (the achievements you're proudest of) is on your profile. Add
 achievements by clicking an empty slot, or from the ⋯ menu on any unlocked achievement. It's
-saved in `~/.config/achievement-hunter/hall-of-fame.json`.
+saved in `~/.config/achievement-world/hall-of-fame.json`.
 
 ## Development
 
@@ -50,9 +53,9 @@ uv run ruff check . && uv run ruff format . && uv run mypy src tests
 ### Layout
 
 ```
-src/achievement_hunter/
-  cli.py             Typer CLI (entry point: `achievement-hunter`)
-  web/               FastAPI + Jinja web UI (`achievement-hunter serve`)
+src/achievement_world/
+  cli.py             Typer CLI (entry point: `achievement-world`)
+  web/               FastAPI + Jinja web UI (`achievement-world serve`)
   session.py         Sign-in state + cached Xbox credentials, shared by CLI and web
   microsoft_auth.py  Microsoft account sign-in (device-code flow) + token refresh
   token_store.py     Keychain-backed token storage
@@ -107,7 +110,7 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   Microsoft Store (remasters/PC releases), then Steam, then English Wikipedia, with strict name
   matching. Only the game's **name** is
   sent to those services (no Xbox data or tokens, via a separate HTTP client), and results are
-  cached in `~/.cache/achievement-hunter/screenshots.json`. Games with no match get a blurred
+  cached in `~/.cache/achievement-world/screenshots.json`. Games with no match get a blurred
   box-art backdrop. `images-eds.xboxlive.com` only works over plain http.
 
 ## Progress over time

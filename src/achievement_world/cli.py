@@ -1,4 +1,4 @@
-"""Command-line interface: `achievement-hunter --help`."""
+"""Command-line interface: `achievement-world --help`."""
 
 import threading
 import webbrowser
@@ -12,8 +12,8 @@ import uvicorn
 from rich.console import Console
 from rich.table import Table
 
-from achievement_hunter.errors import AchievementHunterError
-from achievement_hunter.models import (
+from achievement_world.errors import AchievementHunterError
+from achievement_world.models import (
     Achievement,
     Generation,
     Rarity,
@@ -21,15 +21,22 @@ from achievement_hunter.models import (
     format_percent,
     sort_for_display,
 )
-from achievement_hunter.session import XboxSession, make_http_client
-from achievement_hunter.settings import SettingsStore
-from achievement_hunter.token_store import KeyringTokenStore, TokenStore
-from achievement_hunter.xbox_client import XboxClient
+from achievement_world.old_name import move_data_folders
+from achievement_world.session import XboxSession, make_http_client
+from achievement_world.settings import SettingsStore
+from achievement_world.token_store import KeyringTokenStore, TokenStore
+from achievement_world.xbox_client import XboxClient
 
 WEB_HOST = "127.0.0.1"  # never expose credentials beyond this machine
 
 app = typer.Typer(no_args_is_help=True, help="Track, explore, and have fun with Xbox achievements.")
 console = Console()
+
+
+@app.callback()
+def main() -> None:
+    """Track, explore, and have fun with Xbox achievements."""
+    move_data_folders()  # From the app's old name, the first time it runs.
 
 
 def make_token_store() -> TokenStore:
@@ -89,11 +96,11 @@ def serve(
 ) -> None:
     """Run the web app at http://localhost:PORT."""
     url = f"http://localhost:{port}"
-    console.print(f"Achievement Hunter running at [link]{url}[/link] (Ctrl+C to stop)")
+    console.print(f"Achievement World running at [link]{url}[/link] (Ctrl+C to stop)")
     if open_browser:
         threading.Timer(1.0, webbrowser.open, args=[url]).start()
     uvicorn.run(
-        "achievement_hunter.web.app:create_default_app",
+        "achievement_world.web.app:create_default_app",
         factory=True,
         host=WEB_HOST,
         port=port,
