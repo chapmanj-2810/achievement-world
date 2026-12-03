@@ -986,3 +986,19 @@ def test_pages_ask_chrome_to_preload_game_pages_on_hover(client: TestClient) -> 
     }
     # Only pages carry the header, not data or files.
     assert "speculation-rules" not in client.get("/static/app.js").headers
+
+
+def test_pages_use_the_apps_own_fonts(client: TestClient) -> None:
+    html = client.get("/").text
+    for font in ("manrope-latin.woff2", "space-grotesk-latin.woff2"):
+        assert f'href="http://localhost/static/fonts/{font}" as="font"' in html
+        response = client.get(f"/static/fonts/{font}")
+        assert response.status_code == 200
+        assert response.content[:4] == b"wOF2"
+    css = client.get("/static/styles.css").text
+    # Manrope's "|" looks like a capital I, so it's left out and comes from Space Grotesk.
+    manrope = css[css.index('font-family: "Manrope"') :]
+    assert "U+0000-007B,U+007D-00FF" in manrope[: manrope.index("}")]
+    assert '--font-text: "Manrope", "Space Grotesk"' in css
+    for licence in ("OFL-manrope.txt", "OFL-space-grotesk.txt"):
+        assert "SIL OPEN FONT LICENSE" in client.get(f"/static/fonts/{licence}").text
