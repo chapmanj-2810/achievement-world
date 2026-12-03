@@ -11,7 +11,9 @@ from achievement_hunter.web.app import create_app
 ORIGIN = {"origin": "http://localhost"}
 
 
-def make_title(title_id: str, name: str, current: int, total: int) -> TitleProgress:
+def make_title(
+    title_id: str, name: str, current: int, total: int, *, mythic: bool = False
+) -> TitleProgress:
     return TitleProgress(
         title_id=title_id,
         name=name,
@@ -23,10 +25,17 @@ def make_title(title_id: str, name: str, current: int, total: int) -> TitleProgr
         progress_percentage=100 * current / total,
         last_played=datetime(2026, 11, 30, tzinfo=UTC),
         image_url="https://img.example/box.jpg",
+        is_mythic=mythic,
+        mythic_eligible=True,
     )
 
 
-TITLES = [make_title("1", "Borderlands 2", 56, 69), make_title("2", "Serious Sam HD", 12, 12)]
+# Borderlands 2 is Mythic without 100%: DLC achievements don't count towards Mythic.
+TITLES = [
+    make_title("1", "Borderlands 2", 56, 69, mythic=True),
+    make_title("2", "Serious Sam HD", 12, 12, mythic=True),
+    make_title("3", "Halo 3", 10, 50),
+]
 ACHIEVEMENTS = [
     Achievement("a", "Locked one", "Do the thing", 20, False, None, False),
     Achievement("b", "Hidden", "Spoiler!", 10, False, None, True),
@@ -206,3 +215,23 @@ def test_security_headers(client: TestClient) -> None:
 def test_static_assets_served(client: TestClient) -> None:
     assert client.get("/static/app.js").status_code == 200
     assert client.get("/static/styles.css").status_code == 200
+
+
+def test_dashboard_marks_mythic_games(client: TestClient) -> None:
+    html = client.get("/").text
+    assert html.count('class="game-card is-mythic"') == 2
+    assert html.count('class="mythic-emblem"') == 2
+    assert "Mythic games" in html
+
+
+def test_game_page_explains_mythic_with_dlc_remaining(client: TestClient) -> None:
+    html = client.get("/games/1").text
+    assert 'class="game-hero is-mythic"' in html
+    assert "Mythic achievement unlocked" in html
+    assert "add-ons" in html
+
+
+def test_game_page_for_eligible_non_mythic_game(client: TestClient) -> None:
+    html = client.get("/games/3").text
+    assert "is-mythic" not in html
+    assert "Unlock every original achievement to earn Mythic" in html
