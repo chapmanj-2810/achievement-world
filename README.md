@@ -69,8 +69,12 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   request the `productid` decoration and merge every product's devices.
 - **Game descriptions and screenshots** come from titlehub
   `titles/titleid({id})/decoration/detail,image`. Xbox 360 games that aren't backward compatible
-  have no store listing, so no screenshots (their `WideBackgroundImage` is mostly black); the
-  game page blurs the box art instead. `images-eds.xboxlive.com` only works over plain http.
+  have no store listing, so no screenshots (their `WideBackgroundImage` is mostly black).
+  For those, `artwork.py` looks for a screenshot on the Microsoft Store (remasters/PC releases),
+  then Steam, then English Wikipedia, with strict name matching. Only the game's **name** is
+  sent to those services (no Xbox data or tokens, via a separate HTTP client), and results are
+  cached in `~/.cache/achievement-hunter/screenshots.json`. Games with no match get a blurred
+  box-art backdrop. `images-eds.xboxlive.com` only works over plain http.
 
 ## Web app security
 

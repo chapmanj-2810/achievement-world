@@ -16,6 +16,8 @@ from achievement_hunter.xbox_client import (
     TITLE_HISTORY_URL,
     XboxClient,
     _brief,
+    _description,
+    _Detail,
 )
 
 XUID = "2535"
@@ -265,7 +267,10 @@ def test_title_details_prefers_short_description_and_first_screenshot(
             json={
                 "titles": [
                     {
-                        "detail": {"shortDescription": "Brief.", "description": "Long.\nMore."},
+                        "detail": {
+                            "shortDescription": "A brief blurb about the game.",
+                            "description": "Long.\nMore.",
+                        },
                         "images": [
                             {"type": "BoxArt", "url": "http://img.example/box"},
                             {"type": "Screenshot", "url": shot},
@@ -277,7 +282,7 @@ def test_title_details_prefers_short_description_and_first_screenshot(
         )
     )
     details = client.title_details("1")
-    assert details.description == "Brief."
+    assert details.description == "A brief blurb about the game."
     assert details.screenshot_url == (
         "https://store-images.s-microsoft.com/image/apps.1.shot?w=1600"
     )
@@ -293,7 +298,7 @@ def test_title_details_for_delisted_360_game(client: XboxClient) -> None:
                     {
                         "detail": {
                             "description": "The Games on Demand version supports English. "
-                            "Explore Skyrim.\nBuy now."
+                            "Explore the open world of Skyrim.\nBuy now."
                         },
                         "images": [{"type": "WideBackgroundImage", "url": "http://img.example/bg"}],
                     }
@@ -302,7 +307,7 @@ def test_title_details_for_delisted_360_game(client: XboxClient) -> None:
         )
     )
     details = client.title_details("1")
-    assert details.description == "Explore Skyrim."
+    assert details.description == "Explore the open world of Skyrim."
     assert details.screenshot_url is None
 
 
@@ -318,3 +323,18 @@ def test_title_details_for_delisted_360_game(client: XboxClient) -> None:
 )
 def test_brief(text: str | None, expected: str | None) -> None:
     assert _brief(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("short", "full", "expected"),
+    [
+        ("Sniper: Ghost Warrior", "Take aim in a jungle war.", "Take aim in a jungle war."),
+        ("Microsoft Game Studios", "Microsoft Game Studios", None),
+        (None, None, None),
+    ],
+)
+def test_placeholder_descriptions_are_skipped(
+    short: str | None, full: str | None, expected: str | None
+) -> None:
+    detail = _Detail(short_description=short, description=full)
+    assert _description("Sniper: Ghost Warrior", detail) == expected

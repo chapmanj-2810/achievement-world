@@ -97,6 +97,7 @@ class _Detail(_ApiModel):
 
 
 class _TitleWithDetails(_ApiModel):
+    name: str = ""
     detail: _Detail | None = None
     images: list[_Image] = []
 
@@ -193,7 +194,7 @@ class XboxClient:
         detail = title.detail or _Detail()
         screenshot = next((i.url for i in title.images if i.type == "Screenshot"), None)
         return TitleDetails(
-            description=_brief(detail.short_description or detail.description),
+            description=_description(title.name, detail),
             screenshot_url=_sized(screenshot) if screenshot else None,
         )
 
@@ -272,6 +273,26 @@ def _to_title_progress(title: _Title) -> TitleProgress:
         mythic_eligible=summary.base_game_count > 0,
         devices=_all_devices(title),
     )
+
+
+MIN_DESCRIPTION_WORDS = 5
+
+
+def _description(name: str, detail: _Detail) -> str | None:
+    """The short blurb, else the full description, skipping placeholder text.
+
+    Some old listings use the game's name or the publisher ("Microsoft Game Studios") as
+    their description; showing nothing is better than that.
+    """
+    for text in (detail.short_description, detail.description):
+        brief = _brief(text)
+        if (
+            brief
+            and len(brief.split()) >= MIN_DESCRIPTION_WORDS
+            and brief.casefold() != name.casefold()
+        ):
+            return brief
+    return None
 
 
 def _brief(text: str | None) -> str | None:
