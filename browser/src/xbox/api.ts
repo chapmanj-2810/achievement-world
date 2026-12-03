@@ -1,6 +1,7 @@
 /** Reading Xbox data. Every request goes through the relay (see functions/relay). */
 import type { XboxCredentials } from "../auth/xbox";
 import { XboxApiError } from "../errors";
+import { parseTitleHistory, TITLE_HISTORY_URL, type Title } from "./titles";
 
 const PROFILE_URL = "https://profile.xboxlive.com/users/xuid({xuid})/profile/settings";
 const GAMERPIC_SIZE = 128; // px; shown at 32px, so sharp on high-DPI screens too
@@ -49,6 +50,13 @@ export class XboxApi {
       gamerscore: Number(settings.get("Gamerscore") ?? 0),
       gamerpicUrl: gamerpic(settings.get("GameDisplayPicRaw")),
     };
+  }
+
+  /** Your games, most recently played first. */
+  async titleHistory(): Promise<Title[]> {
+    return parseTitleHistory(
+      await this.get(TITLE_HISTORY_URL.replace("{xuid}", this.credentials.xuid), "2"),
+    );
   }
 
   private async get(url: string, contract: string): Promise<unknown> {
