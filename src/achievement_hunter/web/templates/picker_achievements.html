@@ -13,7 +13,7 @@
       <span class="muted">{% if a.unlocked_by_percent is not none %}{{ a.unlocked_by_percent|percent }} of gamers{% endif %}</span>
       {{ rarity_badge(a.rarity) }}
     </span>
-    {% if in_hall %}<span class="muted picker-added">{{ icon("check") }}Added</span>{% else %}{{ hall_of_fame_form(title.title_id, a, false, "/", class="button-quiet") }}{% endif %}
+    {% if in_hall %}<span class="muted picker-added">{{ icon("check") }}Added</span>{% else %}{{ hall_of_fame_form(title.title_id, a, false, "/profile", class="button-quiet") }}{% endif %}
   </li>
   {% endfor %}
 </ul>
