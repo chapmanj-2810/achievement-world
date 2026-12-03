@@ -379,10 +379,19 @@ def _gamerpic(url: str | None) -> str | None:
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
-def _sized(url: str) -> str:
+def store_image(url: str, width: int) -> str:
+    """Ask the Microsoft Store image server for a copy `width` pixels wide.
+
+    Unsized store art is the full-resolution original, often several megabytes. Other
+    hosts (and URLs that already carry options) are left as they are.
+    """
     if STORE_IMAGE_HOST in url and "?" not in url:
-        return f"{url.replace('http://', 'https://', 1)}?w={SCREENSHOT_WIDTH}"
+        return f"{url.replace('http://', 'https://', 1)}?w={width}"
     return url
+
+
+def _sized(url: str) -> str:
+    return store_image(url, SCREENSHOT_WIDTH)
 
 
 def _all_devices(title: _Title) -> tuple[str, ...]:

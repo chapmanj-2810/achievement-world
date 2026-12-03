@@ -5,7 +5,7 @@
   {% for t in titles %}
   <li data-name="{{ t.name|lower }}">
     <button type="button" class="picker-row" data-picker-game="{{ t.title_id }}">
-      {% if t.image_url %}<img src="{{ t.image_url }}" alt="" loading="lazy">{% else %}<div class="icon-placeholder" aria-hidden="true">{{ icon("gamepad") }}</div>{% endif %}
+      {% if t.image_url %}<img src="{{ t.image_url|art(TILE_ART_WIDTH) }}" alt="" loading="lazy">{% else %}<div class="icon-placeholder" aria-hidden="true">{{ icon("gamepad") }}</div>{% endif %}
       <span class="picker-row-text"><strong>{{ t.name }}</strong><span class="muted">{{ t.current_achievements|number }} unlocked</span></span>
       {{ icon("chevron-right") }}
     </button>
