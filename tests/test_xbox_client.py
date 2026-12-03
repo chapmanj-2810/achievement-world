@@ -85,13 +85,23 @@ def test_profile(client: XboxClient) -> None:
                         "settings": [
                             {"id": "Gamertag", "value": "Tester"},
                             {"id": "Gamerscore", "value": "65900"},
+                            {
+                                "id": "GameDisplayPicRaw",
+                                "value": "https://images-eds-ssl.xboxlive.com/image?url=abc",
+                            },
                         ],
                     }
                 ]
             },
         )
     )
-    assert client.profile() == Profile(xuid=XUID, gamertag="Tester", gamerscore=65900)
+    assert client.profile() == Profile(
+        xuid=XUID,
+        gamertag="Tester",
+        gamerscore=65900,
+        gamerpic_url="https://images-eds-ssl.xboxlive.com/image?url=abc&w=128&h=128",
+    )
+    assert "GameDisplayPicRaw" in route.calls.last.request.url.params["settings"]
     assert route.calls.last.request.headers["Authorization"] == "XBL3.0 x=uhs123;xsts-token"
 
 

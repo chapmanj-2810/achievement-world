@@ -47,6 +47,7 @@ class Profile:
     xuid: str
     gamertag: str
     gamerscore: int
+    gamerpic_url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
