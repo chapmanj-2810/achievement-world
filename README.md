@@ -23,11 +23,17 @@ uv run achievement-hunter logout
 Credentials are stored in your OS keychain (macOS Keychain, Windows Credential Manager,
 or Secret Service on Linux), and refreshed automatically.
 
+The web app has two pages, linked from the top bar:
+
+- **Games** (the start page): every game you've played, with search, filters and sorting.
+- **Profile** (or click your gamertag): your stats, your rarest achievements and your hall of
+  fame.
+
 Locked secret achievements are hidden until you click them. To always show them, turn on
 **Settings → Always show secret achievements**. Settings are saved in
 `~/.config/achievement-hunter/settings.json` and the CLI follows them too.
 
-Your **hall of fame** (the achievements you're proudest of) is on the dashboard. Add
+Your **hall of fame** (the achievements you're proudest of) is on your profile. Add
 achievements by clicking an empty slot, or from the ⋯ menu on any unlocked achievement. It's
 saved in `~/.config/achievement-hunter/hall-of-fame.json`.
 
@@ -76,10 +82,10 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   Every achievement has it, locked or not. Xbox's own categories are Common and Rare (under
   10%); Ultra rare (under 1%) is ours.
 - **Unlocked only:** modern `/achievements` takes `unlockedOnly=true`; the 360 `/achievements`
-  endpoint only lists unlocked ones anyway. The dashboard's rarest-achievements showcase uses
+  endpoint only lists unlocked ones anyway. The profile page's rarest-achievements showcase uses
   this (one request per game, kept until that game's progress changes).
 - **Store box art** (`store-images.s-microsoft.com`) is the full-resolution original unless a
-  width is requested (`?w=480`): unsized, the dashboard's ~90 tiles came to 34 MB. `format=jpg`
+  width is requested (`?w=480`): unsized, the games page's ~90 tiles came to 34 MB. `format=jpg`
   would shrink PNG art further, but turns transparent backgrounds black.
 - **Placeholder unlock dates** (e.g. `1753-01-01`) mean "unlocked offline, time unknown".
 - **Xbox 360 achievement icons** come from
@@ -111,6 +117,8 @@ Nearly all the waiting is on Xbox Live (0.4–1.3 s per request), so the web app
   kept copy instantly while a fresh one loads in the background. **Refresh** waits for fresh data.
 - Each **game's achievements** are kept until its progress changes (or for a day), and shared by
   the game page, the rarest showcase and the hall of fame picker. **Store details** are kept a day.
+- The **rarest showcase** needs every game's unlocks, so it lives on the Profile page and loads
+  after that page appears. Browsing games never sets it off.
 - **Chrome preloads a game page** when the pointer rests on a link to it
   ([speculation rules](https://developer.chrome.com/docs/web-platform/prerender-pages), sent as
   a `Speculation-Rules` header since the CSP allows no inline scripts). Chrome turns this off

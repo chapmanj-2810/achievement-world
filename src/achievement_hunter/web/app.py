@@ -49,12 +49,12 @@ OVERVIEW_CACHE_SECONDS = 300
 # slowly, so even unchanged games are re-fetched daily.
 ACHIEVEMENTS_CACHE_SECONDS = 24 * 3600
 STORE_DETAILS_CACHE_SECONDS = 24 * 3600
-SHOWCASE_SIZE = 24  # one scrollable row on the dashboard
+SHOWCASE_SIZE = 24  # one scrollable row on the profile page
 SHOWCASE_PER_GAME = 2  # so one huge game (e.g. Minecraft) can't fill the whole showcase
 SHOWCASE_WORKERS = 6  # all ~90 games load in a few seconds without hitting Xbox's rate limit
 # Box art widths in pixels. Unsized store art is the full original (up to several MB each);
 # these are about twice the displayed size, so they stay sharp on high-resolution screens.
-TILE_ART_WIDTH = 480  # dashboard tiles and the hall of fame picker
+TILE_ART_WIDTH = 480  # game grid tiles and the hall of fame picker
 GAME_ART_WIDTH = 800  # the game page
 # Rejecting other Host headers blocks DNS-rebinding attacks against this local server.
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
@@ -129,7 +129,7 @@ class Backend(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class DashboardStats:
+class ProfileStats:
     gamerscore: int
     games_played: int
     games_completed: int
@@ -137,7 +137,7 @@ class DashboardStats:
     achievements_unlocked: int
 
     @classmethod
-    def from_overview(cls, profile: Profile, titles: list[TitleProgress]) -> "DashboardStats":
+    def from_overview(cls, profile: Profile, titles: list[TitleProgress]) -> "ProfileStats":
         return cls(
             gamerscore=profile.gamerscore,
             games_played=len(titles),
@@ -460,17 +460,25 @@ def create_app(
         return error_page(request, "Couldn't reach Xbox Live. Check your connection.", 502)
 
     @app.get("/", response_class=HTMLResponse)
-    def dashboard(request: Request) -> Response:
+    def games(request: Request) -> Response:
+        if not backend.is_signed_in():
+            return RedirectResponse("/login", status_code=303)
+        profile, titles = state.overview()
+        return templates.TemplateResponse(
+            request, "games.html", {"profile": profile, "titles": titles}
+        )
+
+    @app.get("/profile", response_class=HTMLResponse)
+    def profile_page(request: Request) -> Response:
         if not backend.is_signed_in():
             return RedirectResponse("/login", status_code=303)
         profile, titles = state.overview()
         return templates.TemplateResponse(
             request,
-            "dashboard.html",
+            "profile.html",
             {
                 "profile": profile,
-                "titles": titles,
-                "stats": DashboardStats.from_overview(profile, titles),
+                "stats": ProfileStats.from_overview(profile, titles),
                 "hall_of_fame": hall_of_fame.entries(),
                 "hall_of_fame_slots": hall_of_fame.slots,
             },
@@ -478,7 +486,7 @@ def create_app(
 
     @app.get("/showcase", response_class=HTMLResponse)
     def rarest_showcase(request: Request) -> Response:
-        """The dashboard's "rarest achievements" section, fetched after the page loads."""
+        """The profile page's "rarest achievements" section, fetched after the page loads."""
         if not backend.is_signed_in():
             return Response(status_code=401)
         _, titles = state.overview()
@@ -530,7 +538,7 @@ def create_app(
         "/hall-of-fame", response_class=HTMLResponse, dependencies=[Depends(require_signed_in)]
     )
     def hall_of_fame_section(request: Request) -> Response:
-        """The dashboard's hall of fame, re-fetched by app.js after adding or removing."""
+        """The profile page's hall of fame, re-fetched by app.js after adding or removing."""
         return templates.TemplateResponse(
             request,
             "hall_of_fame.html",
@@ -594,7 +602,7 @@ def create_app(
         request: Request,
         title_id: str = Form(),
         achievement_id: str = Form(),
-        next_page: str = Form("/", alias="next"),
+        next_page: str = Form("/profile", alias="next"),
     ) -> Response:
         title = find_title(title_id)
         unlocked = game_achievements.unlocked_in(backend.client(), title)
@@ -619,7 +627,7 @@ def create_app(
         request: Request,
         title_id: str = Form(),
         achievement_id: str = Form(),
-        next_page: str = Form("/", alias="next"),
+        next_page: str = Form("/profile", alias="next"),
     ) -> Response:
         hall_of_fame.remove(title_id, achievement_id)
         return hall_of_fame_result(request, next_page, False, "Removed from your hall of fame.")

@@ -69,7 +69,7 @@ function initLogin() {
   });
 }
 
-function initDashboard() {
+function initGames() {
   const grid = document.querySelector("[data-grid]");
   if (!grid) return;
   const cards = Array.from(grid.children);
@@ -381,8 +381,8 @@ function initSecrets() {
 
 const pages = {
   login: initLogin,
-  dashboard: () => {
-    initDashboard();
+  games: initGames,
+  profile: () => {
     initShowcase();
     initCarousel("hall-of-fame");
     initMenus();

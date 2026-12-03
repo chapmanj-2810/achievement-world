@@ -15,8 +15,13 @@
   <header class="topbar">
     <a class="brand" href="/"><svg class="icon brand-icon" aria-hidden="true" focusable="false"><use href="{{ url_for('static', path='icons.svg') }}#trophy"></use></svg><span class="brand-name">Achievement Hunter</span></a>
     {% if profile %}
+    {% set current = self.page() %}
+    <nav class="topnav" aria-label="Main">
+      <a href="/profile"{% if current == "profile" %} aria-current="page"{% endif %}>Profile</a>
+      <a href="/"{% if current in ("games", "game") %} aria-current="page"{% endif %}>Games</a>
+    </nav>
     <div class="topbar-actions">
-      <span class="profile">{% if profile.gamerpic_url %}<img class="gamerpic" src="{{ profile.gamerpic_url }}" alt="" width="32" height="32">{% endif %}<span class="gamertag">{{ profile.gamertag }}</span></span>
+      <a class="profile" href="/profile" title="Your profile">{% if profile.gamerpic_url %}<img class="gamerpic" src="{{ profile.gamerpic_url }}" alt="" width="32" height="32">{% endif %}<span class="gamertag">{{ profile.gamertag }}</span></a>
       <a class="button-quiet" href="/settings">Settings</a>
       <form method="post" action="/refresh"><button class="button-quiet" type="submit">Refresh</button></form>
       <form method="post" action="/logout"><button class="button-quiet" type="submit">Sign out</button></form>
