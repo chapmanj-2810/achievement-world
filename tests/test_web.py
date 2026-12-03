@@ -1110,16 +1110,7 @@ def test_progress_timeline(client: TestClient) -> None:
     assert "you've played ha" not in html  # all three have unlocks
     assert "2 unlocks (60 G) have no date from Xbox" in html
     assert '<a href="/settings">Tell us when you got your first Xbox</a>' in html
-    # Without a first Xbox date, the earliest dated unlock (21 Mar 2012) is the floor:
-    # Halo's undated 50 G could be any time from then until it was last played.
-    # Columns: gamerscore, achievements, games, completions, Mythic games.
-    assert (
-        '<tr><th scope="row">2012</th><td>35\u201385</td><td>3\u20134</td>'
-        "<td>1\u20132</td><td>0</td><td>1</td></tr>"
-    ) in html
-    assert (
-        '<tr><th scope="row">2026</th><td>100</td><td>5</td><td>3</td><td>1</td><td>2</td></tr>'
-    ) in html
+    assert "<table" not in html
 
 
 @pytest.mark.usefixtures("history")
@@ -1153,7 +1144,12 @@ def test_progress_timeline_uses_first_xbox_setting(client: TestClient) -> None:
     html = page(client, "/profile/timeline")
     assert "no earlier than your first Xbox (October 2007)." in html
     assert "Tell us when" not in html
-    assert '<tr><th scope="row">2007</th><td>0\u201350</td><td>0\u20131</td>' in html
+    # Halo's undated 50 G could now be any time from October 2007.
+    october_2007 = int(datetime(2007, 10, 1, tzinfo=UTC).timestamp() // 86400)
+    assert f'data-start="{october_2007}"' in html
+    points = json.loads(html.split("data-points='")[1].split("'")[0])
+    assert points["gamerscore"][0] == [october_2007, 50, 0]
+    assert points["achievements"][0] == [october_2007, 1, 0]
 
 
 @pytest.mark.usefixtures("history")

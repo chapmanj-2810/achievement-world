@@ -92,12 +92,6 @@ class Total:
 
 
 @dataclass(frozen=True, slots=True)
-class YearEnd:
-    year: int
-    totals: dict[Measure, tuple[int, int]]  # (high, low) at the end of the year
-
-
-@dataclass(frozen=True, slots=True)
 class Timeline:
     series: dict[Measure, list[Total]]
     undated: int  # unlocks Xbox has no date for
@@ -108,20 +102,10 @@ class Timeline:
     def is_empty(self) -> bool:
         return not self.series[Measure.GAMERSCORE]
 
-    def year_ends(self) -> list[YearEnd]:
-        """Totals at the end of each year from the first possible unlock to the last."""
-        if self.is_empty:
-            return []
-        last = max(totals[-1].at.year for totals in self.series.values() if totals)
-        return [
-            YearEnd(year, {m: _at_year_end(totals, year) for m, totals in self.series.items()})
-            for year in range(self.start.year, last + 1)
-        ]
-
-
-def _at_year_end(totals: list[Total], year: int) -> tuple[int, int]:
-    reached = [t for t in totals if t.at.year <= year]
-    return (reached[-1].high, reached[-1].low) if reached else (0, 0)
+    def now(self, measure: Measure) -> int:
+        """Where a total stands today (both edges have met by then)."""
+        totals = self.series[measure]
+        return totals[-1].low if totals else 0
 
 
 def parse_month(value: str) -> datetime | None:

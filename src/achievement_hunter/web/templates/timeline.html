@@ -1,22 +1,17 @@
 {# A fragment: the profile page fetches it after loading (it needs every game's unlocks).
-   app.js draws the chart from data-points; the table below works without it. #}
+   app.js draws the chart from data-points. #}
 {% from "macros.html" import icon with context %}
-{% macro range(totals) -%}
-{%- set high, low = totals -%}
-{{ low|number }}{% if high != low %}–{{ high|number }}{% endif %}
-{%- endmacro %}
 {% if timeline.is_empty %}
 <p class="muted">No unlocks yet.</p>
 {% else %}
-{% set latest = timeline.year_ends()[-1].totals %}
 <div class="timeline" data-timeline data-start="{{ start_day }}" data-points='{{ points|tojson }}'>
   <div class="segmented timeline-picker" role="group" aria-label="Show over time">
     {% for m in measures %}
-    <button type="button" data-measure="{{ m.value }}" data-label="{{ m.label }}" data-total="{{ latest[m][1]|number }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ m.label }}</button>
+    <button type="button" data-measure="{{ m.value }}" data-label="{{ m.label }}" data-total="{{ timeline.now(m)|number }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ m.label }}</button>
     {% endfor %}
   </div>
   <figure class="chart">
-    <figcaption class="chart-title"><span data-chart-label>{{ measures[0].label }}</span> <span class="chart-total"><span data-chart-total>{{ latest[measures[0]][1]|number }}</span> now</span></figcaption>
+    <figcaption class="chart-title"><span data-chart-label>{{ measures[0].label }}</span> <span class="chart-total"><span data-chart-total>{{ timeline.now(measures[0])|number }}</span> now</span></figcaption>
     <div class="chart-plot" data-chart-plot></div>
   </figure>
   {% if timeline.undated %}
@@ -32,19 +27,5 @@
   {% if failed_games %}
   <p class="muted chart-note">{{ icon("cross") }}Couldn't load {{ failed_games }} {{ "game" if failed_games == 1 else "games" }} from Xbox, so these totals are short. Try Refresh.</p>
   {% endif %}
-  <details class="chart-table">
-    <summary>Show as a table</summary>
-    <div class="table-scroll">
-      <table>
-        <caption class="visually-hidden">Totals at the end of each year{% if timeline.undated %}, as a range where undated unlocks make it uncertain{% endif %}</caption>
-        <thead><tr><th scope="col">End of</th>{% for m in measures %}<th scope="col">{{ m.label }}</th>{% endfor %}</tr></thead>
-        <tbody>
-          {% for e in timeline.year_ends() %}
-          <tr><th scope="row">{{ e.year }}</th>{% for m in measures %}<td>{{ range(e.totals[m]) }}</td>{% endfor %}</tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </details>
 </div>
 {% endif %}
