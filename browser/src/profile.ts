@@ -125,6 +125,28 @@ export class HallOfFame {
     return updated;
   }
 
+  /**
+   * Adds entries from a backup after the ones already here, skipping any already in.
+   * `left` counts those that didn't fit once it was full.
+   */
+  async restore(
+    from: readonly GameAchievement[],
+  ): Promise<{ entries: GameAchievement[]; added: number; left: number }> {
+    const entries = await this.entries();
+    let added = 0;
+    let left = 0;
+    for (const entry of from) {
+      if (entries.some(sameEntry(entry.titleId, entry.achievement.id))) continue;
+      if (entries.length >= HALL_OF_FAME_SLOTS) left++;
+      else {
+        entries.push(entry);
+        added++;
+      }
+    }
+    if (added) await this.store.set(this.key, entries);
+    return { entries, added, left };
+  }
+
   async remove(titleId: string, achievementId: string): Promise<GameAchievement[]> {
     const updated = (await this.entries()).filter((e) => !sameEntry(titleId, achievementId)(e));
     await this.store.set(this.key, updated);

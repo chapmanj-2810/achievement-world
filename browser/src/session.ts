@@ -5,8 +5,10 @@
 import { ARTWORK_KEY, ArtworkFinder } from "./artwork";
 import { isSignInRedirect } from "./auth/microsoft";
 import type { XboxSession } from "./auth/xbox";
+import { type Backup, BackupError, makeBackup } from "./backup";
 import { SignInError, XboxApiError } from "./errors";
 import { type GameAchievement, HallOfFame, hasUnlocks, rarest } from "./profile";
+import { loadSettings, parseMonth, type Settings, saveSettings } from "./settings";
 import type { Store } from "./storage";
 import { buildTimeline, type Timeline, unlockWindows } from "./timeline";
 import type { Achievement, TitleDetails } from "./xbox/achievements";
@@ -55,6 +57,15 @@ export interface Progress {
   timeline: Timeline;
   failedGames: number; // games Xbox couldn't load, so the totals miss their unlocks
   gamesWithUnlocks: number;
+  firstXbox: number | undefined; // from your settings
+}
+
+/** What restoring a backup did. */
+export interface Restored {
+  settings: Settings;
+  hallOfFame: GameAchievement[];
+  added: number; // hall of fame entries added (the rest were already in)
+  left: number; // left out because the hall of fame was full
 }
 
 /** Your profile and games, as saved on this device. */
@@ -164,12 +175,13 @@ export class Library {
   }
 
   /**
-   * Your progress over time, from every game's unlocks (see timeline.ts). `firstXbox` is
-   * when you got your first Xbox, if you've said: the earliest an undated unlock can be.
+   * Your progress over time, from every game's unlocks (see timeline.ts). When you got
+   * your first Xbox, if you've said in settings, is the earliest an undated unlock can be.
    * Games Xbox can't load are left out, and counted.
    */
-  async progress(titles: readonly Title[], firstXbox?: number): Promise<Progress> {
+  async progress(titles: readonly Title[]): Promise<Progress> {
     await this.api(); // fail once, clearly, if you need to sign in again
+    const firstXbox = parseMonth((await this.settings()).firstXbox);
     const played = titles.filter(hasUnlocks);
     const lists = await inBatches(played, PARALLEL_GAMES, (title) =>
       this.inUnlockOrder(title).catch(() => undefined),
@@ -182,7 +194,44 @@ export class Library {
       timeline: buildTimeline(unlockWindows(games, firstXbox, this.now())),
       failedGames: played.length - games.length,
       gamesWithUnlocks: games.filter((g) => g.achievements.some((a) => a.isUnlocked)).length,
+      firstXbox,
     };
+  }
+
+  /** Your settings. They're this device's, so they don't need you signed in. */
+  settings(): Promise<Settings> {
+    return loadSettings(this.store);
+  }
+
+  saveSettings(settings: Settings): Promise<Settings> {
+    return saveSettings(this.store, settings);
+  }
+
+  /** Your settings and hall of fame, to save as a file. */
+  async backup(): Promise<Backup> {
+    const { xuid } = await this.api();
+    const gamertag = (await this.saved(xuid))?.profile.gamertag ?? "";
+    const hall = new HallOfFame(this.store, xuid);
+    return makeBackup(xuid, gamertag, await this.settings(), await hall.entries(), this.now());
+  }
+
+  /**
+   * Restores a backup: its settings replace yours, and its hall of fame is added to yours.
+   * A hall of fame belongs to one Xbox account, so a backup only restores to that account.
+   */
+  async restore(backup: Backup): Promise<Restored> {
+    const { xuid } = await this.api();
+    if (backup.xuid !== xuid) {
+      const whose = backup.gamertag ? `${backup.gamertag}'s` : "a different";
+      throw new BackupError(
+        `This backup is for ${whose} Xbox account. Sign in as them to restore it.`,
+      );
+    }
+    const settings = await this.saveSettings(backup.settings);
+    const { entries, added, left } = await new HallOfFame(this.store, xuid).restore(
+      backup.hallOfFame,
+    );
+    return { settings, hallOfFame: entries, added, left };
   }
 
   /** Your hall of fame. */

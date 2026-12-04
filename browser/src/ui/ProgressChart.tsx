@@ -216,16 +216,14 @@ const PER_GAME: readonly Measure[] = ["games", "completions", "mythics"];
 function ProgressChart({
   progress,
   gamesPlayed,
-  firstXbox,
   now,
 }: {
   progress: Progress;
   gamesPlayed: number;
-  firstXbox: number | undefined;
   now: number;
 }) {
   const [measure, setMeasure] = useState<Measure>("gamerscore");
-  const { timeline, failedGames, gamesWithUnlocks } = progress;
+  const { timeline, failedGames, gamesWithUnlocks, firstXbox } = progress;
   if (isEmpty(timeline)) return <p class="muted">No unlocks yet.</p>;
   const label = MEASURE_LABELS[measure];
   const series = chartSeries(timeline.series[measure], timeline.start, now);
@@ -257,9 +255,14 @@ function ProgressChart({
           {formatNumber(undatedGamerscore)} G) {undated === 1 ? "has" : "have"} no date from Xbox,
           usually because they were earned offline on an Xbox 360. The shaded band covers every date
           they could have happened: between the unlocks either side of them, and no earlier than{" "}
-          {firstXbox === undefined
-            ? "your first dated unlock."
-            : `your first Xbox (${monthFormat.format(firstXbox)}).`}
+          {firstXbox === undefined ? (
+            <>
+              your first dated unlock. <a href="/settings">Tell us when you got your first Xbox</a>{" "}
+              to make this more accurate.
+            </>
+          ) : (
+            `your first Xbox (${monthFormat.format(firstXbox)}).`
+          )}
         </p>
       )}
       {PER_GAME.includes(measure) && (
@@ -287,12 +290,10 @@ function ProgressChart({
 export function ProgressSection({
   progress,
   gamesPlayed,
-  firstXbox,
   now = Date.now(),
 }: {
   progress: Loaded<Progress>;
   gamesPlayed: number;
-  firstXbox?: number;
   now?: number;
 }) {
   return (
@@ -306,12 +307,7 @@ export function ProgressSection({
           <p class="muted">Couldn't work out your history. Try Refresh.</p>
         )}
         {progress.kind === "ready" && (
-          <ProgressChart
-            progress={progress.value}
-            gamesPlayed={gamesPlayed}
-            firstXbox={firstXbox}
-            now={now}
-          />
+          <ProgressChart progress={progress.value} gamesPlayed={gamesPlayed} now={now} />
         )}
       </div>
     </section>

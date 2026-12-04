@@ -1,9 +1,12 @@
 """Command-line interface: `achievement-world --help`."""
 
+import json
 import threading
 import webbrowser
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated
 
 import httpx
@@ -12,7 +15,9 @@ import uvicorn
 from rich.console import Console
 from rich.table import Table
 
+from achievement_world.backup import backup_file_name, make_backup
 from achievement_world.errors import AchievementHunterError
+from achievement_world.hall_of_fame import HallOfFameStore
 from achievement_world.models import (
     Achievement,
     Generation,
@@ -28,6 +33,7 @@ from achievement_world.token_store import KeyringTokenStore, TokenStore
 from achievement_world.xbox_client import XboxClient
 
 WEB_HOST = "127.0.0.1"  # never expose credentials beyond this machine
+DOWNLOADS = Path.home() / "Downloads"
 
 app = typer.Typer(no_args_is_help=True, help="Track, explore, and have fun with Xbox achievements.")
 console = Console()
@@ -45,6 +51,10 @@ def make_token_store() -> TokenStore:
 
 def make_settings_store() -> SettingsStore:
     return SettingsStore()
+
+
+def make_hall_of_fame_store() -> HallOfFameStore:
+    return HallOfFameStore()
 
 
 @contextmanager
@@ -87,6 +97,28 @@ def logout() -> None:
     """Forget saved credentials."""
     make_token_store().clear()
     console.print("Signed out.")
+
+
+@app.command("export-backup")
+def export_backup(
+    folder: Annotated[
+        Path, typer.Option(help="Where to save it.", file_okay=False, dir_okay=True)
+    ] = DOWNLOADS,
+) -> None:
+    """Save your settings and hall of fame as a backup file, for the browser version."""
+    with _xbox() as xbox:
+        profile = xbox.profile()
+    now = datetime.now(UTC)
+    entries = make_hall_of_fame_store().entries()
+    backup = make_backup(make_settings_store().load(), entries, profile.xuid, profile.gamertag, now)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / backup_file_name(profile.gamertag, now)
+    path.write_text(json.dumps(backup, indent=2))
+    console.print(
+        f"Saved your settings and {len(entries)} hall of fame "
+        f"{'achievement' if len(entries) == 1 else 'achievements'} to [bold]{path}[/bold].\n"
+        "In the browser version, open Settings and choose [bold]Restore from a backup[/bold]."
+    )
 
 
 @app.command()

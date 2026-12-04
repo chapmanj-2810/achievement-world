@@ -150,13 +150,15 @@ function AchievementRow({
   achievement,
   hallOfFame,
   isTarget,
+  showSecrets,
 }: {
   title: Title;
   achievement: Achievement;
   hallOfFame: HallOfFameControls;
   isTarget: boolean;
+  showSecrets: boolean; // your setting: locked secrets show like the rest
 }) {
-  if (achievement.isSecret && !achievement.isUnlocked)
+  if (achievement.isSecret && !achievement.isUnlocked && !showSecrets)
     return <SecretRow achievement={achievement} />;
   const inHall = hallOfFame.has(title.titleId, achievement.id);
   return (
@@ -168,6 +170,12 @@ function AchievementRow({
       <div class="achievement-text">
         <h3>
           {achievement.name}
+          {achievement.isSecret && !achievement.isUnlocked && (
+            <>
+              {" "}
+              <span class="badge badge-secret">Secret</span>
+            </>
+          )}
           {inHall && (
             <>
               {" "}
@@ -330,11 +338,13 @@ export function GamePage({
   loadAchievements,
   loadDetails,
   hallOfFame,
+  showSecrets = false,
 }: {
   title: Title | undefined;
   loadAchievements: (title: Title) => Promise<Achievement[]>;
   loadDetails: (title: Title) => Promise<GameDetails>;
   hallOfFame: HallOfFameControls;
+  showSecrets?: boolean;
 }) {
   const [achievements, setAchievements] = useState<Loaded<Achievement[]>>({ kind: "loading" });
   const [details, setDetails] = useState<GameDetails>();
@@ -433,6 +443,7 @@ export function GamePage({
                 achievement={a}
                 hallOfFame={hallOfFame}
                 isTarget={a.id === target}
+                showSecrets={showSecrets}
                 key={a.id}
               />
             ))}
