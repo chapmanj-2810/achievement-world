@@ -8,6 +8,7 @@ import type { XboxSession } from "./auth/xbox";
 import { SignInError, XboxApiError } from "./errors";
 import { type GameAchievement, HallOfFame, hasUnlocks, rarest } from "./profile";
 import type { Store } from "./storage";
+import { buildTimeline, type Timeline, unlockWindows } from "./timeline";
 import type { Achievement, TitleDetails } from "./xbox/achievements";
 import { type Profile, XboxApi } from "./xbox/api";
 import { art, legacyMarketplaceImage, type Title } from "./xbox/titles";
@@ -49,6 +50,13 @@ export interface GameDetails {
   bannerUrl: string | undefined;
 }
 
+/** Your progress over time, and how much of it Xbox could load. */
+export interface Progress {
+  timeline: Timeline;
+  failedGames: number; // games Xbox couldn't load, so the totals miss their unlocks
+  gamesWithUnlocks: number;
+}
+
 /** Your profile and games, as saved on this device. */
 export interface Overview {
   xuid: string;
@@ -72,6 +80,9 @@ export class Library {
     private readonly now: () => number = Date.now,
     private readonly artwork = new ArtworkFinder(store, fetcher, now),
   ) {}
+
+  /** Games' unlocked achievements being fetched right now, so each is only asked for once. */
+  private readonly loading = new Map<string, Promise<Achievement[]>>();
 
   /** The saved copy, if it belongs to whoever is signed in. */
   async saved(xuid: string): Promise<Overview | undefined> {
@@ -110,15 +121,33 @@ export class Library {
    * game's full list if that's kept; otherwise one smaller request, kept the same way.
    */
   async unlocked(title: Title): Promise<Achievement[]> {
-    const { api, xuid } = await this.api();
+    const { xuid } = await this.api();
     const all = await this.keptAchievements(`${ACHIEVEMENTS_KEY}${title.titleId}`, title, xuid);
     if (all) return all.filter((a) => a.isUnlocked);
+    return this.inUnlockOrder(title);
+  }
+
+  /**
+   * The achievements you've unlocked in a game, newest first as Xbox lists them. Unlike
+   * `unlocked`, never taken from the full list: for Xbox 360 games that's in the game's own
+   * order, and the progress chart needs the unlock order. The profile asks for the same
+   * games twice at once (rarest and progress), so each game is only fetched once.
+   */
+  inUnlockOrder(title: Title): Promise<Achievement[]> {
     const key = `${UNLOCKED_KEY}${title.titleId}`;
-    const kept = await this.keptAchievements(key, title, xuid);
-    if (kept) return kept;
-    const unlocked = await api.unlockedAchievements(title);
-    await this.keepAchievements(key, title, xuid, unlocked);
-    return unlocked;
+    let pending = this.loading.get(key);
+    if (!pending) {
+      pending = (async () => {
+        const { api, xuid } = await this.api();
+        const kept = await this.keptAchievements(key, title, xuid);
+        if (kept) return kept;
+        const unlocked = await api.unlockedAchievements(title);
+        await this.keepAchievements(key, title, xuid, unlocked);
+        return unlocked;
+      })().finally(() => this.loading.delete(key));
+      this.loading.set(key, pending);
+    }
+    return pending;
   }
 
   /**
@@ -132,6 +161,28 @@ export class Library {
       this.unlocked(title).catch(() => []),
     );
     return rarest(played.map((title, i) => ({ title, unlocked: unlocked[i] ?? [] })));
+  }
+
+  /**
+   * Your progress over time, from every game's unlocks (see timeline.ts). `firstXbox` is
+   * when you got your first Xbox, if you've said: the earliest an undated unlock can be.
+   * Games Xbox can't load are left out, and counted.
+   */
+  async progress(titles: readonly Title[], firstXbox?: number): Promise<Progress> {
+    await this.api(); // fail once, clearly, if you need to sign in again
+    const played = titles.filter(hasUnlocks);
+    const lists = await inBatches(played, PARALLEL_GAMES, (title) =>
+      this.inUnlockOrder(title).catch(() => undefined),
+    );
+    const games = played.flatMap((title, i) => {
+      const achievements = lists[i];
+      return achievements ? [{ title, achievements }] : [];
+    });
+    return {
+      timeline: buildTimeline(unlockWindows(games, firstXbox, this.now())),
+      failedGames: played.length - games.length,
+      gamesWithUnlocks: games.filter((g) => g.achievements.some((a) => a.isUnlocked)).length,
+    };
   }
 
   /** Your hall of fame. */
