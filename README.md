@@ -12,8 +12,9 @@ kept on your own device, and no server holds anyone's data.
 
 - **Games** (the start page): every game you've played, with search, filters and sorting.
   Open a game for its achievements, rarity, description and banner art.
-- **Profile** (or click your gamertag): your stats, your rarest achievements, your hall of
-  fame (the achievements you're proudest of), and a chart of your progress over time.
+- **Profile** (or click your gamertag): your stats, your latest unlocks, your rarest
+  achievements, your hall of fame (the achievements you're proudest of), and a chart of your
+  progress over time.
 - **Settings:** always show secret achievements (otherwise a locked secret is hidden until
   you click it), and when you got your first Xbox (for the progress chart).
 

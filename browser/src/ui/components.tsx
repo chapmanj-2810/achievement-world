@@ -108,8 +108,17 @@ export function RarityBadge({ rarity: level }: { rarity: Rarity | undefined }) {
 export const achievementHref = (titleId: string, achievementId: string) =>
   `/games/${titleId}#achievement-${achievementId}`;
 
-/** An achievement card, as in "Your rarest achievements" and the hall of fame. */
-export function AchievementCard({ entry }: { entry: GameAchievement }) {
+/**
+ * An achievement card, as in "Your rarest achievements" and the hall of fame. `when` shows
+ * when you unlocked it instead of how many gamers have, as in "Recent unlocks".
+ */
+export function AchievementCard({
+  entry,
+  when = false,
+}: {
+  entry: GameAchievement;
+  when?: boolean;
+}) {
   const a = entry.achievement;
   return (
     <a class="ach-card-link" href={achievementHref(entry.titleId, a.id)}>
@@ -124,12 +133,14 @@ export function AchievementCard({ entry }: { entry: GameAchievement }) {
         <RarityBadge rarity={rarity(a)} />
         <h3>{a.name}</h3>
         <p class="muted ach-card-game">{entry.titleName}</p>
-        {a.unlockedByPercent !== undefined && (
-          <p>
-            <strong>{formatPercent(a.unlockedByPercent)}</strong>{" "}
-            <span class="muted">of gamers unlocked this</span>
-          </p>
-        )}
+        {when
+          ? a.unlockedAt && <p class="muted">Unlocked {formatDate(a.unlockedAt)}</p>
+          : a.unlockedByPercent !== undefined && (
+              <p>
+                <strong>{formatPercent(a.unlockedByPercent)}</strong>{" "}
+                <span class="muted">of gamers unlocked this</span>
+              </p>
+            )}
       </div>
     </a>
   );

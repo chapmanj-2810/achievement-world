@@ -250,6 +250,7 @@ function Page({
   const loadKeptUnlocked = useCallback((t: Title) => library.keptUnlocked(t), [library]);
   const loadDetails = useCallback((t: Title) => library.details(t), [library]);
   const loadUnlocked = useCallback((t: Title) => library.unlocked(t), [library]);
+  const loadRecent = useCallback((ts: readonly Title[]) => library.recent(ts), [library]);
   const loadRarest = useCallback((ts: readonly Title[]) => library.rarest(ts), [library]);
   const loadProgress = useCallback((ts: readonly Title[]) => library.progress(ts), [library]);
   const backup = useCallback(() => library.backup(), [library]);
@@ -279,6 +280,7 @@ function Page({
     return (
       <ProfilePage
         overview={overview}
+        loadRecent={loadRecent}
         loadRarest={loadRarest}
         loadProgress={loadProgress}
         loadUnlocked={loadUnlocked}

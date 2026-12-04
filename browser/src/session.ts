@@ -8,7 +8,15 @@ import type { XboxSession } from "./auth/xbox";
 import { type Backup, BackupError, makeBackup } from "./backup";
 import { OfflineError, SignInError, XboxApiError } from "./errors";
 import { connected } from "./network";
-import { type GameAchievement, HallOfFame, hasUnlocks, rarest } from "./profile";
+import {
+  type GameAchievement,
+  HallOfFame,
+  hasUnlocks,
+  rarest,
+  recent,
+  SHOWCASE_SIZE,
+  unlockTime,
+} from "./profile";
 import { loadSettings, parseMonth, type Settings, saveSettings } from "./settings";
 import type { Store } from "./storage";
 import { buildTimeline, type Timeline, unlockWindows } from "./timeline";
@@ -186,6 +194,32 @@ export class Library {
       this.unlocked(title).catch(() => []),
     );
     return rarest(played.map((title, i) => ({ title, unlocked: unlocked[i] ?? [] })));
+  }
+
+  /**
+   * Your latest unlocks across every game. Nothing is unlocked in a game after you last
+   * played it, so games are read most recently played first, a few at a time, and once the
+   * row is full of unlocks newer than any game left could have, the rest are skipped. Uses
+   * the same kept lists as the progress chart, so the two never fetch a game twice.
+   */
+  async recent(titles: readonly Title[]): Promise<GameAchievement[]> {
+    await this.checkSignIn();
+    // A game with no last-played date could hold anything, so it's read first.
+    const playedAt = (title: Title) =>
+      title.lastPlayed ? Date.parse(title.lastPlayed) : Number.POSITIVE_INFINITY;
+    const played = titles.filter(hasUnlocks).sort((a, b) => playedAt(b) - playedAt(a));
+    const read: { title: Title; unlocked: Achievement[] }[] = [];
+    let shown: GameAchievement[] = [];
+    for (let i = 0; i < played.length; i += PARALLEL_GAMES) {
+      const batch = played.slice(i, i + PARALLEL_GAMES);
+      const lists = await Promise.all(batch.map((t) => this.inUnlockOrder(t).catch(() => [])));
+      read.push(...batch.map((title, j) => ({ title, unlocked: lists[j] ?? [] })));
+      shown = recent(read);
+      const next = played[i + PARALLEL_GAMES];
+      const last = shown[SHOWCASE_SIZE - 1];
+      if (next && last && unlockTime(last) >= playedAt(next)) break;
+    }
+    return shown;
   }
 
   /**

@@ -333,7 +333,7 @@ input[type="search"], select {
 
 /* Dashboard achievement rows: "Your rarest achievements" and the hall of fame. Each is one
    row of cards (four on a wide screen) that the arrows, or a swipe, scroll through. */
-.showcase, .progress, .hall-of-fame { margin-bottom: 2rem; }
+.recent, .showcase, .progress, .hall-of-fame { margin-bottom: 2rem; }
 .carousel {
   list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem;
   grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * 0.75rem) / 4);

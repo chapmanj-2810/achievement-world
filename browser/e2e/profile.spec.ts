@@ -54,6 +54,14 @@ test("your stats and rarest achievements", async ({ page }) => {
   await expect(tile(page, "Mythic games")).toContainText("1");
   await expect(tile(page, "Games completed")).toContainText("1");
 
+  // Latest first, with when; NASCAR 09's unlock has no date (unlocked offline), so isn't here.
+  const recent = page.locator(".recent .ach-card");
+  await expect(recent.locator("h3")).toHaveText(["Legendary", "First Steps"]);
+  await expect(recent.first()).toContainText("Unlocked 30 Nov 2026");
+  await expect(recent.first()).not.toContainText("of gamers");
+  // It comes straight after the stats.
+  await expect(page.locator("main h2").first()).toHaveText("Recent unlocks");
+
   // Rarest first, from every game's unlocks.
   const cards = page.locator(".showcase .ach-card h3");
   await expect(cards).toHaveText(["Legendary", "First Steps"]);
