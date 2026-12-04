@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, fakeMicrosoftAndXbox } from "./fakes";
+import { collectErrors, fakeMicrosoftAndXbox, MODERN_ACHIEVEMENTS } from "./fakes";
 
 async function openProfile(page: Page) {
   await fakeMicrosoftAndXbox(page);
@@ -149,5 +149,97 @@ test("your progress over time", async ({ page }) => {
   if (!box) throw new Error("no chart");
   await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2);
   await expect(progress.locator(".chart-tooltip strong")).toHaveText("120");
+  expect(errors).toEqual([]);
+});
+
+test("a card shows its achievement straight away, while the rest of the game loads", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await openProfile(page);
+  await expect(page.locator(".showcase .ach-card h3")).toHaveText(["Legendary", "First Steps"]);
+
+  // Hold back the game's full list, as a slow Xbox would.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/relay/achievements.xboxlive.com/**", async (route) => {
+    if (new URL(route.request().url()).searchParams.has("unlockedOnly")) return route.fallback();
+    await held;
+    await route.fallback();
+  });
+
+  await page
+    .locator(".showcase")
+    .getByRole("link", { name: /Legendary/ })
+    .click();
+  const row = page.locator("#achievement-2");
+  await expect(row).toHaveClass(/is-target/);
+  await expect(row).toBeInViewport();
+  await expect(page.getByText("Loading the rest of the achievements…")).toBeVisible();
+  await expect(page.locator(".achievement h3")).toHaveText(["Legendary", "First Steps"]);
+  await expect(page.getByRole("combobox", { name: "Sort achievements" })).toBeDisabled();
+  const before = await row.boundingBox();
+
+  release();
+  await expect(page.locator(".achievement")).toHaveCount(4);
+  await expect(page.getByText("Loading the rest of the achievements…")).toBeHidden();
+  await expect(page.getByRole("combobox", { name: "Sort achievements" })).toBeEnabled();
+  // The rest joined underneath: the achievement didn't move.
+  expect(await row.boundingBox()).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test("a card's achievement lands in the middle of the screen, clear of the top bar", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  // A long game: plenty of unlocks above Legendary, and below.
+  const filler = Array.from({ length: 30 }, (_, i) => ({
+    id: `f${i}`,
+    name: `Filler ${i}`,
+    description: "Done.",
+    lockedDescription: "How to.",
+    progressState: "Achieved",
+    progression: { timeUnlocked: `2026-${i < 15 ? "12-01" : "11-20"}T${10 + (i % 10)}:00:00Z` },
+    rewards: [{ type: "Gamerscore", value: "5" }],
+    rarity: { currentPercentage: 60 },
+    mediaAssets: [{ type: "Icon", url: `https://images-eds-ssl.xboxlive.com/image?url=f${i}` }],
+  }));
+  await fakeMicrosoftAndXbox(page);
+  await page.route("**/relay/achievements.xboxlive.com/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("titleId") !== "1") return route.fallback();
+    const unlockedOnly = url.searchParams.has("unlockedOnly");
+    const all = [...filler, ...MODERN_ACHIEVEMENTS];
+    return route.fulfill({
+      json: { achievements: all.filter((a) => !unlockedOnly || a.progressState === "Achieved") },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Profile" })
+    .click();
+  await page
+    .locator(".showcase")
+    .getByRole("link", { name: /Legendary/ })
+    .click();
+
+  const row = page.locator("#achievement-2");
+  await expect(row).toHaveClass(/is-target/);
+  await expect(page.locator(".achievement")).toHaveCount(34);
+  await expect(page.locator(".game-description")).toBeVisible();
+  const bar = await page.locator(".topbar").boundingBox();
+  const box = await row.boundingBox();
+  const height = page.viewportSize()?.height ?? 0;
+  if (!bar || !box) throw new Error("not shown");
+  expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  expect(box.y + box.height).toBeLessThanOrEqual(height);
+  // Roughly in the middle of what's visible below the bar.
+  const middle = (bar.y + bar.height + height) / 2;
+  expect(Math.abs(box.y + box.height / 2 - middle)).toBeLessThan(height / 6);
   expect(errors).toEqual([]);
 });

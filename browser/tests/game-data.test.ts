@@ -327,6 +327,22 @@ describe("profile", () => {
     expect(relayed()).toHaveLength(1);
   });
 
+  it("hands over the unlocked ones already on the device, without asking Xbox", async () => {
+    const { library, relayed, later } = await setUp({
+      [`${XBOX}/achievements`]: () =>
+        json({ achievements: [modernAchievement("1", true), modernAchievement("2", false)] }),
+    });
+    expect(await library.keptUnlocked(HALO)).toBeUndefined();
+    await library.unlocked(HALO); // as the profile does
+    later(ACHIEVEMENTS_FOR_MS); // even once they're old
+    const asked = relayed().length;
+    expect((await library.keptUnlocked(HALO))?.map((a) => a.id)).toEqual(["1"]);
+    expect(relayed()).toHaveLength(asked);
+    // Not once the game's progress has changed: they'd be out of date.
+    const moved = { ...HALO, currentAchievements: HALO.currentAchievements + 1 };
+    expect(await library.keptUnlocked(moved)).toBeUndefined();
+  });
+
   it("an Xbox 360 game's unlocked list is just /achievements", async () => {
     const { library, relayed } = await setUp({
       [`${XBOX}/achievements`]: () =>

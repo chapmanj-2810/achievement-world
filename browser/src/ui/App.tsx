@@ -263,6 +263,7 @@ function Page({
     document.title = `${heading} · Achievement World`;
   }, [heading]);
   const loadAchievements = useCallback((t: Title) => library.achievements(t), [library]);
+  const loadKeptUnlocked = useCallback((t: Title) => library.keptUnlocked(t), [library]);
   const loadDetails = useCallback((t: Title) => library.details(t), [library]);
   const loadUnlocked = useCallback((t: Title) => library.unlocked(t), [library]);
   const loadRarest = useCallback((ts: readonly Title[]) => library.rarest(ts), [library]);
@@ -273,6 +274,7 @@ function Page({
       <GamePage
         title={title}
         loadAchievements={loadAchievements}
+        loadKeptUnlocked={loadKeptUnlocked}
         loadDetails={loadDetails}
         hallOfFame={hallOfFame}
         showSecrets={settings.alwaysShowSecrets}
