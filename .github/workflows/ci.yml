@@ -45,11 +45,27 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: browser/package-lock.json
-      - run: npm ci
-      - run: npm run build
+      # Deploys can finish out of order when several merges land close together.
+      # Skip this one if main has already moved on; the newer run deploys instead.
+      - name: Check this is still the latest commit on main
+        id: latest
+        working-directory: .
+        run: |
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$latest" = "$GITHUB_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "main has moved on to $latest; leaving the deploy to that run."
+          fi
+      - if: steps.latest.outputs.deploy == 'true'
+        run: npm ci
+      - if: steps.latest.outputs.deploy == 'true'
+        run: npm run build
       - name: Create the Cloudflare Pages project (first deploy only)
+        if: steps.latest.outputs.deploy == 'true'
         run: |
           if ! npx wrangler pages project list | grep -q " achievement-world "; then
             npx wrangler pages project create achievement-world --production-branch main
           fi
-      - run: npm run deploy
+      - if: steps.latest.outputs.deploy == 'true'
+        run: npm run deploy
