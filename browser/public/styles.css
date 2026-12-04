@@ -236,7 +236,10 @@ input[type="search"], select {
 .game-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; font-size: 0.85rem; }
 .game-card-meta > * { white-space: nowrap; }
 .game-card .meter { width: calc(100% - 1.5rem); align-self: center; }
-.game-card .figures { margin-top: 0; margin-bottom: 0.75rem; font-size: 0.9rem; align-self: end; }
+/* The score always sits bottom-left; "Completed" goes above it when there's no room beside. */
+.game-card .figures {
+  margin-top: 0; margin-bottom: 0.75rem; font-size: 0.9rem; align-self: end; flex-wrap: wrap-reverse;
+}
 .empty { color: var(--ink-2); text-align: center; padding: 3rem 0; }
 
 /* Mythic: green "heroic" frame on the art, star-in-laurel emblem, plus a text label */
