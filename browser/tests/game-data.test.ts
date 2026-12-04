@@ -314,6 +314,53 @@ describe("profile", () => {
     ]);
   });
 
+  it("progress uses Xbox's unlock order, even when a game's full list is kept", async () => {
+    // A 360 game's full list is in the game's own order; /achievements is newest first.
+    const { library, relayed } = await setUp({
+      [`${XBOX}/titleachievements`]: () =>
+        json({ achievements: [legacyAchievement(1), legacyAchievement(2)] }),
+      [`${XBOX}/achievements`]: () =>
+        json({
+          achievements: [
+            legacyAchievement(2, "2009-06-02T12:00:00Z"),
+            legacyAchievement(1, "1753-01-01T00:00:00Z"), // undated: before the 2nd June
+          ],
+        }),
+    });
+    await library.achievements(NASCAR);
+    const before = relayed().length;
+    const { timeline, failedGames, gamesWithUnlocks } = await library.progress([NASCAR]);
+    expect(relayed().length).toBe(before + 1);
+    expect([failedGames, gamesWithUnlocks, timeline.undated]).toEqual([0, 1, 1]);
+    // No first Xbox date, so the earliest dated unlock is as early as it could be.
+    expect(timeline.series.gamerscore.map((t) => [t.high, t.low])).toEqual([[20, 20]]);
+  });
+
+  it("progress and rarest at once ask Xbox about each game only once", async () => {
+    const { library, relayed } = await setUp({
+      [`${XBOX}/achievements`]: () => json({ achievements: [modernAchievement("1", true)] }),
+    });
+    const [progress] = await Promise.all([
+      library.progress([HALO, NASCAR]),
+      library.rarest([HALO, NASCAR]),
+    ]);
+    expect(relayed()).toHaveLength(2);
+    expect(progress.timeline.series.achievements.at(-1)?.low).toBe(2);
+  });
+
+  it("progress counts the games Xbox couldn't load", async () => {
+    const { library } = await setUp({
+      [`${XBOX}/achievements`]: (request) =>
+        new URL(request.url).searchParams.get("titleId") === HALO.titleId
+          ? json({ achievements: [modernAchievement("1", true)] })
+          : json({}, 503),
+    });
+    const progress = await library.progress([HALO, NASCAR]);
+    expect([progress.failedGames, progress.gamesWithUnlocks]).toEqual([1, 1]);
+    // Tried again next time, rather than remembered as empty.
+    expect((await library.progress([HALO, NASCAR])).failedGames).toBe(1);
+  });
+
   it("signing out keeps your hall of fame", async () => {
     const { library, store } = await setUp({
       [`${XBOX}/achievements`]: () => json({ achievements: [modernAchievement("1", true)] }),
