@@ -2,7 +2,8 @@
  * Turning a Microsoft sign-in into an Xbox Live pass (an XSTS token). Both steps go straight
  * to Xbox: its sign-in services allow any website, unlike its data services.
  */
-import { SignInError, XboxAccountError } from "../errors";
+import { SignInError, signInFailure, XboxAccountError } from "../errors";
+import { connected } from "../network";
 import type { Store } from "../storage";
 import type { MicrosoftAuth } from "./microsoft";
 
@@ -48,7 +49,7 @@ export async function authenticate(
     RelyingParty: "http://auth.xboxlive.com",
     TokenType: "JWT",
   });
-  if (!user.ok) throw new SignInError(`Xbox Live sign-in failed (${user.status}).`);
+  if (!user.ok) throw signInFailure(`Xbox Live sign-in failed (${user.status}).`, user.status);
   const userToken = ((await user.json()) as { Token: string }).Token;
 
   const xsts = await post(fetcher, XSTS_URL, {
@@ -60,7 +61,8 @@ export async function authenticate(
     const body = (await xsts.json().catch(() => ({}))) as { XErr?: number };
     throw new XboxAccountError(body.XErr);
   }
-  if (!xsts.ok) throw new SignInError(`Xbox Live authorisation failed (${xsts.status}).`);
+  if (!xsts.ok)
+    throw signInFailure(`Xbox Live authorisation failed (${xsts.status}).`, xsts.status);
   const body = (await xsts.json()) as XstsResponse;
   const claims = body.DisplayClaims.xui[0];
   if (!claims) throw new SignInError("Xbox Live didn't say who you are.");
@@ -77,7 +79,7 @@ export class XboxSession {
   constructor(
     readonly microsoft: MicrosoftAuth,
     private readonly store: Store,
-    private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
+    private readonly fetcher: typeof fetch = connected,
     private readonly now: () => number = Date.now,
   ) {}
 
@@ -90,6 +92,15 @@ export class XboxSession {
     const fresh = await authenticate(token, this.fetcher);
     await this.store.set(XBOX_KEY, fresh);
     return fresh;
+  }
+
+  /**
+   * Whose account is signed in, from the saved credentials even if they've run out, so
+   * saved data can show without a connection. Undefined if nobody's signed in.
+   */
+  async savedXuid(): Promise<string | undefined> {
+    if (!(await this.microsoft.isSignedIn())) return undefined;
+    return (await this.store.get<XboxCredentials>(XBOX_KEY))?.xuid;
   }
 
   async signOut(): Promise<void> {

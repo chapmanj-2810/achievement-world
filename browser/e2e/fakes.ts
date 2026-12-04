@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 
 // Microsoft and Xbox are faked here, so this runs anywhere without a real account.
 const AUTHORIZE = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize**";
@@ -8,7 +8,8 @@ const PIXEL = Buffer.from(
   "base64",
 );
 
-export async function fakeMicrosoftAndXbox(page: Page, { cancel = false } = {}) {
+/** Fakes for one page, or for a whole browser (which also reaches a service worker's requests). */
+export async function fakeMicrosoftAndXbox(page: Page | BrowserContext, { cancel = false } = {}) {
   await page.route(AUTHORIZE, async (route) => {
     const url = new URL(route.request().url());
     const back = new URL(url.searchParams.get("redirect_uri") ?? "");

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The home-screen icon: the trophy from icons.svg in white on the app's green. The
+       trophy sits well inside the middle, so phones can crop the corners to any shape. -->
+  <rect width="512" height="512" fill="#008a17"/>
+  <g transform="translate(256 262) scale(13) translate(-12 -12.25)" fill="none" stroke="#fff"
+     stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7.5 4h9v5.5a4.5 4.5 0 0 1-9 0z"/>
+    <path d="M7.5 6H5.5a2.5 2.5 0 0 0 2.5 3.5M16.5 6h2a2.5 2.5 0 0 1-2.5 3.5"/>
+    <path d="M12 14v3.5M8.5 20.5h7M10 17.5h4"/>
+  </g>
+</svg>
