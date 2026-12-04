@@ -8,6 +8,7 @@ import {
 import { MicrosoftAuth, TOKENS_KEY } from "../src/auth/microsoft";
 import { XboxSession } from "../src/auth/xbox";
 import { makeBackup } from "../src/backup";
+import { OfflineError } from "../src/errors";
 import {
   ACHIEVEMENTS_FOR_MS,
   DETAILS_FOR_MS,
@@ -248,6 +249,42 @@ describe("details", () => {
     await library.details(NASCAR);
     expect(relayed().length).toBe(calls * 2);
   });
+});
+
+it("offline, what's kept is used however old it is, and you stay signed in", async () => {
+  const { library, fetcher, store, later } = await setUp({
+    [`${XBOX}/achievements`]: () =>
+      json({ achievements: [modernAchievement("1", true), modernAchievement("2", false)] }),
+    [DETAILS]: () =>
+      json({
+        titles: [
+          {
+            name: "x",
+            detail: { shortDescription: "Master Chief returns in the most expansive Halo yet." },
+            images: [{ type: "Screenshot", url: "http://store-images.s-microsoft.com/image/shot" }],
+          },
+        ],
+      }),
+  });
+  const achievements = await library.achievements(HALO);
+  const inOrder = await library.inUnlockOrder(HALO);
+  const details = await library.details(HALO);
+  expect(details.description).toBe("Master Chief returns in the most expansive Halo yet.");
+
+  later(3 * ACHIEVEMENTS_FOR_MS); // everything kept is old, and both sign-ins have run out
+  fetcher.mockImplementation(async () => {
+    throw new OfflineError();
+  });
+  expect(await library.achievements(HALO)).toEqual(achievements);
+  expect(await library.inUnlockOrder(HALO)).toEqual(inOrder);
+  expect(await library.unlocked(HALO)).toEqual(inOrder);
+  expect(await library.details(HALO)).toEqual(details);
+  expect((await library.progress([HALO])).failedGames).toBe(0);
+  await library.rarest([HALO]);
+  expect(await (await library.hallOfFame()).entries()).toEqual([]);
+  // A game never opened isn't there.
+  await expect(library.achievements(NASCAR)).rejects.toBeInstanceOf(OfflineError);
+  expect(await store.get(TOKENS_KEY)).toBeDefined();
 });
 
 it("signing out forgets every game's achievements, details and artwork too", async () => {

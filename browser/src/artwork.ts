@@ -9,6 +9,8 @@
  * Name matching is deliberately strict: a wrong game's picture is worse than none. What's
  * found is kept on this device for good, and "nothing found" for 30 days.
  */
+
+import { connected } from "./network";
 import type { Store } from "./storage";
 import { relayUrl } from "./xbox/api";
 
@@ -124,7 +126,7 @@ type Query = Record<string, string>;
 export class ArtworkFinder {
   constructor(
     private readonly store: Store,
-    private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
+    private readonly fetcher: typeof fetch = connected,
     private readonly now: () => number = Date.now,
     private readonly sleep: (ms: number) => Promise<void> = (ms) =>
       new Promise((resolve) => setTimeout(resolve, ms)),

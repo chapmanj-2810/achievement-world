@@ -37,3 +37,27 @@ export class XboxApiError extends AppError {
     super(`Xbox Live request failed (${status}).`);
   }
 }
+
+/** No connection: a request couldn't reach its server. What's saved on the device still shows. */
+export class OfflineError extends AppError {
+  override name = "OfflineError";
+
+  constructor() {
+    super("You're offline.");
+  }
+}
+
+/**
+ * A sign-in service had a problem of its own (5xx). Unlike a refused sign-in, this doesn't
+ * sign you out: trying again later should work.
+ */
+export class ServiceError extends AppError {
+  override name = "ServiceError";
+}
+
+/** A failed sign-in response: refused (sign in again), or the service's own trouble. */
+export function signInFailure(message: string, status: number): AppError {
+  return status >= 500
+    ? new ServiceError(`${message} Microsoft's servers are having trouble; try again later.`)
+    : new SignInError(message);
+}

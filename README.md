@@ -23,7 +23,8 @@ npm run test:e2e     # end-to-end tests in Chrome and Safari (desktop and phone)
 browser/
   src/auth/          Microsoft sign-in (PKCE) and the Xbox pass, kept in IndexedDB
   src/xbox/          Xbox data requests, through the relay
-  src/session.ts     Start-up, and your profile and games kept on the device
+  src/session.ts     Start-up, and your profile and games kept on the device (used offline)
+  src/network.ts     Requests, with "no connection" told apart from other failures
   src/games.ts       Games page search, filters and sorting
   src/xbox/achievements.ts  Achievements (modern and Xbox 360), rarity, store details
   src/artwork.ts     Banners for games Xbox has no pictures of, found by name
@@ -35,6 +36,8 @@ browser/
   functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox,
                      and to Microsoft Store and Steam searches (public JSON only)
   public/            Styles, fonts, icons and security headers
+  public/sw.js       The service worker: the app's files and pictures, for offline use
+  public/manifest.webmanifest  Name, icon and colours for adding it to a home screen
 ```
 
 Merging to `main` deploys it, once CI passes. Deploys use the `CLOUDFLARE_API_TOKEN`
@@ -55,6 +58,16 @@ Marketplace background, or else a screenshot found by searching the Microsoft St
 Steam and Wikipedia for the game's name (kept for good once found; "nothing found" is kept
 for 30 days). Old Xbox 360 box art is only on plain http, so it comes through the relay
 too (images only, from the Xbox 360 Marketplace).
+
+**On a phone**, add it to the home screen (iPhone: Safari → Share → Add to Home Screen;
+Android: Chrome → Install app). It then opens full screen with its own icon, and Safari
+doesn't clear its data after seven days unvisited. **Offline**, it opens with whatever is
+saved on the device, however old, and says so: your games, the games you've opened, your
+profile and Settings, and the pictures you've seen (a service worker keeps the app's files
+and up to 2,000 pictures; Xbox 360 achievement icons are fetched through the relay, as
+their server doesn't let them be saved directly). Refresh and signing in wait for a
+connection. Being offline, or Microsoft's servers having trouble, never signs you out:
+only Microsoft refusing the saved sign-in does. Pictures are forgotten when you sign out.
 
 The Python app below keeps working until the browser version replaces it. To move its
 settings and hall of fame across, run `uv run achievement-world export-backup` (it saves

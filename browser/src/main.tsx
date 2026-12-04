@@ -15,3 +15,8 @@ const initial = startUp({ library, query, redirectUri: redirectUri(), sessionSto
 
 const root = document.getElementById("app");
 if (root) render(<App library={library} initial={initial} />, root);
+
+// Quick starts and offline use, once the app is on a real site (see public/sw.js).
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
