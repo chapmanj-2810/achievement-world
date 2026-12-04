@@ -26,8 +26,10 @@ browser/
   src/session.ts     Start-up, and your profile and games kept on the device
   src/games.ts       Games page search, filters and sorting
   src/xbox/achievements.ts  Achievements (modern and Xbox 360), rarity, store details
+  src/artwork.ts     Banners for games Xbox has no pictures of, found by name
   src/ui/            Screens (Preact)
-  functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox
+  functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox,
+                     and to Microsoft Store and Steam searches (public JSON only)
   public/            Styles, fonts, icons and security headers
 ```
 
@@ -40,8 +42,10 @@ device, so the app opens instantly; a copy over five minutes old is shown while 
 loads, and **Refresh** fetches one straight away. Each game's achievements are kept until
 its progress changes (or for a day), and its description and banner for a day. Banners
 come from the game's store screenshots, or for delisted Xbox 360 games the 360
-Marketplace background; searching other stores by name is still to come. Old Xbox 360 box art is only on plain http, so it
-comes through the relay too (images only, from the Xbox 360 Marketplace).
+Marketplace background, or else a screenshot found by searching the Microsoft Store,
+Steam and Wikipedia for the game's name (kept for good once found; "nothing found" is kept
+for 30 days). Old Xbox 360 box art is only on plain http, so it comes through the relay
+too (images only, from the Xbox 360 Marketplace).
 
 The Python app below keeps working until the browser version replaces it.
 

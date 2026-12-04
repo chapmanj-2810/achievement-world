@@ -77,22 +77,51 @@ export async function fakeMicrosoftAndXbox(page: Page, { cancel = false } = {}) 
       },
     });
   });
+  // Searching by name for art: only Steam knows Gears of War, which has no Xbox pictures.
+  await page.route("**/relay/storeedgefd.dsx.mp.microsoft.com/**", (route) =>
+    route.fulfill({ json: { Payload: { SearchResults: [] } } }),
+  );
+  await page.route("**/relay/store.steampowered.com/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.includes("/storesearch")) {
+      const found = url.searchParams.get("term") === "gears of war";
+      return route.fulfill({ json: { items: found ? [{ id: 9, name: "Gears of War" }] : [] } });
+    }
+    return route.fulfill({
+      json: {
+        9: {
+          data: { release_date: { date: "Nov 6, 2007" }, screenshots: [{ path_full: STEAM_SHOT }] },
+        },
+      },
+    });
+  });
+  await page.route("https://en.wikipedia.org/**", (route) =>
+    route.fulfill({ json: { query: { pages: { "-1": { title: "x", missing: "" } } } } }),
+  );
   for (const images of [
     "https://images-eds-ssl.xboxlive.com/**",
     "https://image-ssl.xboxlive.com/**",
     "https://store-images.s-microsoft.com/**",
     "**/relay/download.xbox.com/**",
+    "https://shared.akamai.steamstatic.com/**",
   ]) {
     await page.route(images, (route) =>
       route.fulfill({
-        // A Marketplace background has to be a real size to be worth showing.
-        body: route.request().url().endsWith("/background.jpg") ? BACKGROUND : PIXEL,
+        // A Marketplace background has to be a real size to be worth showing; Gears of
+        // War's is nearly empty.
+        body:
+          route.request().url().endsWith("/background.jpg") &&
+          !route.request().url().includes("-d80200000003/")
+            ? BACKGROUND
+            : PIXEL,
         contentType: "image/png",
       }),
     );
   }
 }
 
+export const STEAM_SHOT =
+  "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/9/ss_1.jpg";
 const BACKGROUND = Buffer.concat([PIXEL, Buffer.alloc(40_000)]);
 
 const STORE_DETAILS = {
