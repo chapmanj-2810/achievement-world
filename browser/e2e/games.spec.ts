@@ -48,11 +48,21 @@ test("your games, with search, filters and sorting", async ({ page }) => {
   await page.getByRole("combobox", { name: "Sort by" }).selectOption("gamerscore");
   expect(await cardNames(page)).toEqual(["Gears of War", "NASCAR 09"]);
 
-  await page.locator("summary", { hasText: "Any status" }).click();
-  await page.getByRole("checkbox", { name: "Not Mythic yet" }).check();
+  await page.locator("summary", { hasText: "Any console" }).click();
+  await expect(page.getByRole("checkbox", { name: "Needs Xbox 360" })).toBeVisible();
   await page.getByRole("heading", { name: "Your games" }).click(); // clicking away closes it
-  await expect(page.getByRole("checkbox", { name: "Not Mythic yet" })).toBeHidden();
-  expect(await cardNames(page)).toEqual(["NASCAR 09"]);
+  await expect(page.getByRole("checkbox", { name: "Needs Xbox 360" })).toBeHidden();
+
+  // One status at a time.
+  await expect(page.getByRole("combobox", { name: "Status" }).locator("option")).toHaveText([
+    "Any status",
+    "Mythic",
+    "Completed",
+  ]);
+  await page.getByRole("combobox", { name: "Status" }).selectOption("completed");
+  expect(await cardNames(page)).toEqual(["Gears of War"]);
+  await page.getByRole("combobox", { name: "Status" }).selectOption("any");
+  expect(await cardNames(page)).toEqual(["Gears of War", "NASCAR 09"]);
 
   await page.getByRole("searchbox", { name: "Search games" }).fill("zelda");
   await expect(page.getByText("No games match your filters.")).toBeVisible();

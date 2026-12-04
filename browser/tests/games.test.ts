@@ -155,19 +155,30 @@ describe("showGames", () => {
     expect(names({ search: "  HALO " })).toEqual(["Halo 3"]);
   });
 
-  it("filters by platform, console and Mythic", () => {
+  it("filters by platform and console", () => {
     expect(names({ generation: ["xbox360"] })).toEqual(["Halo 3", "Gears of War"]);
     expect(names({ playOn: ["xbox360"] })).toEqual(["Gears of War"]);
     expect(names({ playOn: ["series", "pc"] })).toEqual(["Halo 3", "Forza Horizon 5", "Alan Wake"]);
-    expect(names({ mythic: ["mythic"] })).toEqual(["Gears of War"]);
   });
 
   it("ticking every choice is the same as none", () => {
-    expect(names({ mythic: ["mythic", "not-mythic"] })).toHaveLength(4);
+    expect(names({ generation: ["modern", "xbox360"] })).toHaveLength(4);
+  });
+
+  it("filters by one status at a time: Mythic, or completed", () => {
+    const mythicNotComplete = title("Halo 5", { isMythic: true, currentGamerscore: 900 });
+    const completedNotMythic = title("Ori", { currentGamerscore: 1000 });
+    const all = [...games, mythicNotComplete, completedNotMythic];
+    const status = (value: GameFilters["status"]) =>
+      showGames(all, { ...NO_FILTERS, status: value }).map((t) => t.name);
+    expect(status("mythic")).toEqual(["Gears of War", "Halo 5"]);
+    expect(status("completed")).toEqual(["Gears of War", "Ori"]);
+    expect(status("any")).toHaveLength(6);
   });
 
   it("combines filters", () => {
-    expect(names({ generation: ["xbox360"], mythic: ["not-mythic"] })).toEqual(["Halo 3"]);
+    expect(names({ generation: ["xbox360"], status: "completed" })).toEqual(["Gears of War"]);
+    expect(names({ generation: ["modern"], status: "mythic" })).toEqual([]);
   });
 
   it("sorts", () => {
