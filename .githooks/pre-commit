@@ -1,0 +1,23 @@
+#!/bin/sh
+# Checks run before each commit. `npm install` in browser/ turns this on.
+set -e
+
+# Whitespace mistakes and leftover conflict markers.
+git diff --cached --check
+
+# No private keys or large files.
+for file in $(git diff --cached --name-only --diff-filter=AM); do
+  if git show ":$file" | grep -q -- "-----BEGIN [A-Z ]*PRIVATE KEY"; then
+    echo "pre-commit: $file contains a private key." >&2
+    exit 1
+  fi
+  if [ "$(git cat-file -s ":$file")" -gt 512000 ]; then
+    echo "pre-commit: $file is over 500 KB." >&2
+    exit 1
+  fi
+done
+
+# The app's own checks: format, lint, types and unit tests.
+if git diff --cached --name-only | grep -q '^browser/'; then
+  npm --prefix browser run check
+fi

@@ -1,7 +1,7 @@
 /**
  * A backup file of your settings and hall of fame. They're kept only on each device, so a
  * backup keeps them safe if the browser's data is cleared, and moves them to another device.
- * The current app writes the same file (src/achievement_world/backup.py), to move across.
+ * The retired Python app wrote the same file (its `export-backup` command), to move across.
  */
 import type { GameAchievement } from "./profile";
 import { cleanSettings, type Settings } from "./settings";
