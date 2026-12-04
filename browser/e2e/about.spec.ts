@@ -4,9 +4,11 @@ import { collectErrors, fakeMicrosoftAndXbox } from "./fakes";
 test("About and privacy is open to everyone, from the footer", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("/");
-  await expect(page.locator(".site-footer")).toContainText(
-    "Not affiliated with Microsoft or Xbox.",
+  // Said once on the sign-in page, in the notice its game art needs, not again below it.
+  await expect(page.locator(".landing-notice")).toContainText(
+    "not endorsed by or affiliated with Microsoft",
   );
+  await expect(page.locator(".site-footer")).not.toContainText("Not affiliated");
   await page.getByRole("link", { name: "About and privacy" }).click();
 
   await expect(page).toHaveURL(/\/about$/);
@@ -31,7 +33,9 @@ test("signed in, every page has the footer", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await expect(page.getByRole("heading", { name: "Your games", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "About and privacy" })).toBeVisible();
+  await expect(page.locator(".site-footer")).toContainText(
+    "Not affiliated with Microsoft or Xbox.",
+  );
   await page.getByRole("link", { name: "About and privacy" }).click();
   await expect(page.getByRole("heading", { name: "About and privacy" })).toBeVisible();
   await page.getByRole("link", { name: "Back" }).click();

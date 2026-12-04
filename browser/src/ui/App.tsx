@@ -507,7 +507,9 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
       <main class={landing ? undefined : "container"}>{content}</main>
       {path !== "/about" && state.kind !== "loading" && (
         <footer class="site-footer container muted">
-          Not affiliated with Microsoft or Xbox. <a href="/about">About and privacy</a>
+          {/* The sign-in page says so already, in the notice its game art needs. */}
+          {!landing && "Not affiliated with Microsoft or Xbox. "}
+          <a href="/about">About and privacy</a>
         </footer>
       )}
       <div class="toast" role="status" aria-live="polite" hidden={!toast}>
