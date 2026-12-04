@@ -151,3 +151,42 @@ test("your progress over time", async ({ page }) => {
   await expect(progress.locator(".chart-tooltip strong")).toHaveText("120");
   expect(errors).toEqual([]);
 });
+
+test("a card shows its achievement straight away, while the rest of the game loads", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await openProfile(page);
+  await expect(page.locator(".showcase .ach-card h3")).toHaveText(["Legendary", "First Steps"]);
+
+  // Hold back the game's full list, as a slow Xbox would.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/relay/achievements.xboxlive.com/**", async (route) => {
+    if (new URL(route.request().url()).searchParams.has("unlockedOnly")) return route.fallback();
+    await held;
+    await route.fallback();
+  });
+
+  await page
+    .locator(".showcase")
+    .getByRole("link", { name: /Legendary/ })
+    .click();
+  const row = page.locator("#achievement-2");
+  await expect(row).toHaveClass(/is-target/);
+  await expect(row).toBeInViewport();
+  await expect(page.getByText("Loading the rest of the achievements…")).toBeVisible();
+  await expect(page.locator(".achievement h3")).toHaveText(["Legendary", "First Steps"]);
+  await expect(page.getByRole("combobox", { name: "Sort achievements" })).toBeDisabled();
+  const before = await row.boundingBox();
+
+  release();
+  await expect(page.locator(".achievement")).toHaveCount(4);
+  await expect(page.getByText("Loading the rest of the achievements…")).toBeHidden();
+  await expect(page.getByRole("combobox", { name: "Sort achievements" })).toBeEnabled();
+  // The rest joined underneath: the achievement didn't move.
+  expect(await row.boundingBox()).toEqual(before);
+  expect(errors).toEqual([]);
+});

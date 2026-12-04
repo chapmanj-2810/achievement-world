@@ -127,6 +127,21 @@ export class Library {
   }
 
   /**
+   * The achievements you've unlocked in a game, if they're already on this device: no Xbox
+   * request. A card on the profile can show its achievement with these straight away while
+   * the game's full list loads. They come first on the game's page, so the rest can follow.
+   */
+  async keptUnlocked(title: Title): Promise<Achievement[] | undefined> {
+    const xuid = await this.session.savedXuid();
+    if (!xuid) return undefined;
+    for (const key of [ACHIEVEMENTS_KEY, UNLOCKED_KEY]) {
+      const kept = await this.keptAchievements(`${key}${title.titleId}`, title, xuid);
+      if (kept) return kept.value.filter((a) => a.isUnlocked);
+    }
+    return undefined;
+  }
+
+  /**
    * Just the achievements you've unlocked in a game, for the profile page. Taken from the
    * game's full list if that's kept; otherwise one smaller request, kept the same way.
    */

@@ -399,27 +399,41 @@ export type Loaded<T> =
 export function GamePage({
   title,
   loadAchievements,
+  loadKeptUnlocked,
   loadDetails,
   hallOfFame,
   showSecrets = false,
 }: {
   title: Title | undefined;
   loadAchievements: (title: Title) => Promise<Achievement[]>;
+  /** What's already on this device, to show while arriving at an achievement (see below). */
+  loadKeptUnlocked?: (title: Title) => Promise<Achievement[] | undefined>;
   loadDetails: (title: Title) => Promise<GameDetails>;
   hallOfFame: HallOfFameControls;
   showSecrets?: boolean;
 }) {
   const [achievements, setAchievements] = useState<Loaded<Achievement[]>>({ kind: "loading" });
+  // Arriving at an achievement from a card, the unlocked ones already on this device are
+  // shown (and scrolled to) while the full list loads from Xbox. Unlocked ones come first,
+  // so the locked ones then join underneath without moving anything above them.
+  const [early, setEarly] = useState<Achievement[]>();
   const [details, setDetails] = useState<GameDetails>();
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<AchievementSort>("default");
-  const target = useTargetAchievement(achievements.kind === "ready");
+  const target = useTargetAchievement(achievements.kind === "ready" || early !== undefined);
 
   useEffect(() => {
     if (!title) return;
     let current = true;
     setAchievements({ kind: "loading" });
+    setEarly(undefined);
     setDetails(undefined);
+    if (target && loadKeptUnlocked) {
+      loadKeptUnlocked(title).then(
+        (value) => current && value?.some((a) => a.id === target) && setEarly(value),
+        () => {}, // just a head start: the full list follows anyway
+      );
+    }
     loadAchievements(title).then(
       (value) => current && setAchievements({ kind: "ready", value }),
       (error: unknown) =>
@@ -436,7 +450,7 @@ export function GamePage({
     return () => {
       current = false;
     };
-  }, [title, loadAchievements, loadDetails]);
+  }, [title, target, loadAchievements, loadKeptUnlocked, loadDetails]);
 
   const back = (
     <a class="back" href="/">
@@ -454,16 +468,22 @@ export function GamePage({
   }
 
   const list = achievements.kind === "ready" ? achievements.value : undefined;
+  // Only the early ones, until the full list is here: shown as they come, with the controls
+  // waiting (but in place, so nothing moves when they're ready).
+  const partial = !list && achievements.kind === "loading" ? early : undefined;
   const shown = list
     ? sortAchievements(list, sort).filter(
         (a) => show === "all" || (show === "unlocked") === a.isUnlocked,
       )
-    : [];
+    : partial
+      ? sortForDisplay(partial)
+      : [];
+  const rows = list ?? partial;
   return (
     <>
       {back}
       <Hero title={title} details={details} achievements={list} />
-      {achievements.kind === "loading" && (
+      {achievements.kind === "loading" && !partial && (
         <p class="muted" aria-live="polite">
           Loading achievements…
         </p>
@@ -474,7 +494,7 @@ export function GamePage({
         </p>
       )}
       {list && list.length === 0 && <p class="empty">This game has no achievements.</p>}
-      {list && list.length > 0 && (
+      {rows && rows.length > 0 && (
         <>
           <div class="list-controls">
             {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, as in the current app */}
@@ -484,6 +504,7 @@ export function GamePage({
                   type="button"
                   key={value}
                   aria-pressed={show === value}
+                  disabled={!list}
                   onClick={() => setShow(value)}
                 >
                   {value[0]?.toUpperCase() + value.slice(1)}
@@ -493,6 +514,7 @@ export function GamePage({
             <Select>
               <select
                 aria-label="Sort achievements"
+                disabled={!list}
                 value={sort}
                 onChange={(event) => setSort(event.currentTarget.value as AchievementSort)}
               >
@@ -514,6 +536,11 @@ export function GamePage({
               />
             ))}
           </ul>
+          {partial && (
+            <p class="muted" aria-live="polite">
+              Loading the rest of the achievements…
+            </p>
+          )}
           <BackToTop />
         </>
       )}
