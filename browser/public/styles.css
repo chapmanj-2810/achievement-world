@@ -381,7 +381,7 @@ input[type="search"], select {
 @media (max-width: 600px) { .carousel { grid-auto-columns: 85%; } }
 
 .ach-card {
-  position: relative; scroll-snap-align: start; min-width: 0; min-height: 9.5rem;
+  position: relative; scroll-snap-align: start; min-width: 0;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
 }
 .ach-card:hover { border-color: var(--ink-2); }
@@ -394,6 +394,12 @@ input[type="search"], select {
 .ach-card-text h3 { font-size: 0.95rem; }
 .ach-card-text p { margin: 0; font-size: 0.85rem; }
 .ach-card-game { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ach-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
+@media (max-width: 600px) {
+  .ach-card-link { gap: 0.7rem; padding: 0.7rem; }
+  .ach-card-link img, .ach-card-link .icon-placeholder { width: 52px; height: 52px; }
+  .ach-card-text { gap: 0.15rem; }
+}
 
 /* Hall of fame */
 .heading-icon { color: var(--ultra-rare-ink); margin-right: 0.35em; vertical-align: -0.12em; }

@@ -130,7 +130,10 @@ export function AchievementCard({
         </div>
       )}
       <div class="ach-card-text">
-        <RarityBadge rarity={rarity(a)} />
+        <div class="ach-card-meta">
+          <Gamerscore value={a.gamerscore} />
+          <RarityBadge rarity={rarity(a)} />
+        </div>
         <h3>{a.name}</h3>
         <p class="muted ach-card-game">{entry.titleName}</p>
         {when
