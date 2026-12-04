@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import {
+  MS_SEARCH_URL,
+  STEAM_DETAILS_URL,
+  STEAM_SEARCH_URL,
+  WIKIPEDIA_API_URL,
+} from "../src/artwork";
 import { MicrosoftAuth, TOKENS_KEY } from "../src/auth/microsoft";
 import { XboxSession } from "../src/auth/xbox";
 import {
@@ -8,6 +14,7 @@ import {
   MIN_MARKETPLACE_BACKGROUND_BYTES,
 } from "../src/session";
 import { MemoryStore } from "../src/storage";
+import { relayUrl } from "../src/xbox/api";
 import { parseTitleHistory, type Title } from "../src/xbox/titles";
 import {
   fakeFetch,
@@ -27,6 +34,13 @@ const XBOX = `${SITE}/relay/achievements.xboxlive.com/users/xuid(2535)`;
 const DETAILS = `${SITE}/relay/titlehub.xboxlive.com/users/xuid(2535)/titles/titleid(`;
 const MARKETPLACE = `${SITE}/relay/download.xbox.com/content/images/`;
 const [HALO, NASCAR] = parseTitleHistory(TITLE_HISTORY) as [Title, Title];
+const STEAM_SEARCH = SITE + relayUrl(STEAM_SEARCH_URL);
+// Searching other stores and Wikipedia by name finds nothing, unless a test says otherwise.
+const NO_ARTWORK: Record<string, Route> = {
+  [SITE + relayUrl(MS_SEARCH_URL)]: () => json({ Payload: { SearchResults: [] } }),
+  [STEAM_SEARCH]: () => json({ items: [] }),
+  [WIKIPEDIA_API_URL]: () => json({ query: { pages: { "-1": { title: "x", missing: "" } } } }),
+};
 
 const modernAchievement = (id: string, achieved: boolean) => ({
   id,
@@ -51,13 +65,16 @@ async function setUp(routes: Record<string, Route>) {
     [TOKEN_URL]: () => tokenResponse(),
     [USER_AUTH_URL]: () => json({ Token: "user-token" }),
     [XSTS_URL]: () => xstsResponse(),
+    ...NO_ARTWORK,
     ...routes,
   });
   let time = NOW;
   const now = () => time;
   const session = new XboxSession(new MicrosoftAuth(store, fetcher, now), store, fetcher, now);
   const library = new Library(session, store, fetcher, now);
-  const relayed = () => fetcher.mock.calls.filter(([url]) => String(url).startsWith("/relay/"));
+  // Requests for Xbox's data and pictures (not the name search for artwork).
+  const relayed = () =>
+    fetcher.mock.calls.filter(([url]) => /^\/relay\/[^/]*xbox/.test(String(url)));
   return {
     store,
     fetcher,
@@ -176,6 +193,38 @@ describe("details", () => {
     }
   });
 
+  it("searches other stores by name when Xbox has no pictures of the game", async () => {
+    const { library } = await setUp({
+      [DETAILS]: listing(false),
+      [MARKETPLACE]: image(0, 404),
+      [STEAM_SEARCH]: () => json({ items: [{ id: 7, name: "NASCAR 09" }] }),
+      [SITE + relayUrl(STEAM_DETAILS_URL)]: () =>
+        json({
+          7: {
+            data: {
+              release_date: { date: "Jun 10, 2008" },
+              screenshots: [{ path_full: "https://shared.akamai.steamstatic.com/shot.jpg" }],
+            },
+          },
+        }),
+    });
+    expect((await library.details(NASCAR)).bannerUrl).toBe(
+      "https://shared.akamai.steamstatic.com/shot.jpg",
+    );
+  });
+
+  it("leave the banner out, and try again next time, if the name search couldn't finish", async () => {
+    const { library, store } = await setUp({
+      [DETAILS]: listing(false),
+      [STEAM_SEARCH]: () => new Response(null, { status: 503 }),
+    });
+    expect((await library.details(HALO)).bannerUrl).toBeUndefined();
+    const kept = await store.keys();
+    expect(kept.some((key) => key.startsWith("details:") || key.startsWith("artwork:"))).toBe(
+      false,
+    );
+  });
+
   it("are kept for a day", async () => {
     const { library, relayed, later } = await setUp({ [DETAILS]: listing(true) });
     await library.details(HALO);
@@ -198,13 +247,14 @@ describe("details", () => {
   });
 });
 
-it("signing out forgets every game's achievements and details too", async () => {
+it("signing out forgets every game's achievements, details and artwork too", async () => {
   const { library, store } = await setUp({
     [`${XBOX}/achievements`]: () => json({ achievements: [] }),
     [DETAILS]: () => json({ titles: [] }),
   });
   await library.achievements(HALO);
   await library.details(HALO);
+  expect((await store.keys()).some((key) => key.startsWith("artwork:"))).toBe(true);
   await store.set("settings", { keep: true }); // not tied to the sign-in
   await library.signOut();
   expect(await store.keys()).toEqual(["settings"]);
