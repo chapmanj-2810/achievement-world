@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { beginSignIn, MicrosoftAuth, TOKENS_KEY } from "../src/auth/microsoft";
 import { XBOX_KEY, XboxSession } from "../src/auth/xbox";
-import { FRESH_FOR_MS, Library, OVERVIEW_KEY, type Overview, startUp } from "../src/session";
+import { OfflineError } from "../src/errors";
+import {
+  FRESH_FOR_MS,
+  Library,
+  OFFLINE_MESSAGE,
+  OVERVIEW_KEY,
+  type Overview,
+  startUp,
+} from "../src/session";
 import { MemoryStore } from "../src/storage";
 import { gamerpic, relayUrl } from "../src/xbox/api";
 import {
@@ -120,6 +128,36 @@ describe("startUp", () => {
       message: "Your sign-in has run out. Please sign in again.",
     });
     expect(store.values.size).toBe(0);
+  });
+
+  it("opens with your saved games offline, even once the sign-in needs renewing", async () => {
+    let online = true;
+    const offline = (route: () => Response) => () => {
+      if (!online) throw new OfflineError();
+      return route();
+    };
+    const { store, start, later } = setUp({
+      [TOKEN_URL]: offline(() => tokenResponse()),
+      [USER_AUTH_URL]: offline(() => json({ Token: "user-token" })),
+      [XSTS_URL]: offline(() => xstsResponse()),
+    });
+    await signedIn(store);
+    const first = overviewOf(await start());
+    online = false;
+    later(2 * 24 * 60 * 60 * 1000); // both sign-ins have run out
+    expect(overviewOf(await start())).toEqual(first);
+    expect(await store.get(TOKENS_KEY)).toBeDefined();
+  });
+
+  it("says so when you're offline with nothing saved", async () => {
+    const { store, start } = setUp({
+      [RELAY_PROFILE]: () => {
+        throw new OfflineError();
+      },
+    });
+    await signedIn(store);
+    expect(await start()).toEqual({ kind: "failed", message: OFFLINE_MESSAGE });
+    expect(await store.get(TOKENS_KEY)).toBeDefined();
   });
 
   it("reports other failures without signing you out", async () => {

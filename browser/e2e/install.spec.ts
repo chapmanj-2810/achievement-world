@@ -1,0 +1,97 @@
+import { expect, type Page, test } from "@playwright/test";
+import { collectErrors, fakeMicrosoftAndXbox } from "./fakes";
+
+test("can be added to a home screen", async ({ request }) => {
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  expect(manifest).toMatchObject({
+    name: "Achievement World",
+    short_name: "Achievements",
+    start_url: "/",
+    display: "standalone",
+  });
+  for (const icon of [...manifest.icons, { src: "/apple-touch-icon.png" }]) {
+    const response = await request.get(icon.src);
+    expect(response.headers()["content-type"]).toBe("image/png");
+  }
+});
+
+test.describe("offline", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  async function savedForOffline(page: Page) {
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const keys = await (await caches.open("shell")).keys();
+          return keys.some((k) => new URL(k.url).pathname.startsWith("/assets/"));
+        }),
+      )
+      .toBe(true);
+  }
+
+  test("the app itself opens without a connection", async ({ page, context }) => {
+    await page.goto("/");
+    await savedForOffline(page);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in with Microsoft" })).toBeDisabled();
+    await expect(
+      page.getByText("You're offline. Connect to the internet to sign in."),
+    ).toBeVisible();
+    await context.setOffline(false);
+    await expect(page.getByRole("button", { name: "Sign in with Microsoft" })).toBeEnabled();
+  });
+
+  test("what you've seen still opens without a connection", async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    // Playwright can't fake Microsoft and Xbox for a page a service worker looks after in
+    // Safari's engine, so this one runs in Chrome. The app itself opens offline in both.
+    test.skip(browserName === "webkit", "Fakes can't reach a service worker's page in WebKit");
+    const errors = collectErrors(page);
+    await fakeMicrosoftAndXbox(context);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+    await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+    await savedForOffline(page);
+    await page.getByRole("link", { name: /Halo Infinite/ }).click();
+    await expect(page.locator(".achievement", { hasText: "Legendary" })).toBeVisible();
+
+    await context.setOffline(true);
+    await context.unrouteAll(); // the fake Xbox would still answer
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Halo Infinite" })).toBeVisible();
+    await expect(page.locator(".achievement", { hasText: "Legendary" })).toBeVisible();
+    await expect(page.locator(".offline-note")).toContainText(
+      "You're offline. Showing what's saved on this device, from",
+    );
+    await expect(page.getByRole("button", { name: "Refresh" })).toBeDisabled();
+
+    // A game you haven't opened isn't there yet, and says why.
+    await page.getByRole("link", { name: "All games" }).click();
+    await page.getByRole("link", { name: /Gears of War/ }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "You're offline, and this game hasn't been opened on this device yet.",
+    );
+    // Your profile and settings are on the device.
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Profile" })
+      .click();
+    await expect(page.getByRole("heading", { name: "Hall of fame" })).toBeVisible();
+
+    await context.setOffline(false);
+    await expect(page.locator(".offline-note")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Refresh" })).toBeEnabled();
+    // Only the expected failures: requests that couldn't get through while offline.
+    expect(
+      errors.filter(
+        (e) => !/ERR_INTERNET_DISCONNECTED|Failed to load resource|network|Load failed/i.test(e),
+      ),
+    ).toEqual([]);
+  });
+});

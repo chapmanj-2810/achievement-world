@@ -6,7 +6,8 @@ import { ARTWORK_KEY, ArtworkFinder } from "./artwork";
 import { isSignInRedirect } from "./auth/microsoft";
 import type { XboxSession } from "./auth/xbox";
 import { type Backup, BackupError, makeBackup } from "./backup";
-import { SignInError, XboxApiError } from "./errors";
+import { OfflineError, SignInError, XboxApiError } from "./errors";
+import { connected } from "./network";
 import { type GameAchievement, HallOfFame, hasUnlocks, rarest } from "./profile";
 import { loadSettings, parseMonth, type Settings, saveSettings } from "./settings";
 import type { Store } from "./storage";
@@ -35,6 +36,8 @@ export const SCREENSHOT_WIDTH = 1600; // px: about twice the banner's height-cro
 // Skyrim's, black but for a small logo, is 16 KB: anything this small isn't worth showing.
 export const MIN_MARKETPLACE_BACKGROUND_BYTES = 30_000;
 export const EXPIRED_MESSAGE = "Your sign-in has run out. Please sign in again.";
+export const OFFLINE_MESSAGE =
+  "You're offline, and nothing is saved on this device yet. Connect to the internet and try again.";
 
 interface Kept<T> {
   xuid: string;
@@ -87,7 +90,7 @@ export class Library {
   constructor(
     readonly session: XboxSession,
     private readonly store: Store,
-    private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
+    private readonly fetcher: typeof fetch = connected,
     private readonly now: () => number = Date.now,
     private readonly artwork = new ArtworkFinder(store, fetcher, now),
   ) {}
@@ -117,14 +120,10 @@ export class Library {
   }
 
   /** Every achievement in a game, kept until the game's progress changes (or for a day). */
-  async achievements(title: Title): Promise<Achievement[]> {
-    const { api, xuid } = await this.api();
-    const key = `${ACHIEVEMENTS_KEY}${title.titleId}`;
-    const kept = await this.keptAchievements(key, title, xuid);
-    if (kept) return kept;
-    const achievements = await api.achievements(title);
-    await this.keepAchievements(key, title, xuid, achievements);
-    return achievements;
+  achievements(title: Title): Promise<Achievement[]> {
+    return this.keptOrFetched(`${ACHIEVEMENTS_KEY}${title.titleId}`, title, (api) =>
+      api.achievements(title),
+    );
   }
 
   /**
@@ -132,10 +131,15 @@ export class Library {
    * game's full list if that's kept; otherwise one smaller request, kept the same way.
    */
   async unlocked(title: Title): Promise<Achievement[]> {
-    const { xuid } = await this.api();
+    const xuid = await this.xuid();
     const all = await this.keptAchievements(`${ACHIEVEMENTS_KEY}${title.titleId}`, title, xuid);
-    if (all) return all.filter((a) => a.isUnlocked);
-    return this.inUnlockOrder(title);
+    if (all?.fresh) return all.value.filter((a) => a.isUnlocked);
+    try {
+      return await this.inUnlockOrder(title);
+    } catch (error) {
+      if (all && error instanceof OfflineError) return all.value.filter((a) => a.isUnlocked);
+      throw error;
+    }
   }
 
   /**
@@ -148,14 +152,9 @@ export class Library {
     const key = `${UNLOCKED_KEY}${title.titleId}`;
     let pending = this.loading.get(key);
     if (!pending) {
-      pending = (async () => {
-        const { api, xuid } = await this.api();
-        const kept = await this.keptAchievements(key, title, xuid);
-        if (kept) return kept;
-        const unlocked = await api.unlockedAchievements(title);
-        await this.keepAchievements(key, title, xuid, unlocked);
-        return unlocked;
-      })().finally(() => this.loading.delete(key));
+      pending = this.keptOrFetched(key, title, (api) => api.unlockedAchievements(title)).finally(
+        () => this.loading.delete(key),
+      );
       this.loading.set(key, pending);
     }
     return pending;
@@ -166,7 +165,7 @@ export class Library {
    * game (a few at a time); after that they're kept. Games Xbox can't load are left out.
    */
   async rarest(titles: readonly Title[]): Promise<GameAchievement[]> {
-    await this.api(); // fail once, clearly, if you need to sign in again
+    await this.checkSignIn();
     const played = titles.filter(hasUnlocks);
     const unlocked = await inBatches(played, PARALLEL_GAMES, (title) =>
       this.unlocked(title).catch(() => []),
@@ -180,7 +179,7 @@ export class Library {
    * Games Xbox can't load are left out, and counted.
    */
   async progress(titles: readonly Title[]): Promise<Progress> {
-    await this.api(); // fail once, clearly, if you need to sign in again
+    await this.checkSignIn();
     const firstXbox = parseMonth((await this.settings()).firstXbox);
     const played = titles.filter(hasUnlocks);
     const lists = await inBatches(played, PARALLEL_GAMES, (title) =>
@@ -209,7 +208,7 @@ export class Library {
 
   /** Your settings and hall of fame, to save as a file. */
   async backup(): Promise<Backup> {
-    const { xuid } = await this.api();
+    const xuid = await this.xuid();
     const gamertag = (await this.saved(xuid))?.profile.gamertag ?? "";
     const hall = new HallOfFame(this.store, xuid);
     return makeBackup(xuid, gamertag, await this.settings(), await hall.entries(), this.now());
@@ -220,7 +219,7 @@ export class Library {
    * A hall of fame belongs to one Xbox account, so a backup only restores to that account.
    */
   async restore(backup: Backup): Promise<Restored> {
-    const { xuid } = await this.api();
+    const xuid = await this.xuid();
     if (backup.xuid !== xuid) {
       const whose = backup.gamertag ? `${backup.gamertag}'s` : "a different";
       throw new BackupError(
@@ -236,21 +235,38 @@ export class Library {
 
   /** Your hall of fame. */
   async hallOfFame(): Promise<HallOfFame> {
-    const { xuid } = await this.api();
-    return new HallOfFame(this.store, xuid);
+    return new HallOfFame(this.store, await this.xuid());
   }
 
+  /** A game's kept achievements, if they're still for its progress; `fresh` if under a day old. */
   private async keptAchievements(
     key: string,
     title: Title,
     xuid: string,
-  ): Promise<Achievement[] | undefined> {
+  ): Promise<{ value: Achievement[]; fresh: boolean } | undefined> {
     const kept = await this.store.get<Kept<Achievement[]>>(key);
-    const valid =
-      kept?.xuid === xuid &&
-      kept.progress === progressOf(title) &&
-      this.now() - kept.fetchedAt < ACHIEVEMENTS_FOR_MS;
-    return valid ? kept.value : undefined;
+    if (kept?.xuid !== xuid || kept.progress !== progressOf(title)) return undefined;
+    return { value: kept.value, fresh: this.now() - kept.fetchedAt < ACHIEVEMENTS_FOR_MS };
+  }
+
+  /** The kept copy if it's fresh; otherwise a new one from Xbox, or the old copy offline. */
+  private async keptOrFetched(
+    key: string,
+    title: Title,
+    fetch: (api: XboxApi) => Promise<Achievement[]>,
+  ): Promise<Achievement[]> {
+    const xuid = await this.xuid();
+    const kept = await this.keptAchievements(key, title, xuid);
+    if (kept?.fresh) return kept.value;
+    try {
+      const { api } = await this.api();
+      const value = await fetch(api);
+      await this.keepAchievements(key, title, xuid, value);
+      return value;
+    } catch (error) {
+      if (kept && error instanceof OfflineError) return kept.value;
+      throw error;
+    }
   }
 
   private async keepAchievements(
@@ -275,15 +291,22 @@ export class Library {
    */
   async details(title: Title): Promise<GameDetails> {
     const key = `${DETAILS_KEY}${title.titleId}`;
-    let connection: { api: XboxApi; xuid: string };
+    const none = { description: undefined, bannerUrl: undefined };
+    let xuid: string;
     try {
-      connection = await this.api();
+      xuid = await this.xuid();
     } catch {
-      return { description: undefined, bannerUrl: undefined };
+      return none;
     }
-    const { api, xuid } = connection;
-    const kept = await this.store.get<Kept<GameDetails>>(key);
-    if (kept?.xuid === xuid && this.now() - kept.fetchedAt < DETAILS_FOR_MS) return kept.value;
+    const stored = await this.store.get<Kept<GameDetails>>(key);
+    const kept = stored?.xuid === xuid ? stored : undefined;
+    if (kept && this.now() - kept.fetchedAt < DETAILS_FOR_MS) return kept.value;
+    let api: XboxApi;
+    try {
+      ({ api } = await this.api());
+    } catch {
+      return kept?.value ?? none; // offline, say: the older copy will do
+    }
 
     let complete = true;
     let store: TitleDetails = { description: undefined, screenshotUrl: undefined };
@@ -312,6 +335,7 @@ export class Library {
       }
     }
     const details = { description: store.description, bannerUrl };
+    if (!complete && kept) return kept.value; // the older copy was complete
     if (complete) {
       await this.store.set(key, {
         xuid,
@@ -327,6 +351,20 @@ export class Library {
     if (response.status === 404) return false;
     if (!response.ok) throw new Error(`Image check failed (${response.status}).`);
     return (await response.blob()).size >= MIN_MARKETPLACE_BACKGROUND_BYTES;
+  }
+
+  /** Whose data to use: the signed-in account, without needing a connection. */
+  private async xuid(): Promise<string> {
+    return (await this.session.savedXuid()) ?? (await this.api()).xuid;
+  }
+
+  /** Fails once, clearly, if you need to sign in again. Offline, what's kept is used. */
+  private async checkSignIn(): Promise<void> {
+    try {
+      await this.api();
+    } catch (error) {
+      if (!(error instanceof OfflineError)) throw error;
+    }
   }
 
   private async api(): Promise<{ api: XboxApi; xuid: string }> {
@@ -379,6 +417,10 @@ export async function startUp({
     if (isSignInRedirect(query)) {
       await library.session.microsoft.finishSignIn(query, redirectUri, sessionStorage);
     }
+    // Your saved games show straight away, even offline; App refreshes them if they're old.
+    const known = await library.session.savedXuid();
+    const kept = known ? await library.saved(known) : undefined;
+    if (kept) return { kind: "signed-in", overview: kept };
     const credentials = await library.session.credentials();
     if (!credentials) return { kind: "signed-out" };
     const saved = await library.saved(credentials.xuid);
@@ -402,6 +444,7 @@ export async function explain(
     await library.signOut();
     return { kind: "signed-out", message: error.message };
   }
+  if (error instanceof OfflineError) return { kind: "failed", message: OFFLINE_MESSAGE };
   if (error instanceof XboxApiError && error.status === 401) {
     await library.signOut();
     return { kind: "signed-out", message: EXPIRED_MESSAGE };

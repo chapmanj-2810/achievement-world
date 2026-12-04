@@ -1,5 +1,6 @@
 /** A game's page: its banner and progress, then every achievement. */
 import { useEffect, useLayoutEffect, useState } from "preact/hooks";
+import { OfflineError } from "../errors";
 import type { GameDetails } from "../session";
 import { type Achievement, formatPercent, rarity, sortForDisplay } from "../xbox/achievements";
 import { art, playOn, type Title } from "../xbox/titles";
@@ -363,7 +364,10 @@ export function GamePage({
         current &&
         setAchievements({
           kind: "failed",
-          message: error instanceof Error ? error.message : String(error),
+          message:
+            error instanceof OfflineError
+              ? "You're offline, and this game hasn't been opened on this device yet."
+              : `Couldn't load this game's achievements: ${error instanceof Error ? error.message : String(error)} Try Refresh.`,
         }),
     );
     loadDetails(title).then((value) => current && setDetails(value));
@@ -404,7 +408,7 @@ export function GamePage({
       )}
       {achievements.kind === "failed" && (
         <p class="error" role="alert">
-          Couldn't load this game's achievements: {achievements.message} Try Refresh.
+          {achievements.message}
         </p>
       )}
       {list && list.length === 0 && <p class="empty">This game has no achievements.</p>}

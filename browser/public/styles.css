@@ -421,6 +421,15 @@ button.picker-row:hover { border-color: var(--ink-2); }
 .picker-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4em; font-size: 0.85rem; padding: 0.3rem 0.65rem; }
 .picker-game { font-size: 1rem; }
 
+/* Offline: what's showing is what was saved. */
+img.is-missing { visibility: hidden; }
+.offline-note {
+  display: flex; align-items: center; justify-content: center; gap: 0.5em; margin: 0;
+  padding: 0.5rem 1rem; font-size: 0.875rem; text-align: center;
+  background: var(--page); border-bottom: 1px solid var(--border); color: var(--ink-2);
+}
+.offline-note .icon { flex-shrink: 0; }
+
 /* Toast: confirms hall of fame changes. */
 .toast {
   position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 20;

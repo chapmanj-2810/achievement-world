@@ -1,6 +1,7 @@
 /** Reading Xbox data. Every request goes through the relay (see functions/relay). */
 import type { XboxCredentials } from "../auth/xbox";
 import { XboxApiError } from "../errors";
+import { connected } from "../network";
 import {
   ACHIEVEMENTS_URL,
   type Achievement,
@@ -51,7 +52,7 @@ export function gamerpic(url: string | undefined): string | undefined {
 export class XboxApi {
   constructor(
     private readonly credentials: XboxCredentials,
-    private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
+    private readonly fetcher: typeof fetch = connected,
   ) {}
 
   async profile(): Promise<Profile> {

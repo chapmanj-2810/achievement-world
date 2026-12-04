@@ -9,7 +9,8 @@
  *    browser apps refresh for 24 hours; after that you sign in again.
  */
 import { AUTHORITY, CLIENT_ID, SCOPE } from "../config";
-import { SignInError } from "../errors";
+import { SignInError, signInFailure } from "../errors";
+import { connected } from "../network";
 import type { Store } from "../storage";
 
 type SessionStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -75,7 +76,7 @@ export function isSignInRedirect(query: URLSearchParams): boolean {
 export class MicrosoftAuth {
   constructor(
     private readonly store: Store,
-    private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
+    private readonly fetcher: typeof fetch = connected,
     private readonly now: () => number = Date.now,
   ) {}
 
@@ -117,7 +118,9 @@ export class MicrosoftAuth {
         refresh_token: tokens.refreshToken,
       });
       return refreshed.accessToken;
-    } catch {
+    } catch (error) {
+      // Offline, or Microsoft's own trouble: you're still signed in, so try again later.
+      if (!(error instanceof SignInError)) throw error;
       await this.signOut(); // The refresh token has run out or been revoked.
       return null;
     }
@@ -137,7 +140,8 @@ export class MicrosoftAuth {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: CLIENT_ID, scope: SCOPE, ...form }),
     });
-    if (!response.ok) throw new SignInError(`Microsoft sign-in failed (${response.status}).`);
+    if (!response.ok)
+      throw signInFailure(`Microsoft sign-in failed (${response.status}).`, response.status);
     const body = (await response.json()) as TokenResponse;
     if (!body.refresh_token) throw new SignInError("Microsoft didn't return a refresh token.");
     const tokens: MicrosoftTokens = {
