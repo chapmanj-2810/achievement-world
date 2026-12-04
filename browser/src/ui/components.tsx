@@ -7,10 +7,13 @@ import { playOn, type Title } from "../xbox/titles";
 
 const numbers = new Intl.NumberFormat("en-GB");
 const dates = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+const months = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric" });
 
 export const formatNumber = (n: number) => numbers.format(n);
 /** "03 Dec 2026". */
 export const formatDate = (iso: string) => dates.format(new Date(iso));
+/** "Dec 2026": short enough for a game tile. */
+export const formatMonth = (iso: string) => months.format(new Date(iso));
 
 /** A line icon from icons.svg. Decorative unless given a label for screen readers. */
 export function Icon({

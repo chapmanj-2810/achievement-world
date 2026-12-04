@@ -19,7 +19,7 @@ test("your games, with search, filters and sorting", async ({ page }) => {
   const halo = page.locator(".game-card", { hasText: "Halo Infinite" });
   await expect(halo).toContainText("25%");
   await expect(halo).toContainText("250 / 1,000");
-  await expect(halo).toContainText("01 Dec 2026");
+  await expect(halo).toContainText("Played Dec 2026");
   await expect(page.locator(".game-card", { hasText: "Gears of War" })).toContainText("Completed");
   await expect(page.getByRole("img", { name: "Mythic" })).toHaveCount(1);
 
@@ -117,4 +117,80 @@ test("a failed refresh keeps your games and says so", async ({ page }) => {
     "Couldn't refresh: Xbox Live request failed (503).",
   );
   await expect(page.getByText("3 games")).toBeVisible();
+});
+
+test("tiles line up, however long a game's name", async ({ page }) => {
+  const errors = collectErrors(page);
+  const tile = (titleId: string, name: string, done: boolean) => ({
+    titleId,
+    name,
+    displayImage: `http://store-images.s-microsoft.com/image/${titleId}`,
+    devices: ["Xbox360"],
+    achievement: {
+      sourceVersion: 1,
+      totalGamerscore: 1000,
+      currentGamerscore: done ? 1000 : 300,
+      progressPercentage: done ? 100 : 30,
+    },
+    titleHistory: { lastTimePlayed: "2026-11-15T20:00:00Z" },
+  });
+  const long = "A Very Long Game Name That Goes On And On, Part Two: The Sequel Edition";
+  const games = [
+    tile("11", "Short", false),
+    tile("12", long, true),
+    tile("13", "Middling Length Name Here", false),
+    tile("14", "Done", true),
+    tile("15", "Another Rather Long Game Name", false),
+    tile("16", "Six", false),
+  ];
+  await fakeMicrosoftAndXbox(page);
+  await page.route("**/relay/titlehub.xboxlive.com/**/titlehistory/**", (route) =>
+    route.fulfill({ json: { titles: games } }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await expect(page.locator(".game-card")).toHaveCount(6);
+
+  // A long name is cut to two lines, with the full name kept for hovering.
+  const longTitle = page.locator(".game-card h3", { hasText: "A Very Long" });
+  await expect(longTitle).toHaveAttribute("title", long);
+  const lines = await longTitle.evaluate(
+    (h) => h.clientHeight / parseFloat(getComputedStyle(h).lineHeight),
+  );
+  expect(Math.round(lines)).toBe(2);
+
+  // The details say when you last played: the month, in full (never cut off).
+  const meta = page.locator(".game-card-meta").first();
+  await expect(meta).toContainText("Played Nov 2026");
+  expect(await meta.evaluate((m) => m.scrollWidth <= m.clientWidth)).toBe(true);
+
+  // A completed game has a full bar, like any other tile.
+  await expect(page.locator(".game-card .meter")).toHaveCount(6);
+  await expect(
+    page.locator(".game-card", { hasText: "Done" }).getByRole("progressbar"),
+  ).toHaveAttribute("value", "100");
+
+  // Across each row of tiles, every part starts at the same height, and the figures
+  // (which can wrap on a narrow tile) share a bottom line.
+  const parts = await page.locator(".game-card").evaluateAll((cards) =>
+    cards.map((card) => {
+      const box = (part: string) => card.querySelector(part)?.getBoundingClientRect();
+      return {
+        row: Math.round(card.getBoundingClientRect().top),
+        edges: [
+          box("h3")?.top,
+          box(".game-card-meta")?.top,
+          box(".meter")?.top,
+          box(".figures")?.bottom,
+        ].map((edge) => edge ?? -1),
+      };
+    }),
+  );
+  for (const { row, edges } of parts) {
+    const first = parts.find((p) => p.row === row);
+    edges.forEach((edge, i) => {
+      expect(Math.abs(edge - (first?.edges[i] ?? 0))).toBeLessThan(1);
+    });
+  }
+  expect(errors).toEqual([]);
 });
