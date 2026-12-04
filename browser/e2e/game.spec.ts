@@ -66,7 +66,10 @@ test("an Xbox 360 game that's no longer sold", async ({ page }) => {
     "src",
     "/relay/download.xbox.com/content/images/66acd000-77fe-1000-9115-d80245410879/1033/background.jpg",
   );
-  await expect(page.getByText("Not backward compatible: you'll need an Xbox 360")).toBeVisible();
+  // Said once, in the badges beside the platform.
+  const hero = page.locator(".game-hero");
+  await expect(hero.getByText("Not backward compatible")).toHaveCount(1);
+  await expect(hero.locator(".badge-360-only")).toHaveAttribute("title", "Needs an Xbox 360");
   // Unlocked offline: Xbox doesn't know when.
   await expect(page.locator(".achievement", { hasText: "Rookie" })).toContainText("Unlocked");
   await expect(page.locator(".achievement", { hasText: "Champion" })).toContainText("Locked");
@@ -110,6 +113,9 @@ test("a game Xbox has no pictures of gets art found by name", async ({ page }) =
   // No store listing and a nearly empty Marketplace background, so Steam's screenshot.
   await expect(page.locator(".hero-backdrop")).toHaveAttribute("src", STEAM_SHOT);
   await expect(page.locator(".hero-backdrop")).not.toHaveClass(/hero-backdrop-blur/);
+  // A backward compatible Xbox 360 game says so once, in the badge.
+  await expect(page.locator(".game-hero").getByText(/backward compatible/i)).toHaveCount(1);
+  await expect(page.locator(".game-hero .badge-bc")).toHaveText("Backward compatible");
   expect(errors).toEqual([]);
 });
 

@@ -288,7 +288,6 @@ function Hero({
 }) {
   const boxArt = art(title.imageUrl, GAME_ART_WIDTH);
   const backdrop = details?.bannerUrl ?? (details ? boxArt : undefined);
-  const where = playOn(title);
   // Until the achievements arrive, the figures come from the game list.
   const unlocked = achievements?.filter((a) => a.isUnlocked);
   const count = achievements ? achievements.length : title.totalAchievements;
@@ -351,18 +350,6 @@ function Hero({
             {total ? ` / ${formatNumber(total)}` : ""}
           </span>
         </p>
-        {title.generation === "xbox360" && where === "series" && (
-          <p class="console-note">
-            <Icon name="check" />
-            Backward compatible: plays on Xbox Series X|S and Xbox One.
-          </p>
-        )}
-        {where === "xbox360" && (
-          <p class="console-note">
-            <Icon name="cross" />
-            Not backward compatible: you'll need an Xbox 360 to play this.
-          </p>
-        )}
       </div>
     </section>
   );
