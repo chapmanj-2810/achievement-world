@@ -1,5 +1,5 @@
 /** A game's page: its banner and progress, then every achievement. */
-import { useEffect, useLayoutEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { OfflineError } from "../errors";
 import type { GameDetails } from "../session";
 import { type Achievement, formatPercent, rarity, sortForDisplay } from "../xbox/achievements";
@@ -23,7 +23,7 @@ export const GAME_ART_WIDTH = 800; // px: about twice the size shown
 type Show = "all" | "unlocked" | "locked";
 type AchievementSort = "default" | "rarest" | "common";
 
-/** Unlocked first (the default), or by how many gamers unlocked each; those without go last. */
+/** Recently unlocked (the default), or by how many gamers unlocked each; those without go last. */
 export function sortAchievements(
   achievements: readonly Achievement[],
   sort: AchievementSort,
@@ -121,7 +121,7 @@ function SecretRow({ achievement }: { achievement: Achievement }) {
         ) : (
           <div>
             <h3>Secret achievement</h3>
-            <p class="muted">Hidden to avoid spoilers. Click to reveal.</p>
+            <p class="muted">Hidden to avoid spoilers.</p>
           </div>
         )}
         <RarityLine achievement={achievement} />
@@ -213,6 +213,68 @@ function useTargetAchievement(ready: boolean): string | undefined {
   return target;
 }
 
+/**
+ * The game's description. On phones a long one is cut to a few lines (see styles.css), with
+ * a button to show the rest; the button only appears when something is actually cut.
+ */
+function Description({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const paragraph = ref.current;
+    if (!paragraph || expanded) return;
+    const measure = () => setCut(paragraph.scrollHeight > paragraph.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(paragraph);
+    return () => observer.disconnect();
+  }, [expanded]);
+  return (
+    <div class="game-description-block">
+      <p id="game-description" ref={ref} class={`game-description${expanded ? "" : " is-clamped"}`}>
+        {text}
+      </p>
+      {(cut || expanded) && (
+        <button
+          type="button"
+          class="text-button"
+          aria-expanded={expanded}
+          aria-controls="game-description"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Far down a long list on a phone: a button back to the top (shown by styles.css). */
+function BackToTop() {
+  const [far, setFar] = useState(false);
+  useEffect(() => {
+    const check = () => setFar(window.scrollY > window.innerHeight * 1.5);
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    return () => window.removeEventListener("scroll", check);
+  }, []);
+  return (
+    <button
+      type="button"
+      class="back-to-top"
+      hidden={!far}
+      onClick={() => {
+        const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        window.scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
+      }}
+    >
+      <Icon name="arrow-up" />
+      <span class="visually-hidden">Back to the top</span>
+    </button>
+  );
+}
+
 function Hero({
   title,
   details,
@@ -255,7 +317,7 @@ function Hero({
       )}
       <div class="game-hero-info">
         <h1>{title.name}</h1>
-        {details?.description && <p class="game-description">{details.description}</p>}
+        {details?.description && <Description text={details.description} />}
         <div class="game-card-meta">
           <Platform title={title} />
           {title.isMythic && (
@@ -434,7 +496,7 @@ export function GamePage({
                 value={sort}
                 onChange={(event) => setSort(event.currentTarget.value as AchievementSort)}
               >
-                <option value="default">Unlocked first</option>
+                <option value="default">Recently unlocked</option>
                 <option value="rarest">Rarest first</option>
                 <option value="common">Most common first</option>
               </select>
@@ -452,6 +514,7 @@ export function GamePage({
               />
             ))}
           </ul>
+          <BackToTop />
         </>
       )}
     </>
