@@ -22,6 +22,13 @@ const MARKETPLACE_IMAGES = {
   path: /^\/content\/images\/[\w./-]+\.(jpg|png)$/,
 };
 const IMAGE_CACHE = "public, max-age=604800"; // a week
+// Public searches for cover art that don't let other websites read their answers. Nothing
+// is sent with them; only their JSON answers come back, and browsers may keep those a day.
+const PUBLIC_SEARCHES: Record<string, RegExp> = {
+  "storeedgefd.dsx.mp.microsoft.com": /^\/v9\.0\/search$/,
+  "store.steampowered.com": /^\/api\/(?:storesearch|appdetails)\/?$/,
+};
+const SEARCH_CACHE = "public, max-age=86400"; // a day
 const FORWARDED_REQUEST_HEADERS = [
   "accept",
   "accept-language",
@@ -49,6 +56,9 @@ export async function relay(request: Request, fetcher: typeof fetch = fetch): Pr
   const host = slash < 0 ? rest : rest.slice(0, slash);
   const path = slash < 0 ? "/" : rest.slice(slash);
   if (host === MARKETPLACE_IMAGES.host) return marketplaceImage(request, path, fetcher);
+  const search = PUBLIC_SEARCHES[host];
+  if (search)
+    return publicSearch(request, `${host}${path}`, search.test(path), url.search, fetcher);
   if (!XBOX_DATA.test(host)) return refuse(400, "The relay can't reach that service.");
 
   const headers = new Headers();
@@ -87,6 +97,35 @@ async function marketplaceImage(
   return new Response(upstream.body, {
     headers: { "Content-Type": type, "Cache-Control": IMAGE_CACHE },
   });
+}
+
+async function publicSearch(
+  request: Request,
+  target: string,
+  allowed: boolean,
+  query: string,
+  fetcher: typeof fetch,
+): Promise<Response> {
+  if (request.method !== "GET" || !allowed)
+    return refuse(400, "The relay can't reach that service.");
+  const upstream = await fetcher(`https://${target}${query}`, {
+    headers: { accept: "application/json" },
+    redirect: "manual",
+  });
+  const headers = new Headers({ "X-Content-Type-Options": "nosniff" });
+  const wait = upstream.headers.get("retry-after");
+  if (wait) headers.set("Retry-After", wait);
+  if (!upstream.ok) {
+    headers.set("Cache-Control", "no-store");
+    return new Response(null, { status: upstream.status, headers });
+  }
+  // Only JSON comes back, so nothing else can ever be served from this site.
+  if (!(upstream.headers.get("content-type") ?? "").includes("json")) {
+    return refuse(502, "That service didn't answer with data.");
+  }
+  headers.set("Content-Type", "application/json");
+  headers.set("Cache-Control", SEARCH_CACHE);
+  return new Response(upstream.body, { headers });
 }
 
 export const onRequest = (context: { request: Request }): Promise<Response> =>

@@ -141,4 +141,68 @@ describe("relay", () => {
       );
     });
   });
+
+  describe("searches for cover art", () => {
+    const STEAM = "/relay/store.steampowered.com/api/storesearch/?term=l.a.%20noire&cc=gb";
+    const MS = "/relay/storeedgefd.dsx.mp.microsoft.com/v9.0/search?query=skyrim";
+
+    it("sends nothing from the browser, and returns only the JSON answer", async () => {
+      const upstream = fakeUpstream('{"items":[]}', {
+        headers: { "Content-Type": "application/json; charset=utf-8", "Set-Cookie": "t=1" },
+      });
+      const response = await relay(
+        request(STEAM, {
+          headers: {
+            Authorization: "XBL3.0 x=hash;token",
+            Cookie: "secret=1",
+            "Sec-Fetch-Site": "same-origin",
+          },
+        }),
+        upstream,
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ items: [] });
+      expect([...response.headers.keys()].sort()).toEqual([
+        "cache-control",
+        "content-type",
+        "x-content-type-options",
+      ]);
+      expect(response.headers.get("cache-control")).toBe("public, max-age=86400");
+      const [url, init] = upstream.mock.calls[0] ?? [];
+      expect(url).toBe("https://store.steampowered.com/api/storesearch/?term=l.a.%20noire&cc=gb");
+      expect(new Headers(init?.headers).get("authorization")).toBeNull();
+      expect([...new Headers(init?.headers).keys()]).toEqual(["accept"]);
+    });
+
+    it("reaches Microsoft Store search and Steam's game details too", async () => {
+      const upstream = fakeUpstream("{}", { headers: { "Content-Type": "application/json" } });
+      for (const path of [MS, "/relay/store.steampowered.com/api/appdetails?appids=110800"]) {
+        expect((await relay(request(path), upstream)).status).toBe(200);
+      }
+    });
+
+    it("refuses anything but the searches, and anything but JSON", async () => {
+      const upstream = fakeUpstream("<html>", { headers: { "Content-Type": "text/html" } });
+      expect((await relay(request(STEAM), upstream)).status).toBe(502);
+      for (const path of [
+        "/relay/store.steampowered.com/login/",
+        "/relay/store.steampowered.com/api/storesearch/../../account",
+        "/relay/storeedgefd.dsx.mp.microsoft.com/v9.0/pages/x",
+        "/relay/steamcommunity.com/api/storesearch/",
+      ]) {
+        expect((await relay(request(path), upstream)).status).toBe(400);
+      }
+      const post = request(STEAM, { method: "POST", body: "x" });
+      expect((await relay(post, upstream)).status).toBe(400);
+    });
+
+    it("passes on being asked to slow down, without letting it be kept", async () => {
+      const upstream = fakeUpstream("busy", { status: 429, headers: { "Retry-After": "2" } });
+      const response = await relay(request(MS), upstream);
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBe("2");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.text()).toBe("");
+    });
+  });
 });

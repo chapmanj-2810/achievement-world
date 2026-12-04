@@ -2,6 +2,7 @@
  * What the app shows when it opens (finishing a sign-in, then your games), and keeping
  * your games on this device so the app opens instantly next time.
  */
+import { ARTWORK_KEY, ArtworkFinder } from "./artwork";
 import { isSignInRedirect } from "./auth/microsoft";
 import type { XboxSession } from "./auth/xbox";
 import { SignInError, XboxApiError } from "./errors";
@@ -19,8 +20,9 @@ export const ACHIEVEMENTS_FOR_MS = 24 * 60 * 60 * 1000;
 export const DETAILS_FOR_MS = 24 * 60 * 60 * 1000;
 const ACHIEVEMENTS_KEY = "achievements:";
 const DETAILS_KEY = "details:";
-/** Everything kept for whoever is signed in, forgotten when they sign out. */
-const SIGNED_IN_KEYS = [OVERVIEW_KEY, ACHIEVEMENTS_KEY, DETAILS_KEY];
+/** Everything kept for whoever is signed in, forgotten when they sign out. Found artwork
+ * isn't personal, but which games were looked up is. */
+const SIGNED_IN_KEYS = [OVERVIEW_KEY, ACHIEVEMENTS_KEY, DETAILS_KEY, ARTWORK_KEY];
 export const SCREENSHOT_WIDTH = 1600; // px: about twice the banner's height-cropped width
 // 360 Marketplace backgrounds are 1280x720 JPEGs, 47-150 KB when they show real artwork.
 // Skyrim's, black but for a small logo, is 16 KB: anything this small isn't worth showing.
@@ -64,6 +66,7 @@ export class Library {
     private readonly store: Store,
     private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
     private readonly now: () => number = Date.now,
+    private readonly artwork = new ArtworkFinder(store, fetcher, now),
   ) {}
 
   /** The saved copy, if it belongs to whoever is signed in. */
@@ -110,7 +113,9 @@ export class Library {
   }
 
   /**
-   * A game's description and banner. These are nice-to-haves, so this never fails: anything
+   * A game's description and banner. The banner is a store screenshot; for delisted Xbox
+   * 360 games, the old Marketplace's background; else art found by name (see artwork.ts).
+   * These are nice-to-haves, so this never fails: anything
    * that couldn't load is left out, and tried again next time.
    */
   async details(title: Title): Promise<GameDetails> {
@@ -139,6 +144,14 @@ export class Library {
       const background = art(legacyMarketplaceImage(title.titleId, "background.jpg"), 0);
       try {
         if (background && (await this.isWorthShowing(background))) bannerUrl = background;
+      } catch {
+        complete = false;
+      }
+    }
+    // Failing that, search other stores and Wikipedia by name.
+    if (!bannerUrl) {
+      try {
+        bannerUrl = art(await this.artwork.find(title.name), SCREENSHOT_WIDTH);
       } catch {
         complete = false;
       }

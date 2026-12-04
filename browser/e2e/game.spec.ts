@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, fakeMicrosoftAndXbox } from "./fakes";
+import { collectErrors, fakeMicrosoftAndXbox, STEAM_SHOT } from "./fakes";
 
 async function openGame(page: Page, name: string) {
   await fakeMicrosoftAndXbox(page);
@@ -102,4 +102,13 @@ test("a game Xbox can't load says so", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText(
     "Couldn't load this game's achievements: Xbox Live request failed (503).",
   );
+});
+
+test("a game Xbox has no pictures of gets art found by name", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openGame(page, "Gears of War");
+  // No store listing and a nearly empty Marketplace background, so Steam's screenshot.
+  await expect(page.locator(".hero-backdrop")).toHaveAttribute("src", STEAM_SHOT);
+  await expect(page.locator(".hero-backdrop")).not.toHaveClass(/hero-backdrop-blur/);
+  expect(errors).toEqual([]);
 });
