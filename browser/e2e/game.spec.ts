@@ -4,7 +4,7 @@ import { collectErrors, fakeMicrosoftAndXbox, STEAM_SHOT } from "./fakes";
 async function openGame(page: Page, name: string) {
   await fakeMicrosoftAndXbox(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await page.getByRole("link", { name: new RegExp(name) }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await expect(page.locator(".achievement-list")).toBeVisible();
@@ -100,7 +100,7 @@ test("a game Xbox can't load says so", async ({ page }) => {
     route.fulfill({ status: 503 }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await page.getByRole("link", { name: /Halo Infinite/ }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Couldn't load this game's achievements: Xbox Live request failed (503).",
@@ -141,7 +141,7 @@ test("on a phone, a long description is cut short and a long list has a way back
     route.fulfill({ json: { achievements: many } }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await page.getByRole("link", { name: /Halo Infinite/ }).click();
   await expect(page.locator(".achievement")).toHaveCount(40);
   const text = page.locator(".game-description");

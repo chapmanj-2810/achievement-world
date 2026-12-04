@@ -4,7 +4,7 @@ import { collectErrors, fakeMicrosoftAndXbox, MODERN_ACHIEVEMENTS } from "./fake
 async function openProfile(page: Page) {
   await fakeMicrosoftAndXbox(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Profile" })
@@ -256,7 +256,7 @@ test("a card's achievement lands in the middle of the screen, clear of the top b
     });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Profile" })

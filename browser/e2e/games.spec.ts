@@ -4,7 +4,7 @@ import { collectErrors, fakeMicrosoftAndXbox } from "./fakes";
 async function signIn(page: Page) {
   await fakeMicrosoftAndXbox(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
 }
 
@@ -148,7 +148,7 @@ test("tiles line up, however long a game's name", async ({ page }) => {
     route.fulfill({ json: { titles: games } }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await expect(page.locator(".game-card")).toHaveCount(6);
 
   // A long name is cut to two lines, with the full name kept for hovering.

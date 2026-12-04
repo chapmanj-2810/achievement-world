@@ -6,7 +6,7 @@ test("sign in, stay signed in, sign out", async ({ page }) => {
   await fakeMicrosoftAndXbox(page);
   await page.goto("/");
 
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
   await expect(page.locator(".topbar .gamertag")).toHaveText("Tester");
   expect(new URL(page.url()).search).toBe(""); // the sign-in code isn't left in the address bar
@@ -16,18 +16,56 @@ test("sign in, stay signed in, sign out", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("button", { name: "Sign in with Microsoft" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Microsoft" }).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("button", { name: "Sign in with Microsoft" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Microsoft" }).first()).toBeVisible();
 
   // Including any Content Security Policy violations.
+  expect(errors).toEqual([]);
+});
+
+test("before signing in, the page shows what the app does, and any of its buttons signs in", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await fakeMicrosoftAndXbox(page);
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "Every Xbox achievement you've earned, in one place.",
+    }),
+  ).toBeVisible();
+  for (const name of ["All your games", "Your rarest achievements", "How far you've come"]) {
+    await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+  }
+  await expect(page.getByText("We never see your password.").first()).toBeVisible();
+
+  // The examples are to look at: shown, but not links to follow or read out as your own.
+  const examples = page.locator(".landing-example").first();
+  await expect(examples.locator(".game-card")).not.toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Halo 3/ })).toHaveCount(0);
+  await expect(page.locator(".landing-wall")).toHaveAttribute("inert", "");
+
+  // Nothing spills off the side, however narrow the screen.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+
+  // The button at the top of the screen signs in, as do the two on the page.
+  await expect(page.getByRole("button", { name: "Sign in with Microsoft" })).toHaveCount(2);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).last().click();
+  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
 test("a cancelled sign-in is explained", async ({ page }) => {
   await fakeMicrosoftAndXbox(page, { cancel: true });
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await expect(page.getByRole("alert")).toHaveText("Sign-in was cancelled.");
 });
 

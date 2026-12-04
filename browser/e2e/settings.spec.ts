@@ -5,7 +5,7 @@ import { collectErrors, fakeMicrosoftAndXbox } from "./fakes";
 async function openSettings(page: Page) {
   await fakeMicrosoftAndXbox(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page).toHaveTitle("Settings · Achievement World");
@@ -66,7 +66,7 @@ test("always showing secrets", async ({ page }) => {
 
   // Kept on this device, even after signing out.
   await page.getByRole("button", { name: "Sign out" }).click();
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("checkbox", { name: /Always show secret/ })).toBeChecked();
   expect(errors).toEqual([]);
@@ -97,7 +97,7 @@ test("your first Xbox narrows the progress chart", async ({ page }) => {
 test("without a first Xbox, the chart says where to tell us", async ({ page }) => {
   await fakeMicrosoftAndXbox(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Profile" })

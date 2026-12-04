@@ -24,6 +24,7 @@ import { GamePage } from "./GamePage";
 import { GamesPage } from "./GamesPage";
 import { type HallOfFameControls, ProfilePage } from "./ProfilePage";
 import { SettingsPage } from "./SettingsPage";
+import { SignInPage } from "./SignInPage";
 
 type SettingsPageProps = Parameters<typeof SettingsPage>[0];
 
@@ -36,6 +37,7 @@ function TopBar({
   offline,
   onRefresh,
   onSignOut,
+  onSignIn,
 }: {
   profile?: Profile;
   path: string;
@@ -43,9 +45,10 @@ function TopBar({
   offline: boolean;
   onRefresh: () => void;
   onSignOut: () => void;
+  onSignIn?: (() => void) | undefined; // signed out: a button to sign in
 }) {
   return (
-    <header class="topbar">
+    <header class={`topbar${profile ? "" : " is-signed-out"}`}>
       <a class="brand" href="/">
         <Icon name="trophy" className="brand-icon" />
         <span class="brand-name">Achievement World</span>
@@ -94,33 +97,14 @@ function TopBar({
           </button>
         </div>
       )}
-    </header>
-  );
-}
-
-function SignIn({ message, offline }: { message: string | undefined; offline: boolean }) {
-  const [busy, setBusy] = useState(false);
-  const signIn = async () => {
-    setBusy(true);
-    location.assign(await beginSignIn(redirectUri(), sessionStorage));
-  };
-  return (
-    <section class="login-card">
-      <h1>Sign in</h1>
-      <p class="muted">
-        Sign in with the Microsoft account you use on Xbox. Your sign-in and your data stay in this
-        browser.
-      </p>
-      <button class="button-primary" type="button" onClick={signIn} disabled={busy || offline}>
-        Sign in with Microsoft
-      </button>
-      {offline && <p class="muted">You're offline. Connect to the internet to sign in.</p>}
-      {message && (
-        <p class="error" role="alert">
-          {message}
-        </p>
+      {!profile && onSignIn && (
+        <div class="topbar-actions">
+          <button class="button-quiet" type="button" onClick={onSignIn} disabled={offline}>
+            Sign in
+          </button>
+        </div>
       )}
-    </section>
+    </header>
   );
 }
 
@@ -456,6 +440,12 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
     };
   }, [hallEntries, hallSaving, library, showToast, xuid]);
 
+  const [signingIn, setSigningIn] = useState(false);
+  const signIn = async () => {
+    setSigningIn(true);
+    location.assign(await beginSignIn(redirectUri(), sessionStorage));
+  };
+
   const signOut = async () => {
     await library.signOut();
     // The pictures you've seen, kept for offline use (see public/sw.js): which games you
@@ -467,10 +457,13 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
   };
 
   let content: ComponentChildren;
+  const landing = path !== "/about" && state.kind === "signed-out";
   if (path === "/about") content = <AboutPage />;
   else if (state.kind === "loading") content = <p class="muted">Loading your games…</p>;
   else if (state.kind === "signed-out")
-    content = <SignIn message={state.message} offline={offline} />;
+    content = (
+      <SignInPage busy={signingIn} offline={offline} message={state.message} onSignIn={signIn} />
+    );
   else if (state.kind === "failed")
     content = (
       <p class="error" role="alert">
@@ -501,6 +494,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
         offline={offline}
         onRefresh={refresh}
         onSignOut={signOut}
+        onSignIn={state.kind === "signed-out" ? signIn : undefined}
       />
       {offline && state.kind === "signed-in" && (
         <p class="offline-note" role="status">
@@ -509,7 +503,8 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
           {savedAt.format(state.overview.fetchedAt)}.
         </p>
       )}
-      <main class="container">{content}</main>
+      {/* The sign-in page runs edge to edge, and sets its own widths. */}
+      <main class={landing ? undefined : "container"}>{content}</main>
       {path !== "/about" && state.kind !== "loading" && (
         <footer class="site-footer container muted">
           Not affiliated with Microsoft or Xbox. <a href="/about">About and privacy</a>
