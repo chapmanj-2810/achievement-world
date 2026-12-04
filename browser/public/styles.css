@@ -480,6 +480,13 @@ img.is-missing { visibility: hidden; }
 .device-code { font-size: 2rem; font-weight: 700; letter-spacing: 0.15em; }
 .error { color: var(--error-ink); }
 
+/* Footer and About */
+.site-footer { padding-top: 0; font-size: 0.8rem; }
+.site-footer a { color: var(--ink-2); }
+.about h2 { font-size: 1.1rem; margin: 0.5rem 0 0; }
+.about p { margin: 0; }
+.about a { color: var(--accent); }
+
 /* Settings */
 .app-version { max-width: 640px; font-size: 0.8rem; margin: 0.75rem 0 0; padding-inline: 1.5rem; }
 .settings-card {

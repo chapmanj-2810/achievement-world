@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS, type Settings } from "../settings";
 import type { Achievement } from "../xbox/achievements";
 import type { Profile } from "../xbox/api";
 import type { Title } from "../xbox/titles";
+import { AboutPage } from "./AboutPage";
 import { Icon } from "./components";
 
 const savedAt = new Intl.DateTimeFormat("en-GB", {
@@ -432,7 +433,8 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
   };
 
   let content: ComponentChildren;
-  if (state.kind === "loading") content = <p class="muted">Loading your games…</p>;
+  if (path === "/about") content = <AboutPage />;
+  else if (state.kind === "loading") content = <p class="muted">Loading your games…</p>;
   else if (state.kind === "signed-out")
     content = <SignIn message={state.message} offline={offline} />;
   else if (state.kind === "failed")
@@ -474,6 +476,11 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
         </p>
       )}
       <main class="container">{content}</main>
+      {path !== "/about" && state.kind !== "loading" && (
+        <footer class="site-footer container muted">
+          Not affiliated with Microsoft or Xbox. <a href="/about">About and privacy</a>
+        </footer>
+      )}
       <div class="toast" role="status" aria-live="polite" hidden={!toast}>
         {toast}
       </div>

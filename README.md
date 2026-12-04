@@ -121,6 +121,17 @@ AGENTS.md            How we work on it, and lessons learned
 - **A strict content security policy** (`browser/public/_headers`): only the app's own
   scripts and styles, no third-party scripts, and a fixed list of places it can talk to.
 
+## Privacy and legal notices
+
+The app's [About and privacy](https://achievement-world.pages.dev/about) page
+(`browser/src/ui/AboutPage.tsx`, linked from every page's footer) is its privacy statement,
+which Microsoft's [API terms](https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use)
+require. It also carries the trademark notice from Microsoft's
+[trademark guidelines](https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general)
+and the notice that Xbox's [Game Content Usage Rules](https://www.xbox.com/en-GB/developers/rules)
+ask for. The same page's address is the privacy statement URL on the Microsoft Entra app
+registration. Achievement World isn't affiliated with or endorsed by Microsoft.
+
 ## Xbox API notes
 
 These Xbox Live endpoints aren't officially documented for third-party use. Quirks we rely on:
