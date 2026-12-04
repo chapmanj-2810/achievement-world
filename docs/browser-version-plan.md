@@ -4,8 +4,9 @@
 sign-in and data stay on their own device. The repo is the only thing needed to run it: no
 Mac, and no server holding anyone's data.
 
-**Status:** approved with the decisions below. The sign-in test on the `experiment-browser-signin`
-branch showed the approach works (December 2026).
+**Status:** done. All eight stages shipped in December 2026, and the Python app was retired
+in stage 8; this is kept as a record of the decisions. The sign-in test on the
+`experiment-browser-signin` branch showed the approach works (December 2026).
 
 ## How it fits together
 

@@ -2,22 +2,63 @@
 
 Track, explore, and have more fun with Xbox achievements.
 
-Formerly Achievement Hunter. Data saved under the old name (your sign-in, settings, hall of
-fame and cached artwork) moves across automatically the first time the app runs.
+Open it at **https://achievement-world.pages.dev** on any phone or computer, and sign in
+with your Microsoft account. It runs entirely in your browser: your sign-in and data are
+kept on your own device, and no server holds anyone's data. (Formerly Achievement Hunter.)
 
-## Browser version (in progress)
+## Using it
 
-Achievement World is being rebuilt to run entirely in the browser, at
-https://achievement-world.pages.dev, with each person's sign-in and data kept on their own
-device. See [the plan](docs/browser-version-plan.md). It lives in [`browser/`](browser/):
+- **Games** (the start page): every game you've played, with search, filters and sorting.
+  Open a game for its achievements, rarity, description and banner art.
+- **Profile** (or click your gamertag): your stats, your rarest achievements, your hall of
+  fame (the achievements you're proudest of), and a chart of your progress over time.
+- **Settings:** always show secret achievements (otherwise a locked secret is hidden until
+  you click it), and when you got your first Xbox (for the progress chart).
+
+Settings and the hall of fame are kept on each device, separately for each Xbox account,
+and kept when you sign out. **Download a backup** in Settings saves them to a file, and
+**Restore from a backup** brings them back (settings replaced, hall of fame added to), on
+the same device or another. It also reads backups made by the old Python app.
+
+Your games are kept on the device, so the app opens instantly; a copy over five minutes old
+is shown while a new one loads, and **Refresh** fetches one straight away. Each game's
+achievements are kept until its progress changes (or for a day), and its description and
+banner for a day.
+
+**On a phone**, add it to the home screen (iPhone: Safari → Share → Add to Home Screen;
+Android: Chrome → Install app). It then opens full screen with its own icon, and Safari
+doesn't clear its data after seven days unvisited. **Offline**, it opens with whatever is
+saved on the device, however old, and says so: your games, the games you've opened, your
+profile and Settings, and the pictures you've seen. Refresh and signing in wait for a
+connection. Being offline, or Microsoft's servers having trouble, never signs you out:
+only Microsoft refusing the saved sign-in does. Pictures are forgotten when you sign out.
+
+**Staying signed in:** Microsoft limits a browser app's sign-in to 24 hours at a time.
+After that, the app sends you to Microsoft and straight back, with nothing to type while
+you're still signed in there.
+
+## Development
+
+Requires [Node.js](https://nodejs.org/) 24. Everything lives in [`browser/`](browser/):
 
 ```sh
 cd browser
-npm install
+npm install          # also turns on the checks that run before each commit
 npm run preview      # the built site + relay at http://localhost:5173 (sign-in works here)
 npm run check        # format/lint (Biome), types (tsc), unit tests (Vitest)
+npm run fix          # fix formatting and simple lint problems
 npm run test:e2e     # end-to-end tests in Chrome and Safari (desktop and phone), with Microsoft and Xbox faked
 ```
+
+Before each commit, [`.githooks/pre-commit`](.githooks/pre-commit) blocks private keys,
+large files and whitespace mistakes, and runs `npm run check` if anything in `browser/`
+changed. CI runs the same checks plus the end-to-end tests on every PR.
+
+Merging to `main` deploys it, once CI passes. Deploys use the `CLOUDFLARE_API_TOKEN`
+(Cloudflare Pages: Edit, made 2026-12-03, **expires after a year**) and
+`CLOUDFLARE_ACCOUNT_ID` repository secrets.
+
+### Layout
 
 ```
 browser/
@@ -38,106 +79,21 @@ browser/
   public/            Styles, fonts, icons and security headers
   public/sw.js       The service worker: the app's files and pictures, for offline use
   public/manifest.webmanifest  Name, icon and colours for adding it to a home screen
+  tests/             Unit tests (Vitest)
+  e2e/               End-to-end tests (Playwright), with Microsoft and Xbox faked
+docs/                The plan the browser version was built to
 ```
 
-Merging to `main` deploys it, once CI passes. Deploys use the `CLOUDFLARE_API_TOKEN`
-(Cloudflare Pages: Edit, made 2026-12-03, **expires after a year**) and
-`CLOUDFLARE_ACCOUNT_ID` repository secrets.
+## Security
 
-So far it has sign-in, the Games page, each game's page, and the profile (stats, your
-rarest achievements, your hall of fame (kept on the device for each Xbox account, and
-kept when you sign out), and a chart of your progress over time), and Settings. Settings
-and the hall of fame stay on each device: **Download a backup** in Settings saves them to
-a file, and **Restore from a backup** brings them back (settings replaced, hall of fame
-added to). Your games are kept on the
-device, so the app opens instantly; a copy over five minutes old is shown while a new one
-loads, and **Refresh** fetches one straight away. Each game's achievements are kept until
-its progress changes (or for a day), and its description and banner for a day. Banners
-come from the game's store screenshots, or for delisted Xbox 360 games the 360
-Marketplace background, or else a screenshot found by searching the Microsoft Store,
-Steam and Wikipedia for the game's name (kept for good once found; "nothing found" is kept
-for 30 days). Old Xbox 360 box art is only on plain http, so it comes through the relay
-too (images only, from the Xbox 360 Marketplace).
-
-**On a phone**, add it to the home screen (iPhone: Safari → Share → Add to Home Screen;
-Android: Chrome → Install app). It then opens full screen with its own icon, and Safari
-doesn't clear its data after seven days unvisited. **Offline**, it opens with whatever is
-saved on the device, however old, and says so: your games, the games you've opened, your
-profile and Settings, and the pictures you've seen (a service worker keeps the app's files
-and up to 2,000 pictures; Xbox 360 achievement icons are fetched through the relay, as
-their server doesn't let them be saved directly). Refresh and signing in wait for a
-connection. Being offline, or Microsoft's servers having trouble, never signs you out:
-only Microsoft refusing the saved sign-in does. Pictures are forgotten when you sign out.
-
-The Python app below keeps working until the browser version replaces it. To move its
-settings and hall of fame across, run `uv run achievement-world export-backup` (it saves
-a backup file to Downloads), then restore that file in the browser version's Settings.
-
-## Quick start
-
-Requires [uv](https://docs.astral.sh/uv/).
-
-```sh
-uv sync
-uv run achievement-world serve     # web app at http://localhost:8000 (sign in from the browser)
-```
-
-Or from the terminal:
-
-```sh
-uv run achievement-world login     # enter the code shown at microsoft.com/link
-uv run achievement-world summary   # gamerscore + recently played games
-uv run achievement-world game "borderlands 2"   # --show-secrets to reveal secrets, --rarest to sort by rarity
-uv run achievement-world export-backup   # settings + hall of fame, for the browser version
-uv run achievement-world logout
-```
-
-Credentials are stored in your OS keychain (macOS Keychain, Windows Credential Manager,
-or Secret Service on Linux), and refreshed automatically.
-
-The web app has two pages, linked from the top bar:
-
-- **Games** (the start page): every game you've played, with search, filters and sorting.
-- **Profile** (or click your gamertag): your stats, your rarest achievements, your hall of
-  fame, and a chart of your progress over time (gamerscore, achievements, games played,
-  games completed or Mythic games).
-
-Locked secret achievements are hidden until you click them. To always show them, turn on
-**Settings → Always show secret achievements**. Settings are saved in
-`~/.config/achievement-world/settings.json` and the CLI follows them too.
-
-Your **hall of fame** (the achievements you're proudest of) is on your profile. Add
-achievements by clicking an empty slot, or from the ⋯ menu on any unlocked achievement. It's
-saved in `~/.config/achievement-world/hall-of-fame.json`.
-
-## Development
-
-```sh
-uv sync                        # install deps, including dev tools
-uv run pre-commit install      # run format/lint/type checks on every commit
-uv run pytest                  # tests (with coverage)
-uv run ruff check . && uv run ruff format . && uv run mypy src tests
-```
-
-### Layout
-
-```
-src/achievement_world/
-  cli.py             Typer CLI (entry point: `achievement-world`)
-  web/               FastAPI + Jinja web UI (`achievement-world serve`)
-  session.py         Sign-in state + cached Xbox credentials, shared by CLI and web
-  microsoft_auth.py  Microsoft account sign-in (device-code flow) + token refresh
-  token_store.py     Keychain-backed token storage
-  settings.py        User preferences (JSON file)
-  hall_of_fame.py    The user's hall of fame (JSON file)
-  backup.py          Backup file of settings + hall of fame, for the browser version
-  artwork.py         Fallback screenshots for delisted games (Microsoft Store, Steam, Wikipedia)
-  xbox_auth.py       Microsoft token -> Xbox Live XSTS credentials
-  xbox_client.py     Xbox Live API client (profile, title history, achievements)
-  models.py          App-facing data models
-  errors.py          Exception hierarchy
-tests/               pytest suite; HTTP is mocked with respx, keychain with an in-memory backend
-```
+- **Sign-in** uses our own Microsoft Entra app registration, Achievement World (personal
+  Microsoft accounts only), with PKCE. Tokens are kept in the browser's IndexedDB on your
+  device and only sent to Microsoft and Xbox (Xbox data requests pass through the relay).
+- **The relay** exists because Xbox's data services only let xbox.com read their answers.
+  It keeps nothing (no storage, no logging), only reaches the services it lists, only
+  forwards the request headers each one needs, and only answers pages on this site.
+- **A strict content security policy** (`browser/public/_headers`): only the app's own
+  scripts and styles, no third-party scripts, and a fixed list of places it can talk to.
 
 ## Xbox API notes
 
@@ -164,6 +120,8 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
 - **Placeholder unlock dates** (e.g. `1753-01-01`) mean "unlocked offline, time unknown".
 - **Xbox 360 achievement icons** come from
   `https://image-ssl.xboxlive.com/global/t.{titleId:x}/ach/0/{imageId:x}`.
+  That server doesn't let other websites read its pictures, so the service worker fetches
+  them through the relay to save them for offline use.
 - **Mythic** comes from title history (`achievement.isMythic`): every base-game achievement
   unlocked. Xbox computes it server-side; DLC doesn't count, so a game can be Mythic below 100%.
 - **Backward compatibility** comes from title history `devices`: a 360 title that lists
@@ -173,15 +131,14 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
 - **Game descriptions and screenshots** come from titlehub
   `titles/titleid({id})/decoration/detail,image`. Xbox 360 games that aren't backward compatible
   have no store listing, so no screenshots (their `WideBackgroundImage` is mostly black).
-  For those, `artwork.py` first uses the old Xbox 360 Marketplace image store
+  For those, `browser/src/artwork.ts` first uses the old Xbox 360 Marketplace image store
   (`download.xbox.com/content/images/66acd000-77fe-1000-9115-d802{titleid hex}/1033/`), which
   still has official box art (`boxartlg.jpg`) and a 1280x720 `background.jpg` for every 360
-  game, matched by title ID (plain http only). Failing that, it looks for a screenshot on the
+  game, matched by title ID (plain http only, so it comes through the relay). Failing that, it looks for a screenshot on the
   Microsoft Store (remasters/PC releases), then Steam, then English Wikipedia, with strict name
   matching. Only the game's **name** is
-  sent to those services (no Xbox data or tokens, via a separate HTTP client), and results are
-  cached in `~/.cache/achievement-world/screenshots.json`. Games with no match get a blurred
-  box-art backdrop. `images-eds.xboxlive.com` only works over plain http, but
+  sent to those services (no Xbox data or tokens). A find is kept for good, and "nothing
+  found" for 30 days. Games with no match get a blurred box-art backdrop. `images-eds.xboxlive.com` only works over plain http, but
   `images-eds-ssl.xboxlive.com` serves the same images over https.
 
 ## Progress over time
@@ -194,47 +151,17 @@ earliest dated unlock if not set) and when the game was last played. The chart s
 between the highest and lowest the totals could have been. A game counts as played from its
 first unlock and completed at its last. Mythic is looser: Xbox doesn't mark which achievements
 are DLC (360 `flags` don't separate them, and modern ones share one `productId`), so a game
-became Mythic sometime between its first unlock and its last. See `timeline.py`.
+became Mythic sometime between its first unlock and its last. See `browser/src/timeline.ts`.
 
 Things that don't help: the activity feed (`avty.xboxlive.com`, "posts") only goes back two
 years and has nothing Xbox doesn't already date; store release dates for 360 games are often
 the Games on Demand listing date (Modern Warfare: 2010), so they can't bound anything. Some
 "last played" times are a shared 2022 migration stamp, which leaves the band open until then.
 
-## Web app speed
-
-Nearly all the waiting is on Xbox Live (0.4–1.3 s per request), so the web app avoids asking:
-
-- The **overview** (profile + game list) is kept for 5 minutes. After that, pages still get the
-  kept copy instantly while a fresh one loads in the background. **Refresh** waits for fresh data.
-- Each **game's achievements** are kept until its progress changes (or for a day), and shared by
-  the game page, the rarest showcase and the hall of fame picker. **Store details** are kept a day.
-- The **rarest showcase** needs every game's unlocks, so it lives on the Profile page and loads
-  after that page appears. Browsing games never sets it off.
-- **Chrome preloads a game page** when the pointer rests on a link to it
-  ([speculation rules](https://developer.chrome.com/docs/web-platform/prerender-pages), sent as
-  a `Speculation-Rules` header since the CSP allows no inline scripts). Chrome turns this off
-  while DevTools or a test tool is attached, so check it in a normal window.
-
-Everything is held in memory, so restarting the app starts from scratch.
-
 ## Fonts
 
 Headings and big numbers use [Space Grotesk](https://github.com/floriankarsten/space-grotesk);
 text uses [Manrope](https://github.com/googlefonts/manrope). Both are under the SIL Open Font
-License (copies in `web/static/fonts/`) and are served by the app itself, never from a font CDN.
+License (copies in `browser/public/fonts/`) and are served by the app itself, never from a font CDN.
 Manrope's `|` looks like a capital I ("Xbox Series X|S" reads "XIS"), so the stylesheet leaves
 that one character out of Manrope and it comes from Space Grotesk.
-
-## Web app security
-
-The web app is single-user and only listens on `127.0.0.1`. Tokens stay in the keychain and
-never reach the browser. It rejects unexpected `Host` headers (DNS rebinding) and
-cross-origin `POST`s (CSRF: `Sec-Fetch-Site`, falling back to `Origin`), and sends a strict
-Content-Security-Policy.
-
-## Sign-in caveat
-
-The Python app's sign-in borrows the Xbox app's public client ID via `login.live.com`, which
-is fine for personal use. The browser version uses our own Microsoft Entra app registration,
-Achievement World (personal Microsoft accounts only).
