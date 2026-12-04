@@ -1,17 +1,29 @@
 import { describe, expect, it } from "vitest";
 import {
   buildTimeline,
+  buildTimelineSince,
   chartSeries,
   DAY_MS,
   type GameUnlocks,
   isEmpty,
   type Measure,
+  RANGE_LABELS,
+  RANGES,
+  rangeStart,
   runningTotals,
   totalNow,
   type Unlock,
+  undatedSince,
   unlockWindows,
 } from "../src/timeline";
-import { formatRange, niceStep, yearTicks } from "../src/ui/ProgressChart";
+import {
+  formatRange,
+  gained,
+  niceStep,
+  timeTicks,
+  yAxis,
+  yearTicks,
+} from "../src/ui/ProgressChart";
 import type { Achievement } from "../src/xbox/achievements";
 import { parseTitleHistory, type Title } from "../src/xbox/titles";
 import { rawTitle } from "./fakes";
@@ -99,7 +111,7 @@ describe("unlock windows", () => {
     );
     const middle = games[0]?.unlocks[1];
     expect([middle?.earliest, middle?.latest]).toEqual([same, same]);
-    expect(buildTimeline(games).undated).toBe(1);
+    expect(buildTimeline(games).undated).toHaveLength(1);
   });
 
   it("an out-of-order list falls back to the widest window", () => {
@@ -169,11 +181,12 @@ describe("timeline", () => {
     ]);
     expect(totals(games, "achievements").at(-1)).toEqual([day(2012, 1), 3, 3]);
     const timeline = buildTimeline(games);
-    expect([timeline.undated, timeline.undatedGamerscore, timeline.start]).toEqual([
-      1,
-      20,
+    expect([undatedSince(timeline, 0), timeline.start]).toEqual([
+      { count: 1, gamerscore: 20 },
       day(2009, 1),
     ]);
+    // Only those that could have happened since a date.
+    expect(undatedSince(timeline, day(2011, 1, 2))).toEqual({ count: 0, gamerscore: 0 });
   });
 
   it("a game is played from its first unlock", () => {
@@ -219,6 +232,50 @@ describe("timeline", () => {
   });
 });
 
+describe("timeline since a date", () => {
+  // Today's totals: 100 G from an old game, plus a recent game's 30 G.
+  const old = { title: game(day(2012, 1)), unlocks: [] as Unlock[] };
+  const recent: GameUnlocks = {
+    title: game(day(2026, 11)),
+    unlocks: [
+      { earliest: day(2026, 11), latest: day(2026, 11), gamerscore: 20, isDated: true },
+      // Undated: sometime between the old game and the 1st November.
+      { earliest: day(2012, 1), latest: day(2026, 11), gamerscore: 10, isDated: false },
+    ],
+  };
+  const totals = { gamerscore: 130, achievements: 12, games: 2, completions: 0, mythics: 0 };
+  const since = day(2025, 12);
+
+  it("works back from today's totals", () => {
+    const timeline = buildTimelineSince([recent], totals, since);
+    expect(chartSeries(timeline.series.gamerscore, since, NOW)).toEqual([
+      { day: since / DAY_MS, high: 110, low: 100 }, // the undated one might have happened yet
+      { day: day(2026, 11) / DAY_MS, high: 130, low: 130 },
+      { day: Math.floor(NOW / DAY_MS), high: 130, low: 130 },
+    ]);
+    expect(timeline.start).toBe(since);
+    expect(undatedSince(timeline, since)).toEqual({ count: 1, gamerscore: 10 });
+    expect(totalNow(timeline, "games")).toBe(2);
+    expect(old.unlocks).toEqual([]);
+  });
+
+  it("is empty with nothing unlocked", () => {
+    const none = { gamerscore: 0, achievements: 0, games: 0, completions: 0, mythics: 0 };
+    expect(isEmpty(buildTimelineSince([], none, since))).toBe(true);
+  });
+
+  it("finds where each range starts", () => {
+    expect(rangeStart("all", NOW)).toBeUndefined();
+    expect(rangeStart("year", NOW)).toBe(NOW - 365 * DAY_MS);
+    expect(RANGES.map((r) => RANGE_LABELS[r])).toEqual([
+      "Past month",
+      "Past year",
+      "Past 5 years",
+      "All time",
+    ]);
+  });
+});
+
 describe("chart series", () => {
   const at = (d: number, hours: number) => d + hours * 3_600_000;
 
@@ -234,6 +291,19 @@ describe("chart series", () => {
       { day: toDay(day(2010, 1, 5)), high: 25, low: 20 },
       { day: toDay(day(2011, 6, 1)), high: 30, low: 30 },
       { day: toDay(NOW), high: 30, low: 30 },
+    ]);
+  });
+
+  it("can start partway, at the totals on that day", () => {
+    const totals = [
+      { at: day(2010, 1), high: 10, low: 10 },
+      { at: day(2011, 1), high: 20, low: 20 },
+    ];
+    const toDay = (time: number) => Math.floor(time / DAY_MS);
+    expect(chartSeries(totals, day(2010, 6), NOW)).toEqual([
+      { day: toDay(day(2010, 6)), high: 10, low: 10 },
+      { day: toDay(day(2011, 1)), high: 20, low: 20 },
+      { day: toDay(NOW), high: 20, low: 20 },
     ]);
   });
 
@@ -259,6 +329,55 @@ describe("chart axes", () => {
     expect(yearTicks(toDay(2008) + 100, toDay(2012) + 5, 800)).toEqual([2009, 2010, 2011, 2012]);
     expect(yearTicks(toDay(2006), toDay(2026), 300)).toEqual([2010, 2015, 2020, 2025]);
     expect(yearTicks(toDay(2006), toDay(2026), 100)).toEqual([2010, 2020]);
+  });
+
+  it("labels months for a year, with the year at January", () => {
+    const toDay = (y: number, m: number, d = 1) => Date.UTC(y, m - 1, d) / DAY_MS;
+    const labels = (width: number) =>
+      timeTicks(toDay(2025, 12, 4), toDay(2026, 12, 4), width).map((t) => t.label);
+    expect(labels(700)).toEqual([
+      "2026",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sept",
+      "Oct",
+      "Nov",
+      "Dec",
+    ]);
+    expect(labels(300)).toEqual(["2026", "Mar", "May", "Jul", "Sept", "Nov"]);
+    expect(timeTicks(toDay(2021, 12, 4), toDay(2026, 12, 4), 300).map((t) => t.label)).toEqual([
+      "2022",
+      "2023",
+      "2024",
+      "2025",
+      "2026",
+    ]);
+  });
+
+  it("labels weeks, from Mondays, for a month", () => {
+    const toDay = (m: number, d: number) => Date.UTC(2026, m - 1, d) / DAY_MS;
+    const ticks = timeTicks(toDay(11, 4), toDay(12, 4), 300);
+    expect(ticks.map((t) => t.label)).toEqual(["9 Nov", "16 Nov", "23 Nov", "30 Nov"]);
+    expect(ticks.every((t) => new Date(t.day * DAY_MS).getUTCDay() === 1)).toBe(true);
+  });
+
+  it("zooms in on the change, unless the chart starts from nothing", () => {
+    const at = (high: number, low = high) => ({ day: 0, high, low });
+    expect(yAxis([at(0), at(92)])).toEqual([0, 100, 25]);
+    expect(yAxis([at(8830), at(9600)])).toEqual([8800, 9600, 200]);
+    expect(yAxis([at(500), at(500)])).toEqual([0, 600, 200]); // nothing changed
+  });
+
+  it("says how much a total grew", () => {
+    const at = (high: number, low = high) => ({ day: 0, high, low });
+    expect(gained([at(8830), at(9600)])).toBe("+770");
+    expect(gained([at(110, 100), at(130)])).toBe("+20–30");
+    expect(gained([])).toBeUndefined();
   });
 
   it("shows a range only while the edges differ", () => {

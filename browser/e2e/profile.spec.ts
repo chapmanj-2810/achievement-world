@@ -162,10 +162,18 @@ test("your progress over time", async ({ page }) => {
   const progress = page.locator(".progress");
   await expect(progress.getByRole("heading", { name: "Your progress over time" })).toBeVisible();
   // Halo's two dated unlocks (50 G each), and two undated Xbox 360 ones (10 G each).
-  await expect(progress.locator("figcaption")).toHaveText("Gamerscore 120 now");
+  await expect(progress.locator("figcaption")).toContainText("Gamerscore 120 now");
   await expect(progress).toContainText(
     "2 unlocks (20 G) have no date from Xbox, usually because they were earned offline",
   );
+
+  // It opens on the past year; all time starts at the first unlock.
+  const ranges = progress.getByRole("group", { name: "Time range" });
+  await expect(ranges.getByRole("button", { name: "Year", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await ranges.getByRole("button", { name: "All time", exact: true }).click();
 
   // Arrow keys read the totals: the undated ones might or might not have happened yet.
   const chart = progress.getByRole("img", { name: /Gamerscore over time/ });
@@ -179,14 +187,21 @@ test("your progress over time", async ({ page }) => {
   await chart.blur();
   await expect(progress.locator(".chart-tooltip")).toHaveCount(0);
 
+  // The past month ends at the same total.
+  await ranges.getByRole("button", { name: "Month", exact: true }).click();
+  await chart.focus();
+  await page.keyboard.press("End");
+  await expect(progress.locator(".chart-tooltip strong")).toHaveText("120");
+  await chart.blur();
+
   // Other measures, with a note on how games are counted.
   const games = progress.getByRole("button", { name: "Games played" });
   await games.click();
   await expect(games).toHaveAttribute("aria-pressed", "true");
-  await expect(progress.locator("figcaption")).toHaveText("Games played 3 now");
+  await expect(progress.locator("figcaption")).toContainText("Games played 3 now");
   await expect(progress).toContainText("A game counts from its first unlock");
   await progress.getByRole("button", { name: "Mythic games" }).click();
-  await expect(progress.locator("figcaption")).toHaveText("Mythic games 1 now");
+  await expect(progress.locator("figcaption")).toContainText("Mythic games 1 now");
   await progress.getByRole("button", { name: "Gamerscore" }).click();
   await expect(progress).not.toContainText("A game counts from its first unlock");
 
