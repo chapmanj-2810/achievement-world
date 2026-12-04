@@ -1,18 +1,19 @@
 /** Searching, filtering and sorting the games page. */
 import { type Generation, isCompleted, type PlayOn, playOn, type Title } from "./xbox/titles";
 
-export type MythicStatus = "mythic" | "not-mythic";
+/** One status at a time: Mythic, completed (every point earned), or either. */
+export type GameStatus = "any" | "mythic" | "completed";
 export type SortKey = "recent" | "progress" | "gamerscore" | "name";
 
 /**
  * What the games page is showing. In each list, any ticked value matches; nothing ticked (or
- * everything) means no filter.
+ * everything) means no filter. The status is a single choice.
  */
 export interface GameFilters {
   search: string;
   generation: Generation[];
   playOn: PlayOn[];
-  mythic: MythicStatus[];
+  status: GameStatus;
   sort: SortKey;
 }
 
@@ -20,7 +21,7 @@ export const NO_FILTERS: GameFilters = {
   search: "",
   generation: [],
   playOn: [],
-  mythic: [],
+  status: "any",
   sort: "recent",
 };
 
@@ -35,11 +36,13 @@ export const FILTER_OPTIONS = {
     ["xbox360", "Needs Xbox 360"],
     ["pc", "PC / mobile only"],
   ],
-  mythic: [
-    ["mythic", "Mythic"],
-    ["not-mythic", "Not Mythic yet"],
-  ],
 } as const satisfies Record<string, readonly (readonly [string, string])[]>;
+
+export const STATUS_OPTIONS: readonly (readonly [GameStatus, string])[] = [
+  ["any", "Any status"],
+  ["mythic", "Mythic"],
+  ["completed", "Completed"],
+];
 
 export const SORT_OPTIONS: readonly (readonly [SortKey, string])[] = [
   ["recent", "Recently played"],
@@ -73,7 +76,7 @@ export function showGames(titles: readonly Title[], filters: GameFilters): Title
       t.name.toLocaleLowerCase("en-GB").includes(search) &&
       allows(filters.generation, FILTER_OPTIONS.generation.length, t.generation) &&
       allows(filters.playOn, FILTER_OPTIONS.playOn.length, playOn(t)) &&
-      allows(filters.mythic, FILTER_OPTIONS.mythic.length, t.isMythic ? "mythic" : "not-mythic"),
+      (filters.status === "any" || (filters.status === "mythic" ? t.isMythic : isCompleted(t))),
   );
   const compare = COMPARE[filters.sort];
   return compare ? shown.sort(compare) : shown;

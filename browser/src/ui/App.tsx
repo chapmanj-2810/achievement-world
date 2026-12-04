@@ -78,13 +78,15 @@ function TopBar({
             Settings
           </a>
           <button
-            class="button-quiet"
+            class={`button-quiet icon-button${refreshing ? " is-spinning" : ""}`}
             type="button"
+            aria-label="Refresh"
+            aria-busy={refreshing}
             onClick={onRefresh}
             disabled={refreshing || offline}
-            title={offline ? "You're offline" : undefined}
+            title={offline ? "You're offline" : refreshing ? "Refreshing…" : "Refresh"}
           >
-            {refreshing ? "Refreshing…" : "Refresh"}
+            <Icon name="refresh" />
           </button>
           <button class="button-quiet" type="button" onClick={onSignOut}>
             Sign out

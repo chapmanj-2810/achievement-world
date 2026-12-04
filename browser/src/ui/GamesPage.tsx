@@ -3,8 +3,10 @@ import {
   countText,
   FILTER_OPTIONS,
   type GameFilters,
+  type GameStatus,
   SORT_OPTIONS,
   type SortKey,
+  STATUS_OPTIONS,
   showGames,
 } from "../games";
 import { art, isCompleted, TILE_ART_WIDTH, type Title } from "../xbox/titles";
@@ -151,7 +153,19 @@ export function GamesPage({
         />
         {dropdown("generation", "Platform", "All platforms", "platforms")}
         {dropdown("playOn", "Plays on", "Any console", "consoles")}
-        {dropdown("mythic", "Mythic status", "Any status", "statuses")}
+        <Select>
+          <select
+            aria-label="Status"
+            value={filters.status}
+            onChange={(event) => set("status", event.currentTarget.value as GameStatus)}
+          >
+            {STATUS_OPTIONS.map(([value, text]) => (
+              <option value={value} key={value}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </Select>
         <Select>
           <select
             aria-label="Sort by"

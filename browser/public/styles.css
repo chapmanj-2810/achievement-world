@@ -108,6 +108,17 @@ h1, h2, h3, .tile-value, .brand { font-family: var(--font-display); }
 .topnav a[aria-current="page"] { color: var(--ink); background: var(--accent-track); }
 .topbar-actions form { margin: 0; }
 .topbar-actions a.button-quiet { text-decoration: none; }
+/* Refresh: an icon, as wide as the buttons beside it are tall (one line of text, their
+   padding and border). Spins while refreshing. */
+.topbar-actions .button-quiet.icon-button {
+  display: inline-flex; align-items: center; justify-content: center; align-self: stretch;
+  padding-inline: 0; width: calc(1lh + 1rem + 2px);
+}
+.icon-button .icon { width: 1.2em; height: 1.2em; }
+.icon-button:disabled { cursor: default; color: var(--ink-2); }
+.icon-button:disabled:not(.is-spinning) { opacity: 0.5; }
+.is-spinning .icon { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .profile {
   display: flex; align-items: center; gap: 0.5rem; margin-right: 0.5rem; color: inherit;
   text-decoration: none; border-radius: 999px;
@@ -499,12 +510,15 @@ img.is-missing { visibility: hidden; }
   .brand { font-size: 1.1rem; }
   .topbar-actions { gap: 0.35rem; }
   .topbar-actions .button-quiet { padding: 0.45rem 0.65rem; white-space: nowrap; }
+  .topbar-actions .button-quiet.icon-button { padding-inline: 0; width: calc(1lh + 0.9rem + 2px); }
 }
 @media (max-width: 360px) {
   .topbar { gap: 0.5rem; }
   .topbar-actions .button-quiet { padding: 0.4rem 0.5rem; font-size: 0.875rem; }
+  .topbar-actions .button-quiet.icon-button { padding-inline: 0; width: calc(1lh + 0.8rem + 2px); }
   .gamerpic { width: 28px; height: 28px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .game-card a { transition: none; }
+  .is-spinning .icon { animation: none; }
 }
