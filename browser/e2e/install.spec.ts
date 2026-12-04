@@ -5,7 +5,7 @@ test("can be added to a home screen", async ({ request }) => {
   const manifest = await (await request.get("/manifest.webmanifest")).json();
   expect(manifest).toMatchObject({
     name: "Achievement World",
-    short_name: "Achievements",
+    short_name: "Achievement World",
     start_url: "/",
     display: "standalone",
   });

@@ -1,7 +1,7 @@
 {
   "id": "/",
   "name": "Achievement World",
-  "short_name": "Achievements",
+  "short_name": "Achievement World",
   "description": "Your Xbox games, achievements and progress.",
   "start_url": "/",
   "scope": "/",

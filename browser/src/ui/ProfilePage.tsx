@@ -254,7 +254,8 @@ function Picker({
                     ) : (
                       <HallOfFameButton
                         inHall={false}
-                        className="button-quiet"
+                        className="button-quiet picker-add"
+                        short
                         onToggle={() => hallOfFame.add(game, a)}
                       />
                     )}
