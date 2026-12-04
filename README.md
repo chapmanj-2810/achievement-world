@@ -6,7 +6,7 @@ Track, explore, and have more fun with Xbox achievements.
 
 **[Open Achievement World](https://achievement-world.pages.dev)** on any phone or computer,
 and sign in with your Microsoft account. It runs entirely in your browser: your sign-in and data are
-kept on your own device, and no server holds anyone's data. (Formerly Achievement Hunter.)
+kept on your own device, and no server holds anyone's data.
 
 ## Using it
 
