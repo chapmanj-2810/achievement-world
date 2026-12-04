@@ -288,14 +288,14 @@ const others = OTHERS.map(([name, xbox360, gamerscore, total, played, art], i) =
   }),
 );
 
-// Global unlock rates from Xbox, as listed by TrueAchievements on 4 December 2026. Xbox only
+// Gamerscore, and global unlock rates from Xbox, as listed by TrueAchievements on 4 December 2026. Xbox only
 // shares achievement pictures with a signed-in player, so each shows its game's art.
-const rare = (name: string, game: Title, percent: number): GameAchievement => {
+const rare = (name: string, game: Title, gamerscore: number, percent: number): GameAchievement => {
   const achievement: Achievement = {
     id: name,
     name,
     description: "",
-    gamerscore: 50,
+    gamerscore,
     isUnlocked: true,
     unlockedAt: undefined,
     isSecret: false,
@@ -315,9 +315,9 @@ const wallRows = [
   others.slice(14),
 ] as Title[][];
 export const sampleRarest = [
-  rare("Never Back Down", forza, 0.05),
-  rare("Seriously...", gears, 1.07),
-  rare("The Dollcatcher", fable, 2.23),
+  rare("Never Back Down", forza, 50, 0.05),
+  rare("Seriously...", gears, 50, 1.07),
+  rare("The Dollcatcher", fable, 10, 2.23),
 ];
 
 // A made-up player's gamerscore, in thousands, from 2007 to now.

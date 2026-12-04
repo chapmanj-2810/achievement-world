@@ -46,6 +46,12 @@ test("before signing in, the page shows what the app does, and any of its button
   await expect(examples.locator(".game-card")).not.toHaveCount(0);
   await expect(page.getByRole("link", { name: /Halo 3/ })).toHaveCount(0);
   await expect(page.locator(".landing-wall")).toHaveAttribute("inert", "");
+  // The rarest examples show what each is worth.
+  await expect(page.locator(".landing-example .ach-card .gs")).toHaveText([
+    "Gamerscore50",
+    "Gamerscore50",
+    "Gamerscore10",
+  ]);
   // Every tile behind the banner is a different game, the examples among them.
   const wall = await page.locator(".landing-wall .game-card h3").allTextContents();
   expect(new Set(wall).size).toBe(wall.length);

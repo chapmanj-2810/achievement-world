@@ -58,6 +58,7 @@ test("your stats and rarest achievements", async ({ page }) => {
   const recent = page.locator(".recent .ach-card");
   await expect(recent.locator("h3")).toHaveText(["Legendary", "First Steps"]);
   await expect(recent.first()).toContainText("Unlocked 30 Nov 2026");
+  await expect(recent.first().locator(".ach-card-side")).toHaveText("Gamerscore50");
   await expect(recent.first()).not.toContainText("of gamers");
   // It comes straight after the stats.
   await expect(page.locator("main h2").first()).toHaveText("Recent unlocks");

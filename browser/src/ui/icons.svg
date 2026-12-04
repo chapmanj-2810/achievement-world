@@ -96,9 +96,12 @@
     <use href="#laurel-leaves" transform="matrix(-1 0 0 1 24 0)"/>
     <path d="M12 7.6l1.4 2.85 3.15.45-2.28 2.22.54 3.13L12 14.77l-2.81 1.48.54-3.13-2.28-2.22 3.15-.45z" fill="currentColor" stroke-width="1"/>
   </symbol>
-  <!-- Gamerscore: a G inside a ring. -->
+  <!-- Gamerscore: a solid disc with a G cut out of it. -->
   <symbol id="icon-gamerscore" viewBox="0 0 24 24">
-    <circle cx="12" cy="12" r="9.5"/>
-    <path d="M15.45 9.1A4.5 4.5 0 1 0 16.5 12H12.5" stroke-width="2.4"/>
+    <mask id="gamerscore-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+      <rect width="24" height="24" fill="#fff"/>
+      <path d="M15.6 8.5A5 5 0 1 0 17 12H12.4" fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+    <circle cx="12" cy="12" r="11" fill="currentColor" stroke="none" mask="url(#gamerscore-cut)"/>
   </symbol>
 </svg>
