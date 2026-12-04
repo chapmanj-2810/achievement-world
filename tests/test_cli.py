@@ -1,12 +1,15 @@
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
 from achievement_world import cli
 from achievement_world.errors import AchievementHunterError
+from achievement_world.hall_of_fame import HallOfFameStore
 from achievement_world.models import Achievement, Generation, Profile, TitleProgress
 from achievement_world.settings import Settings, SettingsStore
 from tests.conftest import MemoryTokenStore
@@ -162,3 +165,31 @@ def test_game_sorted_rarest_first() -> None:
     assert result.exit_code == 0, result.output
     out = result.output
     assert out.index("Ultra rare") < out.index("Finish the fight") < out.index("First steps")
+
+
+@pytest.mark.usefixtures("fake_xbox")
+def test_export_backup(
+    tmp_path: Path, settings: SettingsStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.save(Settings(always_show_secrets=True, first_xbox="2007-10"))
+    hall = HallOfFameStore(path=None)
+    hall.add(
+        TITLES[0],
+        Achievement("7", "Legend", "Beat it on Legendary", 50, True, None, False, None, 0.4),
+    )
+    monkeypatch.setattr(cli, "make_hall_of_fame_store", lambda: hall)
+    result = runner.invoke(cli.app, ["export-backup", "--folder", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert "1 hall of fame achievement" in result.output
+    [path] = tmp_path.iterdir()
+    assert path.name.startswith("achievement-world-backup-Tester-")
+    backup = json.loads(path.read_text())
+    assert backup["xuid"] == "1"
+    assert backup["settings"] == {"alwaysShowSecrets": True, "firstXbox": "2007-10"}
+    assert [e["achievement"]["name"] for e in backup["hallOfFame"]] == ["Legend"]
+
+
+def test_export_backup_needs_sign_in(tmp_path: Path) -> None:
+    result = runner.invoke(cli.app, ["export-backup", "--folder", str(tmp_path)])
+    assert result.exit_code == 1
+    assert list(tmp_path.iterdir()) == []
