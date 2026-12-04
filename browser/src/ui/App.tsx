@@ -397,6 +397,8 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
       .then((hall) => hall.entries())
       .then(setHallEntries, () => setHallEntries([]));
   }, [signedIn, library]);
+  const hallSaves = useRef(Promise.resolve());
+  const [hallSaving, setHallSaving] = useState(0); // moves still being saved
   const hallOfFame = useMemo<HallOfFameControls>(() => {
     const change = async (work: () => Promise<GameAchievement[]>, message: string) => {
       try {
@@ -408,6 +410,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
     };
     return {
       entries: hallEntries,
+      saving: hallSaving > 0,
       has: (titleId, achievementId) =>
         hallEntries?.some((e) => e.titleId === titleId && e.achievement.id === achievementId) ??
         false,
@@ -416,13 +419,40 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
           async () => (await library.hallOfFame()).add(title, achievement),
           `Added “${achievement.name}” to your hall of fame.`,
         ),
+      // Shown in its new place straight away, then saved; put back if saving fails.
+      move: async (from, to) => {
+        const before = hallEntries;
+        const entry = before?.[from];
+        if (!before || !entry) return;
+        const after = [...before];
+        after.splice(from, 1);
+        after.splice(to, 0, entry);
+        setHallEntries(after);
+        // Saved one after another, so quick moves can't overwrite each other.
+        const save = hallSaves.current.then(async () =>
+          (await library.hallOfFame()).move(entry.titleId, entry.achievement.id, to),
+        );
+        hallSaves.current = save.then(
+          () => {},
+          () => {},
+        );
+        setHallSaving((n) => n + 1);
+        try {
+          await save;
+        } catch {
+          setHallEntries(before);
+          showToast("Couldn't save the new order. Try again.");
+        } finally {
+          setHallSaving((n) => n - 1);
+        }
+      },
       remove: (titleId, achievementId) =>
         change(
           async () => (await library.hallOfFame()).remove(titleId, achievementId),
           "Removed from your hall of fame.",
         ),
     };
-  }, [hallEntries, library, showToast]);
+  }, [hallEntries, hallSaving, library, showToast]);
 
   const signOut = async () => {
     await library.signOut();

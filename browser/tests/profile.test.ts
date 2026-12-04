@@ -110,6 +110,18 @@ describe("HallOfFame", () => {
     expect((await hall.entries()).map((e) => e.achievement.id)).toEqual(["b"]);
   });
 
+  it("moves an entry to another place", async () => {
+    const hall = new HallOfFame(new MemoryStore(), "2535");
+    for (const id of ["a", "b", "c", "d"]) await hall.add(halo, achievement(id, 1));
+    const ids = (entries: { achievement: { id: string } }[]) =>
+      entries.map((e) => e.achievement.id);
+    expect(ids(await hall.move("2", "a", 2))).toEqual(["b", "c", "a", "d"]);
+    expect(ids(await hall.move("2", "d", 0))).toEqual(["d", "b", "c", "a"]);
+    expect(ids(await hall.move("2", "b", 99))).toEqual(["d", "c", "a", "b"]);
+    expect(ids(await hall.move("2", "missing", 0))).toEqual(["d", "c", "a", "b"]);
+    expect(ids(await hall.entries())).toEqual(["d", "c", "a", "b"]);
+  });
+
   it("is kept for each Xbox account separately", async () => {
     const store = new MemoryStore();
     await new HallOfFame(store, "2535").add(halo, achievement("a", 1));
