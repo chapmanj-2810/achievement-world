@@ -33,7 +33,13 @@ describe("relay", () => {
     expect(await response.json()).toEqual({ gamertag: "Tester" });
     expect(response.status).toBe(200);
     // Only the headers that are needed come back; nothing is cached on the way.
-    expect([...response.headers.keys()].sort()).toEqual(["cache-control", "content-type"]);
+    expect([...response.headers.keys()].sort()).toEqual([
+      "cache-control",
+      "content-security-policy",
+      "content-type",
+      "referrer-policy",
+      "x-content-type-options",
+    ]);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
 
     const [url, init] = upstream.mock.calls[0] ?? [];
@@ -55,19 +61,35 @@ describe("relay", () => {
     expect(response.headers.get("Retry-After")).toBe("5");
   });
 
-  it("forwards POST bodies", async () => {
-    const upstream = fakeUpstream();
-    await relay(
-      request("/relay/achievements.xboxlive.com/batch", {
-        method: "POST",
-        body: '{"a":1}',
-        headers: { "Content-Type": "application/json" },
-      }),
-      upstream,
-    );
-    const init = upstream.mock.calls[0]?.[1];
-    expect(init?.method).toBe("POST");
-    expect(new TextDecoder().decode(init?.body as ArrayBuffer)).toBe('{"a":1}');
+  it("passes on a failure's status, but not what came with it", async () => {
+    const upstream = fakeUpstream("<html>oops</html>", {
+      status: 500,
+      headers: { "Content-Type": "text/html" },
+    });
+    const response = await relay(request("/relay/achievements.xboxlive.com/x"), upstream);
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe("");
+    expect(response.headers.get("content-type")).toBeNull();
+  });
+
+  it("only passes on JSON from Xbox", async () => {
+    const upstream = fakeUpstream("<script>", { headers: { "Content-Type": "text/html" } });
+    expect((await relay(request("/relay/titlehub.xboxlive.com/x"), upstream)).status).toBe(502);
+  });
+
+  it("makes every answer safe, even a refusal", async () => {
+    for (const path of ["/relay/profile.xboxlive.com/x", "/relay/example.com/x"]) {
+      const response = await relay(
+        request(path),
+        fakeUpstream("{}", {
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("content-security-policy")).toBe(
+        "default-src 'none'; frame-ancestors 'none'; sandbox",
+      );
+    }
   });
 
   it.each([
@@ -75,6 +97,8 @@ describe("relay", () => {
     ["/relay/xboxlive.com.evil.example/x", "only looks like Xbox"],
     ["/relay/evil.example/profile.xboxlive.com/x", "Xbox only in the path"],
     ["/relay/", "no service at all"],
+    ["/relay/userpresence.xboxlive.com/x", "an Xbox service the app doesn't use"],
+    ["/relay/xsts.auth.xboxlive.com/x", "Xbox sign-in, which the app does directly"],
   ])("refuses %s (%s)", async (path) => {
     const upstream = fakeUpstream();
     const response = await relay(request(path), upstream);
@@ -92,12 +116,20 @@ describe("relay", () => {
     expect(upstream).not.toHaveBeenCalled();
   });
 
-  it("refuses methods it doesn't need", async () => {
-    const response = await relay(
-      request("/relay/profile.xboxlive.com/x", { method: "DELETE" }),
-      fakeUpstream(),
-    );
-    expect(response.status).toBe(405);
+  it("only lets the app read: no other methods, anywhere", async () => {
+    const upstream = fakeUpstream();
+    for (const path of [
+      "/relay/profile.xboxlive.com/x",
+      "/relay/achievements.xboxlive.com/batch",
+      "/relay/store.steampowered.com/api/storesearch/",
+      "/relay/download.xbox.com/content/images/x/1033/boxartlg.jpg",
+    ]) {
+      for (const method of ["POST", "PUT", "DELETE"]) {
+        const response = await relay(request(path, { method, body: "x" }), upstream);
+        expect(response.status).toBe(405);
+      }
+    }
+    expect(upstream).not.toHaveBeenCalled();
   });
 
   describe("Xbox 360 Marketplace art", () => {
@@ -130,8 +162,13 @@ describe("relay", () => {
           400,
         );
       }
-      const post = request(`/relay/download.xbox.com${BOX_ART}`, { method: "POST", body: "x" });
-      expect((await relay(post, upstream)).status).toBe(400);
+    });
+
+    it("never passes on SVG, which can carry scripts", async () => {
+      const upstream = fakeUpstream("<svg>", { headers: { "Content-Type": "image/svg+xml" } });
+      expect((await relay(request(`/relay/download.xbox.com${BOX_ART}`), upstream)).status).toBe(
+        404,
+      );
     });
 
     it("passes on a missing image as missing", async () => {
@@ -139,6 +176,35 @@ describe("relay", () => {
       expect((await relay(request(`/relay/download.xbox.com${BOX_ART}`), upstream)).status).toBe(
         404,
       );
+    });
+  });
+
+  describe("Xbox 360 achievement icons", () => {
+    const ICON = "/global/t.4541080f/ach/0/1a";
+
+    it("fetches them without anything from the browser, and lets them be kept", async () => {
+      const upstream = fakeUpstream("png", { headers: { "Content-Type": "image/png" } });
+      const response = await relay(
+        request(`/relay/image-ssl.xboxlive.com${ICON}`, {
+          headers: { Authorization: "XBL3.0 x=hash;token" },
+        }),
+        upstream,
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("image/png");
+      expect(response.headers.get("cache-control")).toBe("public, max-age=604800");
+      const [url, init] = upstream.mock.calls[0] ?? [];
+      expect(url).toBe(`https://image-ssl.xboxlive.com${ICON}`);
+      expect(init?.headers).toBeUndefined();
+    });
+
+    it("only reaches achievement icons", async () => {
+      const upstream = fakeUpstream("png", { headers: { "Content-Type": "image/png" } });
+      for (const path of ["/global/t.1/other/0/1", "/x", `${ICON}?x=1`]) {
+        const response = await relay(request(`/relay/image-ssl.xboxlive.com${path}`), upstream);
+        expect(response.status).toBe(400);
+      }
+      expect(upstream).not.toHaveBeenCalled();
     });
   });
 
@@ -164,7 +230,9 @@ describe("relay", () => {
       expect(await response.json()).toEqual({ items: [] });
       expect([...response.headers.keys()].sort()).toEqual([
         "cache-control",
+        "content-security-policy",
         "content-type",
+        "referrer-policy",
         "x-content-type-options",
       ]);
       expect(response.headers.get("cache-control")).toBe("public, max-age=86400");
@@ -192,8 +260,6 @@ describe("relay", () => {
       ]) {
         expect((await relay(request(path), upstream)).status).toBe(400);
       }
-      const post = request(STEAM, { method: "POST", body: "x" });
-      expect((await relay(post, upstream)).status).toBe(400);
     });
 
     it("passes on being asked to slow down, without letting it be kept", async () => {
