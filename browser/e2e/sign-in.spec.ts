@@ -46,6 +46,12 @@ test("before signing in, the page shows what the app does, and any of its button
   await expect(examples.locator(".game-card")).not.toHaveCount(0);
   await expect(page.getByRole("link", { name: /Halo 3/ })).toHaveCount(0);
   await expect(page.locator(".landing-wall")).toHaveAttribute("inert", "");
+  // Every tile behind the banner is a different game, the examples among them.
+  const wall = await page.locator(".landing-wall .game-card h3").allTextContents();
+  expect(new Set(wall).size).toBe(wall.length);
+  expect(wall).toEqual(
+    expect.arrayContaining(["Halo 3", "Gears of War", "Forza Horizon 5", "Fable II"]),
+  );
 
   // Real game art, and the words on each tile kept inside its padding.
   await expect(examples.locator("img.art-image")).not.toHaveCount(0);

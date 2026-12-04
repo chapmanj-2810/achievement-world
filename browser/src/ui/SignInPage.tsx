@@ -71,7 +71,7 @@ const SAMPLES: readonly Sample[] = [
   },
 ];
 
-export const sampleGames: Title[] = SAMPLES.map((sample) => ({
+const toTitle = (sample: Sample): Title => ({
   titleId: sample.titleId,
   name: sample.name,
   generation: sample.xbox360 ? "xbox360" : "modern",
@@ -84,7 +84,209 @@ export const sampleGames: Title[] = SAMPLES.map((sample) => ({
   imageUrl: sample.imageUrl,
   isMythic: sample.name === "Halo 3",
   devices: sample.xbox360 ? ["Xbox360"] : ["XboxSeries"],
-}));
+});
+
+export const sampleGames = SAMPLES.map(toTitle);
+
+// More of Microsoft's games, for the wall behind the banner: name, Xbox 360 or not, the
+// made-up player's gamerscore, the game's (from TrueAchievements), last played, Store art.
+const OTHERS: [string, boolean, number, number, string, string][] = [
+  [
+    "Halo Wars 2",
+    false,
+    640,
+    1750,
+    "2017-03-04",
+    "6988.65725545105982012.dc60ea56-9bb2-4142-834c-4b9b36721d59.2916b95f-d0de-4b95-ac63-d93af47d4ec7",
+  ],
+  [
+    "Ori and the Will of the Wisps",
+    false,
+    1000,
+    1000,
+    "2020-03-22",
+    "37519.14047496556148589.9fda5cef-7995-4dbb-a626-66d2ab3feb4f.c81b9aaa-f139-44ac-b9ca-0aa0dd0cbffb",
+  ],
+  [
+    "Crackdown",
+    true,
+    1250,
+    1250,
+    "2007-03-10",
+    "54667.66831976381179541.2c21c831-d350-4ce2-84f7-5eca93660c20.598435b7-fdc1-4cda-a09d-89754f15ca71",
+  ],
+  [
+    "Forza Horizon 4",
+    false,
+    2290,
+    3610,
+    "2019-01-12",
+    "2050.14339303838396367.725ab8dd-f8b7-4a29-a351-45ebd5d66edd.101ea039-4868-42ba-a0fe-835c1b2f1a52",
+  ],
+  [
+    "Kameo: Elements of Power",
+    true,
+    420,
+    1000,
+    "2006-01-08",
+    "15560.71331020072920166.7e86d9ef-4edb-4eef-a0c8-86f5c9475e2f.aaf8b307-2d84-49cc-af67-613f0a8e8d8e",
+  ],
+  [
+    "Psychonauts 2",
+    false,
+    760,
+    1000,
+    "2021-09-05",
+    "17302.13578175979543723.424401c3-5602-4e35-abfc-c00f9156296a.e6d1e593-0006-4b73-886e-dd37b6626198",
+  ],
+  [
+    "Gears of War 3",
+    true,
+    1640,
+    2000,
+    "2011-10-02",
+    "17664.68607194681373551.b4c09a44-be36-42d6-96c5-4a33b566becd.f0735af8-acef-4b7e-b40c-d0d2b622dd37",
+  ],
+  [
+    "Gears 5",
+    false,
+    1210,
+    2500,
+    "2019-09-28",
+    "45218.65494054591008504.7da34730-f3b8-4554-bade-55b9bc0b3e41.458705a0-4446-4d96-8ed3-4c46531bbe85",
+  ],
+  [
+    "Sea of Thieves",
+    false,
+    1480,
+    6310,
+    "2026-11-02",
+    "1953.14554784103656548.069efce3-9249-4074-a169-183b727043f8.2d796a4d-6b1a-452d-8172-5b6edb68fc3c",
+  ],
+  [
+    "Viva Piñata",
+    true,
+    1000,
+    1000,
+    "2007-01-20",
+    "29891.69993262899909428.0190d6b7-60eb-4d3f-bd16-b44c0e303861.a44fc632-9741-443e-863c-cd2fce2e955b",
+  ],
+  [
+    "Perfect Dark Zero",
+    true,
+    380,
+    1000,
+    "2005-12-17",
+    "21399.63613604984995316.d403620a-54b7-4a68-9850-e3bfda4c2552.9ba8a8e5-8c96-45b2-83cf-8eeef411eb81",
+  ],
+  [
+    "Grounded",
+    false,
+    870,
+    3300,
+    "2022-10-15",
+    "43675.14280109286674604.0f240f37-6e7f-43b4-bd81-aabc884bc103.0aabbba3-e5f5-4665-9eac-7a9c36f80430",
+  ],
+  [
+    "Ori and the Blind Forest",
+    false,
+    815,
+    1000,
+    "2015-04-03",
+    "50883.64380020109914519.db17d3d9-50d5-4f2b-b4a4-ac5d6eb8b882.af480eb3-6e41-4674-b220-3251642f9204",
+  ],
+  [
+    "Halo 4",
+    true,
+    1880,
+    2000,
+    "2012-11-24",
+    "33906.65836138375483356.d1034d7b-8f8b-4453-99c9-f114455e8e51.55ce886c-d3c5-41e0-a9d3-c016fc4aed9a",
+  ],
+  [
+    "Halo: Reach",
+    true,
+    1700,
+    1700,
+    "2010-10-09",
+    "11794.70854037491002259.a70a576f-8657-49f4-bf56-2bf1592f891a.aa8b9d97-09a7-4e97-bb50-17b171bcabed",
+  ],
+  [
+    "Crackdown 2",
+    true,
+    650,
+    1500,
+    "2010-07-17",
+    "53943.64375930417563211.9380ebd5-b334-4a01-9c31-e3f6b3426f0f.82dfed4f-24cd-46f7-910e-ef4a178a6cad",
+  ],
+  [
+    "Forza Horizon 3",
+    false,
+    1560,
+    3000,
+    "2016-10-15",
+    "15767.13510798886196618.7b563777-0837-4cb2-97f3-546ddb595198.3852efb4-2956-433f-a763-44732ac8338b",
+  ],
+  [
+    "Fable III",
+    true,
+    1250,
+    1250,
+    "2010-11-13",
+    "49206.68952782261614407.207517f2-cff8-4d40-84e1-b44139d6e70b.77a300c7-676b-4530-ae94-7438be18bd8e",
+  ],
+  [
+    "Gears of War 4",
+    false,
+    1325,
+    4000,
+    "2016-10-29",
+    "27107.13510798887356280.e9581154-ba55-457f-9b5f-4285b6036ba9.852cd1b9-b6db-430f-a640-b02d32c72c05",
+  ],
+  [
+    "Hellblade II: Senua's Saga",
+    false,
+    1100,
+    1100,
+    "2024-06-01",
+    "48832.14301289549560004.f1ff7c98-dc44-454c-bfda-7a6374c95761.0aa3a278-274b-45cd-98c1-e290da3482fe",
+  ],
+  [
+    "Halo 5: Guardians",
+    false,
+    980,
+    1250,
+    "2015-11-21",
+    "64118.69279545232152045.f1a4a87c-fcc9-4b7c-a620-f6c56eb2d5ad.37725d25-3e41-41e7-a2ce-6b0f9994ef5c",
+  ],
+  [
+    "State of Decay 2",
+    false,
+    715,
+    2400,
+    "2018-06-09",
+    "62160.14425140369408817.14846606-f5bc-4fb1-b355-26ef6a25e847.e14fc031-2974-4b66-9f84-16cf8d0807e9",
+  ],
+  [
+    "Gears of War 2",
+    true,
+    1525,
+    1750,
+    "2008-12-06",
+    "22422.65595136073047161.857e51a5-2b52-4c0e-8ac2-92b6b4609fc2.575238f4-dafa-47d8-a0b9-0ab665f39566",
+  ],
+];
+const others = OTHERS.map(([name, xbox360, gamerscore, total, played, art], i) =>
+  toTitle({
+    titleId: `wall-${i}`,
+    name,
+    xbox360,
+    gamerscore,
+    total,
+    played,
+    imageUrl: storeArt(art),
+  }),
+);
 
 // Global unlock rates from Xbox, as listed by TrueAchievements on 4 December 2026. Xbox only
 // shares achievement pictures with a signed-in player, so each shows its game's art.
@@ -103,7 +305,15 @@ const rare = (name: string, game: Title, percent: number): GameAchievement => {
   return { titleId: game.titleId, titleName: game.name, achievement };
 };
 
-const [forza, , fable, gears] = sampleGames as [Title, Title, Title, Title];
+const [forza, halo3, fable, gears] = sampleGames as [Title, Title, Title, Title];
+
+// Every tile a different game. The examples sit where the wall shows most, on a phone or a
+// computer; the third row only shows when the banner grows taller.
+const wallRows = [
+  [others[0], halo3, gears, ...others.slice(1, 7)],
+  [...others.slice(7, 10), forza, others[10], others[11], fable, others[12], others[13]],
+  others.slice(14),
+] as Title[][];
 export const sampleRarest = [
   rare("Never Back Down", forza, 0.05),
   rare("Seriously...", gears, 1.07),
@@ -226,16 +436,14 @@ export function SignInPage({
   onSignIn: () => void;
 }) {
   const disabled = busy || offline;
-  const around = Array.from({ length: 12 }, (_, i) => sampleGames[i % sampleGames.length] as Title);
-  const rows = [0, 1, 2].map((start) => around.slice(start, start + 9));
   return (
     <div class="landing">
       <section class="landing-banner">
         <div class="landing-wall" inert aria-hidden="true">
-          {rows.map((row, r) => (
+          {wallRows.map((row, r) => (
             <ul class="landing-wall-row" key={r}>
-              {row.map((title, i) => (
-                <GameCard key={`${title.titleId}-${i}`} title={title} />
+              {row.map((title) => (
+                <GameCard key={title.titleId} title={title} />
               ))}
             </ul>
           ))}
@@ -295,8 +503,8 @@ export function SignInPage({
           <Promises />
         </section>
         <p class="landing-notice muted">
-          Halo, Gears of War, Forza Horizon and Fable are © Microsoft Corporation. The examples on
-          this page were made under Microsoft's{" "}
+          Halo, Gears of War, Forza, Fable and the other games shown on this page are © Microsoft
+          Corporation. The examples on this page were made under Microsoft's{" "}
           <a href={GAME_CONTENT_RULES}>"Game Content Usage Rules"</a> using assets from Microsoft
           games, and Achievement World is not endorsed by or affiliated with Microsoft.
         </p>
