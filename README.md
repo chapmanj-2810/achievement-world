@@ -120,6 +120,10 @@ AGENTS.md            How we work on it, and lessons learned
   forwards the request headers each one needs, and only answers pages on this site.
 - **A strict content security policy** (`browser/public/_headers`): only the app's own
   scripts and styles, no third-party scripts, and a fixed list of places it can talk to.
+- **The repo and deploys:** GitHub's secret scanning (with push protection) and Dependabot
+  alerts are on. CI only gives the Cloudflare token to the steps that publish, and the live
+  site only accepts deploys from `main`.
+- **Found a problem?** Report it privately: see [SECURITY.md](SECURITY.md).
 
 ## Privacy and legal notices
 
