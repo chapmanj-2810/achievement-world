@@ -90,6 +90,17 @@ export class XboxApi {
     return (all as RawLegacy[]).map((a) => fromLegacy(a, byId.get(a.id)));
   }
 
+  /** Only the achievements you've unlocked: one request, however big the game. */
+  async unlockedAchievements(title: Pick<Title, "titleId" | "generation">): Promise<Achievement[]> {
+    if (title.generation === "modern") {
+      const raw = await this.paged(ACHIEVEMENTS_URL, title.titleId, MODERN_CONTRACT, true);
+      return (raw as RawModern[]).map(fromModern);
+    }
+    // The Xbox 360 /achievements list only ever has the ones you've unlocked.
+    const raw = (await this.paged(ACHIEVEMENTS_URL, title.titleId, LEGACY_CONTRACT)) as RawLegacy[];
+    return raw.map((a) => fromLegacy(a, a));
+  }
+
   /** A game's store description and first screenshot. */
   async titleDetails(titleId: string): Promise<TitleDetails> {
     const url = TITLE_DETAILS_URL.replace("{xuid}", this.credentials.xuid).replace(
@@ -100,9 +111,15 @@ export class XboxApi {
   }
 
   /** Every page of a list of achievements. */
-  private async paged(template: string, titleId: string, contract: string): Promise<unknown[]> {
+  private async paged(
+    template: string,
+    titleId: string,
+    contract: string,
+    unlockedOnly = false,
+  ): Promise<unknown[]> {
     const items: unknown[] = [];
     const params = new URLSearchParams({ titleId, maxItems: String(PAGE_SIZE) });
+    if (unlockedOnly) params.set("unlockedOnly", "true");
     for (;;) {
       const url = `${template.replace("{xuid}", this.credentials.xuid)}?${params}`;
       const body = (await this.get(url, contract)) as {

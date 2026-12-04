@@ -6,6 +6,7 @@ import { ARTWORK_KEY, ArtworkFinder } from "./artwork";
 import { isSignInRedirect } from "./auth/microsoft";
 import type { XboxSession } from "./auth/xbox";
 import { SignInError, XboxApiError } from "./errors";
+import { type GameAchievement, HallOfFame, hasUnlocks, rarest } from "./profile";
 import type { Store } from "./storage";
 import type { Achievement, TitleDetails } from "./xbox/achievements";
 import { type Profile, XboxApi } from "./xbox/api";
@@ -20,9 +21,12 @@ export const ACHIEVEMENTS_FOR_MS = 24 * 60 * 60 * 1000;
 export const DETAILS_FOR_MS = 24 * 60 * 60 * 1000;
 const ACHIEVEMENTS_KEY = "achievements:";
 const DETAILS_KEY = "details:";
+const UNLOCKED_KEY = "unlocked:";
+/** How many games to ask Xbox about at once: all ~90 load in seconds without being refused. */
+export const PARALLEL_GAMES = 6;
 /** Everything kept for whoever is signed in, forgotten when they sign out. Found artwork
  * isn't personal, but which games were looked up is. */
-const SIGNED_IN_KEYS = [OVERVIEW_KEY, ACHIEVEMENTS_KEY, DETAILS_KEY, ARTWORK_KEY];
+const SIGNED_IN_KEYS = [OVERVIEW_KEY, ACHIEVEMENTS_KEY, UNLOCKED_KEY, DETAILS_KEY, ARTWORK_KEY];
 export const SCREENSHOT_WIDTH = 1600; // px: about twice the banner's height-cropped width
 // 360 Marketplace backgrounds are 1280x720 JPEGs, 47-150 KB when they show real artwork.
 // Skyrim's, black but for a small logo, is 16 KB: anything this small isn't worth showing.
@@ -94,22 +98,73 @@ export class Library {
   async achievements(title: Title): Promise<Achievement[]> {
     const { api, xuid } = await this.api();
     const key = `${ACHIEVEMENTS_KEY}${title.titleId}`;
+    const kept = await this.keptAchievements(key, title, xuid);
+    if (kept) return kept;
+    const achievements = await api.achievements(title);
+    await this.keepAchievements(key, title, xuid, achievements);
+    return achievements;
+  }
+
+  /**
+   * Just the achievements you've unlocked in a game, for the profile page. Taken from the
+   * game's full list if that's kept; otherwise one smaller request, kept the same way.
+   */
+  async unlocked(title: Title): Promise<Achievement[]> {
+    const { api, xuid } = await this.api();
+    const all = await this.keptAchievements(`${ACHIEVEMENTS_KEY}${title.titleId}`, title, xuid);
+    if (all) return all.filter((a) => a.isUnlocked);
+    const key = `${UNLOCKED_KEY}${title.titleId}`;
+    const kept = await this.keptAchievements(key, title, xuid);
+    if (kept) return kept;
+    const unlocked = await api.unlockedAchievements(title);
+    await this.keepAchievements(key, title, xuid, unlocked);
+    return unlocked;
+  }
+
+  /**
+   * Your rarest achievements across every game. The first time, that's one request per
+   * game (a few at a time); after that they're kept. Games Xbox can't load are left out.
+   */
+  async rarest(titles: readonly Title[]): Promise<GameAchievement[]> {
+    await this.api(); // fail once, clearly, if you need to sign in again
+    const played = titles.filter(hasUnlocks);
+    const unlocked = await inBatches(played, PARALLEL_GAMES, (title) =>
+      this.unlocked(title).catch(() => []),
+    );
+    return rarest(played.map((title, i) => ({ title, unlocked: unlocked[i] ?? [] })));
+  }
+
+  /** Your hall of fame. */
+  async hallOfFame(): Promise<HallOfFame> {
+    const { xuid } = await this.api();
+    return new HallOfFame(this.store, xuid);
+  }
+
+  private async keptAchievements(
+    key: string,
+    title: Title,
+    xuid: string,
+  ): Promise<Achievement[] | undefined> {
     const kept = await this.store.get<Kept<Achievement[]>>(key);
-    if (
+    const valid =
       kept?.xuid === xuid &&
       kept.progress === progressOf(title) &&
-      this.now() - kept.fetchedAt < ACHIEVEMENTS_FOR_MS
-    ) {
-      return kept.value;
-    }
-    const achievements = await api.achievements(title);
+      this.now() - kept.fetchedAt < ACHIEVEMENTS_FOR_MS;
+    return valid ? kept.value : undefined;
+  }
+
+  private async keepAchievements(
+    key: string,
+    title: Title,
+    xuid: string,
+    value: Achievement[],
+  ): Promise<void> {
     await this.store.set(key, {
       xuid,
       fetchedAt: this.now(),
       progress: progressOf(title),
-      value: achievements,
+      value,
     } satisfies Kept<Achievement[]>);
-    return achievements;
   }
 
   /**
@@ -187,6 +242,24 @@ export class Library {
     await Promise.all(mine.map((key) => this.store.delete(key)));
     await this.session.signOut();
   }
+}
+
+/** Runs `work` on every item, at most `size` at a time, keeping the results in order. */
+async function inBatches<T, R>(
+  items: readonly T[],
+  size: number,
+  work: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await work(items[index] as T);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
+  return results;
 }
 
 export interface StartUp {

@@ -1,0 +1,111 @@
+import { expect, type Page, test } from "@playwright/test";
+import { collectErrors, fakeMicrosoftAndXbox } from "./fakes";
+
+async function openProfile(page: Page) {
+  await fakeMicrosoftAndXbox(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Profile" })
+    .click();
+  await expect(page).toHaveURL(/\/profile$/);
+}
+
+const tile = (page: Page, label: string) => page.locator(".tile", { hasText: label });
+const hallOfFame = (page: Page) => page.locator(".hall-of-fame");
+
+test("your stats and rarest achievements", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openProfile(page);
+  await expect(page).toHaveTitle("Tester · Achievement World");
+  await expect(tile(page, "Gamerscore")).toContainText("65,945");
+  await expect(tile(page, "Games played")).toContainText("3");
+  await expect(tile(page, "Mythic games")).toContainText("1");
+  await expect(tile(page, "Games completed")).toContainText("1");
+
+  // Rarest first, from every game's unlocks.
+  const cards = page.locator(".showcase .ach-card h3");
+  await expect(cards).toHaveText(["Legendary", "First Steps"]);
+  await expect(page.locator(".showcase .ach-card").first()).toContainText("0.50%");
+  await expect(page.locator(".showcase .ach-card").first()).toContainText("Halo Infinite");
+  expect(errors).toEqual([]);
+});
+
+test("adding to the hall of fame, and removing from a game's page", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openProfile(page);
+  const addButtons = hallOfFame(page).getByRole("button", { name: "Add an achievement" });
+  await expect(addButtons).toHaveCount(4);
+
+  // Pick a game, then one of its unlocked achievements, rarest first.
+  await addButtons.first().click();
+  const picker = page.getByRole("dialog", { name: "Add to hall of fame" });
+  await expect(picker).toBeVisible();
+  await picker.getByRole("searchbox", { name: "Search your games" }).fill("halo");
+  await expect(picker.locator(".picker-row strong")).toHaveText(["Halo Infinite"]);
+  await picker.getByRole("button", { name: /Halo Infinite/ }).click();
+  await expect(picker.locator(".picker-achievement strong")).toHaveText([
+    "Legendary",
+    "First Steps",
+  ]);
+  await picker
+    .locator(".picker-achievement", { hasText: "Legendary" })
+    .getByRole("button", { name: "Add to hall of fame" })
+    .click();
+  await expect(page.getByRole("status")).toHaveText("Added “Legendary” to your hall of fame.");
+  await expect(picker.locator(".picker-achievement", { hasText: "Legendary" })).toContainText(
+    "Added",
+  );
+  await picker.getByRole("button", { name: "Close" }).click();
+  await expect(picker).toBeHidden();
+  await expect(hallOfFame(page).locator(".ach-card-hof h3")).toHaveText(["Legendary"]);
+  await expect(addButtons).toHaveCount(3);
+
+  // Kept on this device.
+  await page.reload();
+  await expect(hallOfFame(page).locator(".ach-card-hof h3")).toHaveText(["Legendary"]);
+
+  // A card leads to its achievement on the game's page.
+  await hallOfFame(page)
+    .getByRole("link", { name: /Legendary/ })
+    .click();
+  await expect(page).toHaveURL(/\/games\/1#achievement-2$/);
+  const row = page.locator("#achievement-2");
+  await expect(row).toHaveClass(/is-target/);
+  await expect(row.locator(".badge-hall-of-fame")).toBeVisible();
+  await row.getByLabel("More options for Legendary").click();
+  await row.getByRole("button", { name: "Remove from hall of fame" }).click();
+  await expect(page.getByRole("status")).toHaveText("Removed from your hall of fame.");
+  await expect(row.locator(".badge-hall-of-fame")).toBeHidden();
+
+  // Add another from the game page instead.
+  const first = page.locator(".achievement", { hasText: "First Steps" });
+  await first.getByLabel("More options for First Steps").click();
+  await first.getByRole("button", { name: "Add to hall of fame" }).click();
+  await expect(first.locator(".badge-hall-of-fame")).toBeVisible();
+  // Locked achievements can't go in.
+  await expect(
+    page.locator(".achievement", { hasText: "Collector" }).getByLabel(/More options/),
+  ).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Profile" }).first().click();
+  await expect(hallOfFame(page).locator(".ach-card-hof h3")).toHaveText(["First Steps"]);
+  await hallOfFame(page).getByLabel("More options for First Steps").click();
+  await hallOfFame(page).getByRole("button", { name: "Remove from hall of fame" }).click();
+  await expect(hallOfFame(page).locator(".ach-card-hof")).toHaveCount(0);
+  await expect(addButtons).toHaveCount(4);
+  expect(errors).toEqual([]);
+});
+
+test("the top bar shows where you are", async ({ page }) => {
+  await openProfile(page);
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link", { name: "Profile" })).toHaveAttribute("aria-current", "page");
+  await nav.getByRole("link", { name: "Games" }).click();
+  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Games" })).toHaveAttribute("aria-current", "page");
+  // The gamertag leads to the profile too.
+  await page.locator(".topbar a.profile").click();
+  await expect(page).toHaveURL(/\/profile$/);
+});
