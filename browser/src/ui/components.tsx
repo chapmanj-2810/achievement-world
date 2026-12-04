@@ -122,18 +122,18 @@ export function AchievementCard({
   const a = entry.achievement;
   return (
     <a class="ach-card-link" href={achievementHref(entry.titleId, a.id)}>
-      {a.iconUrl ? (
-        <img src={a.iconUrl} alt="" loading="lazy" />
-      ) : (
-        <div class="icon-placeholder" aria-hidden="true">
-          <Icon name="trophy" />
-        </div>
-      )}
+      <div class="ach-card-side">
+        {a.iconUrl ? (
+          <img src={a.iconUrl} alt="" loading="lazy" />
+        ) : (
+          <div class="icon-placeholder" aria-hidden="true">
+            <Icon name="trophy" />
+          </div>
+        )}
+        <Gamerscore value={a.gamerscore} />
+      </div>
       <div class="ach-card-text">
-        <div class="ach-card-meta">
-          <Gamerscore value={a.gamerscore} />
-          <RarityBadge rarity={rarity(a)} />
-        </div>
+        <RarityBadge rarity={rarity(a)} />
         <h3>{a.name}</h3>
         <p class="muted ach-card-game">{entry.titleName}</p>
         {when
