@@ -116,8 +116,9 @@ AGENTS.md            How we work on it, and lessons learned
   Microsoft accounts only), with PKCE. Tokens are kept in the browser's IndexedDB on your
   device and only sent to Microsoft and Xbox (Xbox data requests pass through the relay).
 - **The relay** exists because Xbox's data services only let xbox.com read their answers.
-  It keeps nothing (no storage, no logging), only reaches the services it lists, only
-  forwards the request headers each one needs, and only answers pages on this site.
+  It keeps nothing (no storage, no logging), only makes GET requests to the exact servers
+  it lists, only forwards the request headers each one needs, only answers pages on this
+  site, and only passes back JSON or plain pictures, with its own security headers.
 - **A strict content security policy** (`browser/public/_headers`): only the app's own
   scripts and styles, no third-party scripts, and a fixed list of places it can talk to.
 
