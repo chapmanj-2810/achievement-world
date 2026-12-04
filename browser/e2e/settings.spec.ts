@@ -1,0 +1,147 @@
+import { readFile } from "node:fs/promises";
+import { expect, type Page, test } from "@playwright/test";
+import { collectErrors, fakeMicrosoftAndXbox } from "./fakes";
+
+async function openSettings(page: Page) {
+  await fakeMicrosoftAndXbox(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page).toHaveTitle("Settings · Achievement World");
+}
+
+const backupFile = (body: unknown) => ({
+  name: "achievement-world-backup-Tester-2026-12-04.json",
+  mimeType: "application/json",
+  buffer: Buffer.from(JSON.stringify(body)),
+});
+
+// As the current app's `achievement-world export-backup` writes it.
+const FROM_CURRENT_APP = {
+  format: "achievement-world-backup",
+  version: 1,
+  exportedAt: "2026-12-04T09:30:00Z",
+  xuid: "2535",
+  gamertag: "Tester",
+  settings: { alwaysShowSecrets: false, firstXbox: "2026-10" },
+  hallOfFame: [
+    {
+      titleId: "1",
+      titleName: "Halo Infinite",
+      achievement: {
+        id: "2",
+        name: "Legendary",
+        description: "Legendary: done.",
+        gamerscore: 50,
+        isUnlocked: true,
+        isSecret: false,
+        unlockedAt: "2026-11-30T20:00:00Z",
+        unlockedByPercent: 0.5,
+      },
+    },
+  ],
+};
+
+test("always showing secrets", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openSettings(page);
+  await page.getByRole("checkbox", { name: /Always show secret achievements/ }).check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Games", exact: true }).click();
+  await page.getByRole("link", { name: /Halo Infinite/ }).click();
+  const twist = page.locator(".achievement", { hasText: "The Twist" });
+  await expect(twist).toContainText("Learn who you really are.");
+  await expect(twist.locator(".badge-secret")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reveal" })).toHaveCount(0);
+
+  // Kept on this device, even after signing out.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("checkbox", { name: /Always show secret/ })).toBeChecked();
+  expect(errors).toEqual([]);
+});
+
+test("your first Xbox narrows the progress chart", async ({ page }) => {
+  await openSettings(page);
+  await page.getByLabel(/When did you get your first Xbox/).fill("2026-10");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Profile" })
+    .click();
+  await expect(page.locator(".progress")).toContainText(
+    "no earlier than your first Xbox (October 2026).",
+  );
+});
+
+test("without a first Xbox, the chart says where to tell us", async ({ page }) => {
+  await fakeMicrosoftAndXbox(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Profile" })
+    .click();
+  await page.getByRole("link", { name: "Tell us when you got your first Xbox" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
+test("backing up, and restoring the current app's backup", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openSettings(page);
+
+  // Restore the file the current app makes: settings and hall of fame come across.
+  await page.locator('input[type="file"]').setInputFiles(backupFile(FROM_CURRENT_APP));
+  await expect(page.locator(".backup-outcome")).toHaveText(
+    "Restored your settings and added 1 achievement to your hall of fame.",
+  );
+  await expect(page.getByLabel(/When did you get your first Xbox/)).toHaveValue("2026-10");
+  // Restoring again changes nothing.
+  await page.locator('input[type="file"]').setInputFiles(backupFile(FROM_CURRENT_APP));
+  await expect(page.locator(".backup-outcome")).toHaveText(
+    "Restored your settings. Your hall of fame already had everything in the backup.",
+  );
+
+  // Download a backup: the same, from this version.
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download a backup" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(
+    /^achievement-world-backup-Tester-\d{4}-\d\d-\d\d\.json$/,
+  );
+  const saved = JSON.parse(await readFile(await file.path(), "utf8"));
+  expect(saved).toMatchObject({
+    format: "achievement-world-backup",
+    xuid: "2535",
+    gamertag: "Tester",
+    settings: { alwaysShowSecrets: false, firstXbox: "2026-10" },
+  });
+  expect(
+    saved.hallOfFame.map((e: { achievement: { name: string } }) => e.achievement.name),
+  ).toEqual(["Legendary"]);
+
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Profile" })
+    .click();
+  await expect(page.locator(".hall-of-fame .ach-card-hof h3")).toHaveText(["Legendary"]);
+  expect(errors).toEqual([]);
+});
+
+test("a wrong file is explained", async ({ page }) => {
+  await openSettings(page);
+  const restore = (body: unknown) =>
+    page.locator('input[type="file"]').setInputFiles(backupFile(body));
+  await restore({ hello: "world" });
+  await expect(page.getByRole("alert")).toHaveText("That isn't an Achievement World backup file.");
+  await restore({ ...FROM_CURRENT_APP, xuid: "9999", gamertag: "Someone" });
+  await expect(page.getByRole("alert")).toHaveText(
+    "This backup is for Someone's Xbox account. Sign in as them to restore it.",
+  );
+  await expect(page.getByLabel(/When did you get your first Xbox/)).toHaveValue("");
+});

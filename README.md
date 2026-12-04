@@ -29,6 +29,8 @@ browser/
   src/artwork.ts     Banners for games Xbox has no pictures of, found by name
   src/profile.ts     Profile stats, rarest achievements, and the hall of fame
   src/timeline.ts    Your progress over time, including unlocks Xbox has no date for
+  src/settings.ts    Your settings, kept on the device
+  src/backup.ts      Backup files of your settings and hall of fame
   src/ui/            Screens (Preact)
   functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox,
                      and to Microsoft Store and Steam searches (public JSON only)
@@ -41,7 +43,10 @@ Merging to `main` deploys it, once CI passes. Deploys use the `CLOUDFLARE_API_TO
 
 So far it has sign-in, the Games page, each game's page, and the profile (stats, your
 rarest achievements, your hall of fame (kept on the device for each Xbox account, and
-kept when you sign out), and a chart of your progress over time). Your games are kept on the
+kept when you sign out), and a chart of your progress over time), and Settings. Settings
+and the hall of fame stay on each device: **Download a backup** in Settings saves them to
+a file, and **Restore from a backup** brings them back (settings replaced, hall of fame
+added to). Your games are kept on the
 device, so the app opens instantly; a copy over five minutes old is shown while a new one
 loads, and **Refresh** fetches one straight away. Each game's achievements are kept until
 its progress changes (or for a day), and its description and banner for a day. Banners
@@ -51,7 +56,9 @@ Steam and Wikipedia for the game's name (kept for good once found; "nothing foun
 for 30 days). Old Xbox 360 box art is only on plain http, so it comes through the relay
 too (images only, from the Xbox 360 Marketplace).
 
-The Python app below keeps working until the browser version replaces it.
+The Python app below keeps working until the browser version replaces it. To move its
+settings and hall of fame across, run `uv run achievement-world export-backup` (it saves
+a backup file to Downloads), then restore that file in the browser version's Settings.
 
 ## Quick start
 
@@ -68,6 +75,7 @@ Or from the terminal:
 uv run achievement-world login     # enter the code shown at microsoft.com/link
 uv run achievement-world summary   # gamerscore + recently played games
 uv run achievement-world game "borderlands 2"   # --show-secrets to reveal secrets, --rarest to sort by rarity
+uv run achievement-world export-backup   # settings + hall of fame, for the browser version
 uv run achievement-world logout
 ```
 
@@ -109,6 +117,7 @@ src/achievement_world/
   token_store.py     Keychain-backed token storage
   settings.py        User preferences (JSON file)
   hall_of_fame.py    The user's hall of fame (JSON file)
+  backup.py          Backup file of settings + hall of fame, for the browser version
   artwork.py         Fallback screenshots for delisted games (Microsoft Store, Steam, Wikipedia)
   xbox_auth.py       Microsoft token -> Xbox Live XSTS credentials
   xbox_client.py     Xbox Live API client (profile, title history, achievements)
