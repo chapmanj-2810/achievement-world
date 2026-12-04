@@ -44,20 +44,20 @@ const SAMPLES: readonly Sample[] = [
     gamerscore: 1750,
     total: 1750,
     played: "2008-09-14",
-    // Its Microsoft Store art, with the Xbox 360 strip down the side.
+    // Microsoft Store art for Xbox 360 games has the Xbox 360 strip down the side.
     imageUrl: storeArt(
       "23404.69990143727992974.16bff752-5372-46cd-81cb-7717c96040fe.4b8eb882-2ac4-4f4b-b8d7-4f217195e75b",
     ),
   },
   {
-    titleId: "sample-sea-of-thieves",
-    name: "Sea of Thieves",
-    xbox360: false,
-    gamerscore: 1480,
-    total: 6310,
-    played: "2026-11-02",
+    titleId: String(0x4d5307f1),
+    name: "Fable II",
+    xbox360: true,
+    gamerscore: 1050,
+    total: 1350,
+    played: "2008-11-02",
     imageUrl: storeArt(
-      "1953.14554784103656548.069efce3-9249-4074-a169-183b727043f8.2d796a4d-6b1a-452d-8172-5b6edb68fc3c",
+      "12706.66274487452813675.86971dec-0f03-42bb-b657-322859f064f4.5b8be489-c377-4439-a4a5-5564da9a165b",
     ),
   },
   {
@@ -103,11 +103,11 @@ const rare = (name: string, game: Title, percent: number): GameAchievement => {
   return { titleId: game.titleId, titleName: game.name, achievement };
 };
 
-const [forza, , seaOfThieves, gears] = sampleGames as [Title, Title, Title, Title];
+const [forza, , fable, gears] = sampleGames as [Title, Title, Title, Title];
 export const sampleRarest = [
   rare("Never Back Down", forza, 0.05),
-  rare("Tentacled Tribute", seaOfThieves, 0.06),
   rare("Seriously...", gears, 1.07),
+  rare("The Dollcatcher", fable, 2.23),
 ];
 
 // A made-up player's gamerscore, in thousands, from 2007 to now.
@@ -295,8 +295,8 @@ export function SignInPage({
           <Promises />
         </section>
         <p class="landing-notice muted">
-          Halo, Gears of War, Forza Horizon and Sea of Thieves are © Microsoft Corporation. The
-          examples on this page were made under Microsoft's{" "}
+          Halo, Gears of War, Forza Horizon and Fable are © Microsoft Corporation. The examples on
+          this page were made under Microsoft's{" "}
           <a href={GAME_CONTENT_RULES}>"Game Content Usage Rules"</a> using assets from Microsoft
           games, and Achievement World is not endorsed by or affiliated with Microsoft.
         </p>
