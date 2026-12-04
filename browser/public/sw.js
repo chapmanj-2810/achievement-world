@@ -15,7 +15,6 @@ const MAX_PICTURES = 2000; // about 60 MB at the usual 30 KB each
 const SLOW_NETWORK_MS = 4000;
 const FILES = [
   "/styles.css",
-  "/icons.svg",
   "/favicon.svg",
   "/mythic.svg",
   "/chevron-down.svg",

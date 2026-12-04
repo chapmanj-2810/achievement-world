@@ -22,7 +22,7 @@ export function Icon({
   label?: string;
   className?: string;
 }) {
-  const use = <use href={`/icons.svg#${name}`} />;
+  const use = <use href={`#icon-${name}`} />;
   const classes = `icon ${className}`.trim();
   return label ? (
     <svg class={classes} role="img" aria-label={label} focusable="false">

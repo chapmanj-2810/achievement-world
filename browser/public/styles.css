@@ -76,7 +76,8 @@ h1, h2, h3, .tile-value, .brand { font-family: var(--font-display); }
 [hidden] { display: none !important; }
 .muted { color: var(--ink-2); }
 
-/* Icons (static/icons.svg): line icons that take the surrounding text colour and size. */
+/* Icons (src/ui/icons.svg): line icons that take the surrounding text colour and size. */
+.icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 .icon {
   width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.14em;
   fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
