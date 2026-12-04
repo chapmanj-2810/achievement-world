@@ -29,6 +29,14 @@ test("your stats and rarest achievements", async ({ page }) => {
   await expect(cards).toHaveText(["Legendary", "First Steps"]);
   await expect(page.locator(".showcase .ach-card").first()).toContainText("0.50%");
   await expect(page.locator(".showcase .ach-card").first()).toContainText("Halo Infinite");
+
+  // The hall of fame's laurel draws both branches (the second is the first, mirrored).
+  const laurel = hallOfFame(page).locator(".heading-icon");
+  const drawn = await laurel.evaluate((svg) => {
+    const box = (svg.querySelector("use") as SVGGraphicsElement).getBBox();
+    return box.width / svg.getBoundingClientRect().width;
+  });
+  expect(drawn).toBeGreaterThan(0.8);
   expect(errors).toEqual([]);
 });
 

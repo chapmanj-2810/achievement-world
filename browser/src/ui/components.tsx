@@ -136,7 +136,7 @@ export function AchievementCard({ entry }: { entry: GameAchievement }) {
 export function HallOfFameBadge() {
   return (
     <span class="badge badge-hall-of-fame">
-      <Icon name="medal" />
+      <Icon name="laurel" />
       Hall of fame
     </span>
   );
@@ -175,7 +175,7 @@ export function HallOfFameButton({
       }}
     >
       <span>
-        <Icon name={inHall ? "cross" : "medal"} />
+        <Icon name={inHall ? "cross" : "laurel"} />
         {inHall ? (
           "Remove from hall of fame"
         ) : short ? (
