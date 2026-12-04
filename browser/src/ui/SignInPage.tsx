@@ -50,14 +50,14 @@ const SAMPLES: readonly Sample[] = [
     ),
   },
   {
-    titleId: "sample-halo-infinite",
-    name: "Halo Infinite",
+    titleId: "sample-sea-of-thieves",
+    name: "Sea of Thieves",
     xbox360: false,
-    gamerscore: 750,
-    total: 2020,
-    played: "2026-10-12",
+    gamerscore: 1480,
+    total: 6310,
+    played: "2026-11-02",
     imageUrl: storeArt(
-      "54714.14330850369313893.a687698c-b891-44f6-9576-fe28978ce915.27742122-f062-410c-84f4-0fcf7b89524e",
+      "1953.14554784103656548.069efce3-9249-4074-a169-183b727043f8.2d796a4d-6b1a-452d-8172-5b6edb68fc3c",
     ),
   },
   {
@@ -103,10 +103,10 @@ const rare = (name: string, game: Title, percent: number): GameAchievement => {
   return { titleId: game.titleId, titleName: game.name, achievement };
 };
 
-const [forza, , haloInfinite, gears] = sampleGames as [Title, Title, Title, Title];
+const [forza, , seaOfThieves, gears] = sampleGames as [Title, Title, Title, Title];
 export const sampleRarest = [
   rare("Never Back Down", forza, 0.05),
-  rare("Headmaster", haloInfinite, 0.15),
+  rare("Tentacled Tribute", seaOfThieves, 0.06),
   rare("Seriously...", gears, 1.07),
 ];
 
@@ -295,8 +295,8 @@ export function SignInPage({
           <Promises />
         </section>
         <p class="landing-notice muted">
-          Halo, Gears of War and Forza Horizon are © Microsoft Corporation. The examples on this
-          page were made under Microsoft's{" "}
+          Halo, Gears of War, Forza Horizon and Sea of Thieves are © Microsoft Corporation. The
+          examples on this page were made under Microsoft's{" "}
           <a href={GAME_CONTENT_RULES}>"Game Content Usage Rules"</a> using assets from Microsoft
           games, and Achievement World is not endorsed by or affiliated with Microsoft.
         </p>
