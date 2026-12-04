@@ -9,7 +9,7 @@ import {
 } from "../src/auth/microsoft";
 import { authenticate, XBOX_KEY, type XboxCredentials, XboxSession } from "../src/auth/xbox";
 import { CLIENT_ID } from "../src/config";
-import { SignInError, XboxAccountError } from "../src/errors";
+import { OfflineError, ServiceError, SignInError, XboxAccountError } from "../src/errors";
 import { MemoryStore } from "../src/storage";
 import {
   fakeFetch,
@@ -148,6 +148,30 @@ describe("MicrosoftAuth", () => {
     expect(await store.get(TOKENS_KEY)).toBeUndefined();
   });
 
+  it("stays signed in when it can't refresh because you're offline", async () => {
+    const store = new MemoryStore();
+    await store.set(TOKENS_KEY, { accessToken: "a", refreshToken: "r", expiresAt: NOW });
+    const fetcher = fakeFetch({
+      [TOKEN_URL]: () => {
+        throw new OfflineError();
+      },
+    });
+    await expect(new MicrosoftAuth(store, fetcher, now).accessToken()).rejects.toBeInstanceOf(
+      OfflineError,
+    );
+    expect(await store.get(TOKENS_KEY)).toBeDefined();
+  });
+
+  it("stays signed in when Microsoft's servers have trouble", async () => {
+    const store = new MemoryStore();
+    await store.set(TOKENS_KEY, { accessToken: "a", refreshToken: "r", expiresAt: NOW });
+    const fetcher = fakeFetch({ [TOKEN_URL]: () => json({}, 503) });
+    await expect(new MicrosoftAuth(store, fetcher, now).accessToken()).rejects.toBeInstanceOf(
+      ServiceError,
+    );
+    expect(await store.get(TOKENS_KEY)).toBeDefined();
+  });
+
   it("is signed out with nothing saved", async () => {
     expect(await new MicrosoftAuth(new MemoryStore(), fakeFetch({}), now).accessToken()).toBeNull();
   });
@@ -185,6 +209,20 @@ describe("Xbox", () => {
   it("reports a failed Xbox sign-in", async () => {
     const fetcher = fakeFetch({ [USER_AUTH_URL]: () => json({}, 400) });
     await expect(authenticate("ms-token", fetcher)).rejects.toBeInstanceOf(SignInError);
+  });
+
+  it("tells Xbox's own trouble apart from a refused sign-in", async () => {
+    const fetcher = fakeFetch({ [USER_AUTH_URL]: () => json({}, 502) });
+    await expect(authenticate("ms-token", fetcher)).rejects.toBeInstanceOf(ServiceError);
+  });
+
+  it("knows whose account is signed in without a connection", async () => {
+    const store = new MemoryStore();
+    const session = new XboxSession(new MicrosoftAuth(store, fakeFetch({}), now), store);
+    await store.set(XBOX_KEY, { authorization: "x", xuid: "2535", expiresAt: NOW - 1 });
+    expect(await session.savedXuid()).toBeUndefined(); // not signed in to Microsoft
+    await store.set(TOKENS_KEY, { accessToken: "a", refreshToken: "r", expiresAt: NOW });
+    expect(await session.savedXuid()).toBe("2535");
   });
 
   it("keeps the pass until it's about to run out, then renews it", async () => {

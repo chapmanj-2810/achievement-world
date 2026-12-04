@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { beginSignIn } from "../auth/microsoft";
 import type { Backup } from "../backup";
+import { OfflineError } from "../errors";
 import { type GameFilters, NO_FILTERS } from "../games";
 import type { GameAchievement } from "../profile";
 import { type AppState, EXPIRED_MESSAGE, explain, type Library, type Overview } from "../session";
@@ -10,6 +11,14 @@ import type { Achievement } from "../xbox/achievements";
 import type { Profile } from "../xbox/api";
 import type { Title } from "../xbox/titles";
 import { Icon } from "./components";
+
+const savedAt = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 import { GamePage } from "./GamePage";
 import { GamesPage } from "./GamesPage";
 import { type HallOfFameControls, ProfilePage } from "./ProfilePage";
@@ -23,12 +32,14 @@ function TopBar({
   profile,
   path,
   refreshing,
+  offline,
   onRefresh,
   onSignOut,
 }: {
   profile?: Profile;
   path: string;
   refreshing: boolean;
+  offline: boolean;
   onRefresh: () => void;
   onSignOut: () => void;
 }) {
@@ -66,7 +77,13 @@ function TopBar({
           >
             Settings
           </a>
-          <button class="button-quiet" type="button" onClick={onRefresh} disabled={refreshing}>
+          <button
+            class="button-quiet"
+            type="button"
+            onClick={onRefresh}
+            disabled={refreshing || offline}
+            title={offline ? "You're offline" : undefined}
+          >
             {refreshing ? "Refreshing…" : "Refresh"}
           </button>
           <button class="button-quiet" type="button" onClick={onSignOut}>
@@ -78,7 +95,7 @@ function TopBar({
   );
 }
 
-function SignIn({ message }: { message: string | undefined }) {
+function SignIn({ message, offline }: { message: string | undefined; offline: boolean }) {
   const [busy, setBusy] = useState(false);
   const signIn = async () => {
     setBusy(true);
@@ -91,9 +108,10 @@ function SignIn({ message }: { message: string | undefined }) {
         Sign in with the Microsoft account you use on Xbox. Your sign-in and your data stay in this
         browser.
       </p>
-      <button class="button-primary" type="button" onClick={signIn} disabled={busy}>
+      <button class="button-primary" type="button" onClick={signIn} disabled={busy || offline}>
         Sign in with Microsoft
       </button>
+      {offline && <p class="muted">You're offline. Connect to the internet to sign in.</p>}
       {message && (
         <p class="error" role="alert">
           {message}
@@ -150,6 +168,36 @@ function usePath(): string {
   }, [path]);
 
   return path;
+}
+
+/**
+ * Whether you're offline: the browser says so, or a request just couldn't get through
+ * (Wi-Fi with no internet looks online to the browser). Back online clears it.
+ */
+function useOffline(): [boolean, () => void] {
+  const [offline, setOffline] = useState(!navigator.onLine);
+  useEffect(() => {
+    const online = () => setOffline(false);
+    const offline = () => setOffline(true);
+    addEventListener("online", online);
+    addEventListener("offline", offline);
+    return () => {
+      removeEventListener("online", online);
+      removeEventListener("offline", offline);
+    };
+  }, []);
+  return [offline, useCallback(() => setOffline(true), [])];
+}
+
+/** A picture that can't load (offline, and never seen) leaves a gap, not a broken image. */
+function useMissingPictures() {
+  useEffect(() => {
+    const onError = (event: Event) => {
+      if (event.target instanceof HTMLImageElement) event.target.classList.add("is-missing");
+    };
+    document.addEventListener("error", onError, true); // errors don't bubble: catch them on the way down
+    return () => document.removeEventListener("error", onError, true);
+  }, []);
 }
 
 /** Dropdown menus close when you click elsewhere or press Escape. */
@@ -260,7 +308,9 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
   const [hallEntries, setHallEntries] = useState<GameAchievement[]>();
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const path = usePath();
+  const [offline, wentOffline] = useOffline();
   useMenusClose();
+  useMissingPictures();
 
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const showToast = useCallback((message: string) => {
@@ -280,6 +330,11 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
           : { kind: "signed-out", message: EXPIRED_MESSAGE },
       );
     } catch (error) {
+      if (error instanceof OfflineError) {
+        wentOffline();
+        showToast("You're offline, so your games can't refresh.");
+        return;
+      }
       const outcome = await explain(error, library);
       if (outcome.kind === "failed")
         showToast(outcome.message.replace("Something went wrong", "Couldn't refresh"));
@@ -287,15 +342,28 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
     } finally {
       setRefreshing(false);
     }
-  }, [library, showToast]);
+  }, [library, showToast, wentOffline]);
 
   useEffect(() => {
     initial.then((first) => {
       setState(first);
       // A saved copy shows straight away; if it's a few minutes old, a new one loads behind it.
-      if (first.kind === "signed-in" && !library.isFresh(first.overview)) refresh();
+      if (first.kind === "signed-in" && !library.isFresh(first.overview) && navigator.onLine)
+        refresh();
     });
   }, [initial, library, refresh]);
+
+  // Back online: catch up, if what's showing is old. (Only when the connection changes.)
+  const stale = state.kind === "signed-in" && !library.isFresh(state.overview);
+  const catchUp = useRef(() => {});
+  catchUp.current = () => {
+    if (stale && !refreshing) refresh();
+  };
+  const wasOffline = useRef(offline);
+  useEffect(() => {
+    if (wasOffline.current && !offline) catchUp.current();
+    wasOffline.current = offline;
+  }, [offline]);
 
   // Your settings are this device's, so they load whether or not you're signed in.
   useEffect(() => {
@@ -353,6 +421,9 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
 
   const signOut = async () => {
     await library.signOut();
+    // The pictures you've seen, kept for offline use (see public/sw.js): which games you
+    // play is yours, like the rest.
+    await globalThis.caches?.delete("pictures").catch(() => {});
     setFilters(NO_FILTERS);
     setHallEntries(undefined);
     setState({ kind: "signed-out" });
@@ -360,7 +431,8 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
 
   let content: ComponentChildren;
   if (state.kind === "loading") content = <p class="muted">Loading your games…</p>;
-  else if (state.kind === "signed-out") content = <SignIn message={state.message} />;
+  else if (state.kind === "signed-out")
+    content = <SignIn message={state.message} offline={offline} />;
   else if (state.kind === "failed")
     content = (
       <p class="error" role="alert">
@@ -388,9 +460,17 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
         {...(state.kind === "signed-in" ? { profile: state.overview.profile } : {})}
         path={path}
         refreshing={refreshing}
+        offline={offline}
         onRefresh={refresh}
         onSignOut={signOut}
       />
+      {offline && state.kind === "signed-in" && (
+        <p class="offline-note" role="status">
+          <Icon name="offline" />
+          You're offline. Showing what's saved on this device, from{" "}
+          {savedAt.format(state.overview.fetchedAt)}.
+        </p>
+      )}
       <main class="container">{content}</main>
       <div class="toast" role="status" aria-live="polite" hidden={!toast}>
         {toast}

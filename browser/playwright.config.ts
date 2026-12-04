@@ -6,7 +6,9 @@ export default defineConfig({
   testDir: "e2e",
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? "github" : "list",
-  use: { baseURL: `http://localhost:${PORT}` },
+  // The service worker is off except where a test turns it on (install.spec.ts): it would
+  // fetch pictures itself, out of reach of the tests' fake Xbox.
+  use: { baseURL: `http://localhost:${PORT}`, serviceWorkers: "block" },
   projects: [
     {
       name: "desktop",
