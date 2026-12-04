@@ -12,7 +12,7 @@ import {
 import { art, isCompleted, TILE_ART_WIDTH, type Title } from "../xbox/titles";
 import {
   Completed,
-  formatDate,
+  formatMonth,
   Gamerscore,
   Icon,
   Meter,
@@ -90,14 +90,16 @@ function GameCard({ title }: { title: Title }) {
           )}
           {title.isMythic && <MythicEmblem />}
         </div>
+        {/* Each part has its own row, shared with the tiles beside it (see styles.css), so
+            the same thing is always in the same place. Mythic shows on the art, and
+            console support on the game page, to keep tiles short. */}
         <div class="game-card-body">
-          <h3>{title.name}</h3>
-          {/* Mythic shows on the art, and console support on the game page, to keep tiles short. */}
+          <h3 title={title.name}>{title.name}</h3>
           <div class="game-card-meta">
             <PlatformBadge title={title} />
-            {title.lastPlayed && <span class="muted">{formatDate(title.lastPlayed)}</span>}
+            {title.lastPlayed && <span class="muted">Played {formatMonth(title.lastPlayed)}</span>}
           </div>
-          {!done && <Meter percent={title.progressPercentage} label={`${title.name} progress`} />}
+          <Meter percent={done ? 100 : title.progressPercentage} label={`${title.name} progress`} />
           <p class="figures">
             {done ? <Completed /> : <span>{Math.round(title.progressPercentage)}%</span>}{" "}
             <Gamerscore

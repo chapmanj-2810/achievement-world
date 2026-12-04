@@ -197,8 +197,6 @@ input[type="search"], select {
   white-space: nowrap; font-size: 0.75rem; padding: 0.1rem 0.5rem; border-radius: 999px;
   border: 1px solid var(--border); color: var(--ink-2);
 }
-/* Console badges keep full wording, so let them wrap on narrow cards rather than overflow. */
-.game-card-meta > .badge-bc, .game-card-meta > .badge-360-only { white-space: normal; border-radius: 0.75rem; }
 .badge-bc { color: var(--success-ink); border-color: currentColor; }
 .badge-360-only { border-style: dashed; }
 .completed { color: var(--success-ink); font-weight: 600; }
@@ -213,8 +211,12 @@ input[type="search"], select {
   list-style: none; padding: 0; margin: 0;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); gap: 1rem;
 }
+/* Each tile spans five rows of the grid (art, title, details, bar, figures) and shares
+   them with the tiles beside it (subgrid), so a title that wraps moves the whole row,
+   and every part lines up across it. */
+.game-card { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; }
 .game-card a {
-  display: flex; flex-direction: column; height: 100%; text-decoration: none;
+  grid-row: span 5; display: grid; grid-template-rows: subgrid; row-gap: 0.5rem; text-decoration: none;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
   transition: transform 120ms ease, border-color 120ms ease;
 }
@@ -222,11 +224,19 @@ input[type="search"], select {
 .art { position: relative; }
 .game-card .art-image, .art-placeholder { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--accent-track); display: block; }
 .art-placeholder { display: grid; place-items: center; font-size: 3rem; color: var(--ink-2); }
-.game-card-body { padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; flex: 1; }
-.game-card h3 { font-size: 1rem; }
+.game-card-body { display: contents; }
+.game-card-body > * { margin-inline: 0.75rem; }
+/* Titles take two lines at most (the full name is on the game's page, and in the tooltip). */
+.game-card h3 {
+  font-size: 1rem; margin-top: 0.25rem; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+/* Platform and date: one line where there's room. On the narrowest tiles the date wraps
+   (never cut off); the row it shares with the tiles beside it keeps them in line. */
 .game-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; font-size: 0.85rem; }
 .game-card-meta > * { white-space: nowrap; }
-.game-card .figures { margin-top: auto; font-size: 0.9rem; }
+.game-card .meter { width: calc(100% - 1.5rem); align-self: center; }
+.game-card .figures { margin-top: 0; margin-bottom: 0.75rem; font-size: 0.9rem; align-self: end; }
 .empty { color: var(--ink-2); text-align: center; padding: 3rem 0; }
 
 /* Mythic: green "heroic" frame on the art, star-in-laurel emblem, plus a text label */
