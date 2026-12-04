@@ -1,4 +1,4 @@
-/** Small pieces shared by the app's pages, matching the Python app's markup and styles. */
+/** Small pieces shared by the app's pages. */
 import type { ComponentChildren } from "preact";
 import { useCallback, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { GameAchievement } from "../profile";

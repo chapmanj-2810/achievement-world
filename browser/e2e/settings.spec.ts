@@ -17,7 +17,7 @@ const backupFile = (body: unknown) => ({
   buffer: Buffer.from(JSON.stringify(body)),
 });
 
-// As the current app's `achievement-world export-backup` writes it.
+// As the retired Python app's `export-backup` command wrote it.
 const FROM_CURRENT_APP = {
   format: "achievement-world-backup",
   version: 1,

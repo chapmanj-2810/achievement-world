@@ -33,8 +33,8 @@ it("reads back what it writes", () => {
   expect(backup.exportedAt).toBe("2026-12-04T09:30:00.000Z");
 });
 
-it("reads the current app's backups", () => {
-  // As written by `achievement-world export-backup` (see tests/test_backup.py).
+it("reads the retired Python app's backups", () => {
+  // As written by the retired Python app's `export-backup` command.
   const fromCurrentApp = {
     format: "achievement-world-backup",
     version: 1,
