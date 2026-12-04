@@ -192,3 +192,9 @@ text uses [Manrope](https://github.com/googlefonts/manrope). Both are under the 
 License (copies in `browser/public/fonts/`) and are served by the app itself, never from a font CDN.
 Manrope's `|` looks like a capital I ("Xbox Series X|S" reads "XIS"), so the stylesheet leaves
 that one character out of Manrope and it comes from Space Grotesk.
+
+## Licence
+
+[MIT](LICENSE): you're free to use, change and share the code, as long as you keep the
+copyright and licence notice, crediting this project. The fonts keep their own licence
+(above). Xbox is a trademark of Microsoft; this project isn't affiliated with Microsoft.
