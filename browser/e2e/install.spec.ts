@@ -60,7 +60,7 @@ test.describe("offline", () => {
     await fakeMicrosoftAndXbox(context);
     await page.goto("/");
     await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
-    await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your games", exact: true })).toBeVisible();
     await savedForOffline(page);
     await page.getByRole("link", { name: /Halo Infinite/ }).click();
     await expect(page.locator(".achievement", { hasText: "Legendary" })).toBeVisible();

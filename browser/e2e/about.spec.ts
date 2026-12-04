@@ -30,10 +30,10 @@ test("signed in, every page has the footer", async ({ page }) => {
   await fakeMicrosoftAndXbox(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
-  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your games", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "About and privacy" })).toBeVisible();
   await page.getByRole("link", { name: "About and privacy" }).click();
   await expect(page.getByRole("heading", { name: "About and privacy" })).toBeVisible();
   await page.getByRole("link", { name: "Back" }).click();
-  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your games", exact: true })).toBeVisible();
 });

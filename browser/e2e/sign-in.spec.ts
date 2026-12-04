@@ -7,13 +7,13 @@ test("sign in, stay signed in, sign out", async ({ page }) => {
   await page.goto("/");
 
   await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
-  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your games", exact: true })).toBeVisible();
   await expect(page.locator(".topbar .gamertag")).toHaveText("Tester");
   expect(new URL(page.url()).search).toBe(""); // the sign-in code isn't left in the address bar
 
   // Everything is saved in this browser, so a reload goes straight back in.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your games", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign in with Microsoft" }).first()).toBeVisible();
@@ -69,10 +69,10 @@ test("before signing in, the page shows what the app does, and any of its button
   // The button at the top of the screen signs in, as do the two on the page.
   await expect(page.getByRole("button", { name: "Sign in with Microsoft" })).toHaveCount(2);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your games", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("button", { name: "Sign in with Microsoft" }).last().click();
-  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your games", exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

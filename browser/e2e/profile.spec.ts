@@ -141,7 +141,7 @@ test("the top bar shows where you are", async ({ page }) => {
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Profile" })).toHaveAttribute("aria-current", "page");
   await nav.getByRole("link", { name: "Games" }).click();
-  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your games", exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Games" })).toHaveAttribute("aria-current", "page");
   // The gamertag leads to the profile too.
   await page.locator(".topbar a.profile").click();

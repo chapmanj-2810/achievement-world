@@ -5,7 +5,7 @@ async function signIn(page: Page) {
   await fakeMicrosoftAndXbox(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
-  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your games", exact: true })).toBeVisible();
 }
 
 const cardNames = (page: Page) => page.locator(".game-card h3").allTextContents();
@@ -50,7 +50,7 @@ test("your games, with search, filters and sorting", async ({ page }) => {
 
   await page.locator("summary", { hasText: "Any console" }).click();
   await expect(page.getByRole("checkbox", { name: "Needs Xbox 360" })).toBeVisible();
-  await page.getByRole("heading", { name: "Your games" }).click(); // clicking away closes it
+  await page.getByRole("heading", { name: "Your games", exact: true }).click(); // clicking away closes it
   await expect(page.getByRole("checkbox", { name: "Needs Xbox 360" })).toBeHidden();
 
   // One status at a time.
