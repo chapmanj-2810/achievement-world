@@ -268,6 +268,7 @@ export function CarouselSection({
   className,
   heading,
   label,
+  busy = false,
   items,
   children,
 }: {
@@ -275,6 +276,7 @@ export function CarouselSection({
   className: string;
   heading: ComponentChildren;
   label: string; // "rare achievements": the arrows say "More rare achievements"
+  busy?: boolean; // being changed, e.g. saving a new order
   items: ComponentChildren[] | undefined; // the cards; undefined shows `children` instead
   children?: ComponentChildren;
 }) {
@@ -307,7 +309,7 @@ export function CarouselSection({
     });
   };
   return (
-    <section class={className} aria-labelledby={`${id}-heading`}>
+    <section class={className} aria-labelledby={`${id}-heading`} aria-busy={busy || undefined}>
       <div class="section-head">
         <h2 id={`${id}-heading`}>{heading}</h2>
         <div class="carousel-controls" hidden={!ends.overflows}>

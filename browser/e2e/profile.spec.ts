@@ -12,12 +12,12 @@ async function openProfile(page: Page) {
   await expect(page).toHaveURL(/\/profile$/);
 }
 
-/** Reloads until `names` show `order`: saving takes a moment after the screen changes. */
-const keptAfterReload = (page: Page, names: Locator, order: string[]) =>
-  expect(async () => {
-    await page.reload();
-    await expect(names).toHaveText(order, { timeout: 1000 });
-  }).toPass();
+/** Once saved (the hall of fame isn't busy), `names` show `order` after a reload. */
+async function keptAfterReload(page: Page, names: Locator, order: string[]) {
+  await expect(hallOfFame(page)).not.toHaveAttribute("aria-busy", "true");
+  await page.reload();
+  await expect(names).toHaveText(order);
+}
 
 const tile = (page: Page, label: string) => page.locator(".tile", { hasText: label });
 const hallOfFame = (page: Page) => page.locator(".hall-of-fame");

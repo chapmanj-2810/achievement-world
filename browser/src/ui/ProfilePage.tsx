@@ -30,6 +30,8 @@ import { useDragReorder } from "./useDragReorder";
 /** Your hall of fame, and changing it. Entries are undefined until loaded. */
 export interface HallOfFameControls {
   entries: GameAchievement[] | undefined;
+  /** A new order is still being saved. */
+  saving: boolean;
   has: (titleId: string, achievementId: string) => boolean;
   add: (title: Title, achievement: Achievement) => Promise<void>;
   remove: (titleId: string, achievementId: string) => Promise<void>;
@@ -201,6 +203,7 @@ function HallOfFameSection({
           </>
         }
         label="hall of fame achievements"
+        busy={hallOfFame.saving}
         items={hallOfFame.entries ? items : undefined}
       >
         <p class="muted">Loading your hall of fame…</p>
