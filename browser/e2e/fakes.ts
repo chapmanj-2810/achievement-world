@@ -67,8 +67,17 @@ export async function fakeMicrosoftAndXbox(page: Page, { cancel = false } = {}) 
   );
   await page.route("**/relay/achievements.xboxlive.com/**", (route) => {
     const url = new URL(route.request().url());
-    const is360 = url.searchParams.get("titleId") === "1161889913";
-    if (!is360) return route.fulfill({ json: { achievements: MODERN_ACHIEVEMENTS } });
+    const titleId = url.searchParams.get("titleId");
+    if (titleId !== "1161889913" && titleId !== "3") {
+      const unlockedOnly = url.searchParams.get("unlockedOnly") === "true";
+      return route.fulfill({
+        json: {
+          achievements: MODERN_ACHIEVEMENTS.filter(
+            (a) => !unlockedOnly || a.progressState === "Achieved",
+          ),
+        },
+      });
+    }
     return route.fulfill({
       json: {
         achievements: url.pathname.endsWith("/titleachievements")

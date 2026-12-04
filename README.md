@@ -27,6 +27,7 @@ browser/
   src/games.ts       Games page search, filters and sorting
   src/xbox/achievements.ts  Achievements (modern and Xbox 360), rarity, store details
   src/artwork.ts     Banners for games Xbox has no pictures of, found by name
+  src/profile.ts     Profile stats, rarest achievements, and the hall of fame
   src/ui/            Screens (Preact)
   functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox,
                      and to Microsoft Store and Steam searches (public JSON only)
@@ -37,7 +38,9 @@ Merging to `main` deploys it, once CI passes. Deploys use the `CLOUDFLARE_API_TO
 (Cloudflare Pages: Edit, made 2026-12-03, **expires after a year**) and
 `CLOUDFLARE_ACCOUNT_ID` repository secrets.
 
-So far it has sign-in, the Games page and each game's page. Your games are kept on the
+So far it has sign-in, the Games page, each game's page, and the profile (stats, your
+rarest achievements, and your hall of fame, kept on the device for each Xbox account and
+kept when you sign out). Your games are kept on the
 device, so the app opens instantly; a copy over five minutes old is shown while a new one
 loads, and **Refresh** fetches one straight away. Each game's achievements are kept until
 its progress changes (or for a day), and its description and banner for a day. Banners

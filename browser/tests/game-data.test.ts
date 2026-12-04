@@ -14,6 +14,7 @@ import {
   MIN_MARKETPLACE_BACKGROUND_BYTES,
 } from "../src/session";
 import { MemoryStore } from "../src/storage";
+import type { Achievement } from "../src/xbox/achievements";
 import { relayUrl } from "../src/xbox/api";
 import { parseTitleHistory, type Title } from "../src/xbox/titles";
 import {
@@ -258,4 +259,68 @@ it("signing out forgets every game's achievements, details and artwork too", asy
   await store.set("settings", { keep: true }); // not tied to the sign-in
   await library.signOut();
   expect(await store.keys()).toEqual(["settings"]);
+});
+
+describe("profile", () => {
+  const percentAchievement = (id: string, percent: number) => ({
+    ...modernAchievement(id, true),
+    rarity: { currentPercentage: percent },
+  });
+
+  it("asks only for a game's unlocked achievements, and keeps them", async () => {
+    const { library, relayed } = await setUp({
+      [`${XBOX}/achievements`]: () => json({ achievements: [modernAchievement("1", true)] }),
+    });
+    expect((await library.unlocked(HALO)).map((a) => a.id)).toEqual(["1"]);
+    const url = new URL(String(relayed()[0]?.[0]), SITE);
+    expect(url.searchParams.get("unlockedOnly")).toBe("true");
+    await library.unlocked(HALO);
+    expect(relayed()).toHaveLength(1);
+  });
+
+  it("uses a game's full list instead, if that's kept", async () => {
+    const { library, relayed } = await setUp({
+      [`${XBOX}/achievements`]: () =>
+        json({ achievements: [modernAchievement("1", true), modernAchievement("2", false)] }),
+    });
+    await library.achievements(HALO);
+    expect((await library.unlocked(HALO)).map((a) => a.id)).toEqual(["1"]);
+    expect(relayed()).toHaveLength(1);
+  });
+
+  it("an Xbox 360 game's unlocked list is just /achievements", async () => {
+    const { library, relayed } = await setUp({
+      [`${XBOX}/achievements`]: () =>
+        json({ achievements: [legacyAchievement(2, "2009-06-01T12:00:00Z")] }),
+    });
+    const unlocked = await library.unlocked(NASCAR);
+    expect(unlocked.map((a) => [a.id, a.isUnlocked])).toEqual([["2", true]]);
+    expect(relayed().map(([url]) => String(url))).toEqual([
+      expect.stringContaining("/achievements?titleId=1161889913"),
+    ]);
+  });
+
+  it("finds your rarest achievements, leaving out games Xbox can't load", async () => {
+    const { library } = await setUp({
+      [`${XBOX}/achievements`]: (request) =>
+        new URL(request.url).searchParams.get("titleId") === HALO.titleId
+          ? json({ achievements: [percentAchievement("1", 3), percentAchievement("2", 0.5)] })
+          : json({}, 503),
+    });
+    const shown = await library.rarest([HALO, NASCAR]);
+    expect(shown.map((e) => [e.titleName, e.achievement.id])).toEqual([
+      ["Halo Infinite", "2"],
+      ["Halo Infinite", "1"],
+    ]);
+  });
+
+  it("signing out keeps your hall of fame", async () => {
+    const { library, store } = await setUp({
+      [`${XBOX}/achievements`]: () => json({ achievements: [modernAchievement("1", true)] }),
+    });
+    const [unlocked] = await library.unlocked(HALO);
+    await (await library.hallOfFame()).add(HALO, unlocked as Achievement);
+    await library.signOut();
+    expect(await store.keys()).toEqual(["hall-of-fame:2535"]);
+  });
 });
