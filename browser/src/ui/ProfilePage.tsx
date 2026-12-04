@@ -129,7 +129,7 @@ function HallOfFameSection({
       className="hall-of-fame"
       heading={
         <>
-          <Icon name="medal" className="heading-icon" />
+          <Icon name="laurel" className="heading-icon" />
           Hall of fame
         </>
       }
