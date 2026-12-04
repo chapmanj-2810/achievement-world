@@ -14,7 +14,7 @@ kept on your own device, and no server holds anyone's data.
   Open a game for its achievements, rarity, description and banner art.
 - **Profile** (or click your gamertag): your stats, your latest unlocks, your rarest
   achievements, your hall of fame (the achievements you're proudest of), and a chart of your
-  progress over time.
+  progress over time (the past month, year, 5 years or all time).
 - **Settings:** always show secret achievements (otherwise a locked secret is hidden until
   you click it), and when you got your first Xbox (for the progress chart).
 
@@ -196,6 +196,12 @@ between the highest and lowest the totals could have been. A game counts as play
 first unlock and completed at its last. Mythic is looser: Xbox doesn't mark which achievements
 are DLC (360 `flags` don't separate them, and modern ones share one `productId`), so a game
 became Mythic sometime between its first unlock and its last. See `browser/src/timeline.ts`.
+
+The chart opens on the past year, which only needs the games played in it: nothing is unlocked
+in a game after you last played it, so working back from today's totals (in title history)
+gives exact totals for the year. The rest of your history loads afterwards, for the longer
+ranges. (If an undated unlock in one of those games could be older than any of them, and you
+haven't said when you got your first Xbox, it reads everything first.)
 
 Things that don't help: the activity feed (`avty.xboxlive.com`, "posts") only goes back two
 years and has nothing Xbox doesn't already date; store release dates for 360 games are often

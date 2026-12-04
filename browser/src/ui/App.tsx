@@ -252,7 +252,10 @@ function Page({
   const loadUnlocked = useCallback((t: Title) => library.unlocked(t), [library]);
   const loadRecent = useCallback((ts: readonly Title[]) => library.recent(ts), [library]);
   const loadRarest = useCallback((ts: readonly Title[]) => library.rarest(ts), [library]);
-  const loadProgress = useCallback((ts: readonly Title[]) => library.progress(ts), [library]);
+  const loadProgress = useCallback(
+    (ts: readonly Title[], since?: number) => library.progress(ts, since),
+    [library],
+  );
   const backup = useCallback(() => library.backup(), [library]);
   if (gameId) {
     return (

@@ -19,6 +19,7 @@ import {
 } from "../src/session";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { MemoryStore } from "../src/storage";
+import { chartSeries, MEASURES } from "../src/timeline";
 import type { Achievement } from "../src/xbox/achievements";
 import { relayUrl } from "../src/xbox/api";
 import { parseTitleHistory, type Title } from "../src/xbox/titles";
@@ -389,7 +390,7 @@ describe("profile", () => {
     const before = relayed().length;
     const { timeline, failedGames, gamesWithUnlocks } = await library.progress([NASCAR]);
     expect(relayed().length).toBe(before + 1);
-    expect([failedGames, gamesWithUnlocks, timeline.undated]).toEqual([0, 1, 1]);
+    expect([failedGames, gamesWithUnlocks, timeline.undated.length]).toEqual([0, 1, 1]);
     // No first Xbox date, so the earliest dated unlock is as early as it could be.
     expect(timeline.series.gamerscore.map((t) => [t.high, t.low])).toEqual([[20, 20]]);
   });
@@ -412,11 +413,14 @@ describe("profile", () => {
       const day = new Date(Date.UTC(2026, 11, 1 - i, 20)).toISOString();
       return parseTitleHistory({
         titles: [
-          rawTitle({
-            titleId: String(100 + i),
-            name: `Game ${i}`,
-            titleHistory: { lastTimePlayed: day },
-          }),
+          rawTitle(
+            {
+              titleId: String(100 + i),
+              name: `Game ${i}`,
+              titleHistory: { lastTimePlayed: day },
+            },
+            { currentAchievements: 1, currentGamerscore: 10 },
+          ),
         ],
       })[0] as Title;
     });
@@ -447,6 +451,41 @@ describe("profile", () => {
       const { library, relayed } = await setUp({ [`${XBOX}/achievements`]: unlocksOf(1) });
       const shown = await library.recent(games);
       expect(shown.map((e) => e.titleName)).toEqual(games.map((g) => g.name));
+      expect(relayed()).toHaveLength(games.length);
+    });
+
+    it("progress since a date reads only the games played since, and agrees with the full history", async () => {
+      const since = Date.UTC(2026, 10, 28); // the 4 games played from 28 November on
+      const { library, relayed } = await setUp({ [`${XBOX}/achievements`]: unlocksOf(1) });
+      const quick = await library.progress(games, since);
+      expect(relayed()).toHaveLength(4);
+      const full = await library.progress(games);
+      for (const measure of MEASURES) {
+        expect(chartSeries(quick.timeline.series[measure], since, NOW)).toEqual(
+          chartSeries(full.timeline.series[measure], since, NOW),
+        );
+      }
+      expect([quick.since, full.since, quick.gamesWithUnlocks]).toEqual([since, undefined, 9]);
+    });
+
+    it("progress since a date reads everything when an undated unlock could be older", async () => {
+      // The latest game's first unlock has no date, and nothing says how early it could be.
+      const { library, relayed } = await setUp({
+        [`${XBOX}/achievements`]: (request) =>
+          new URL(request.url).searchParams.get("titleId") === games[0]?.titleId
+            ? json({
+                achievements: [
+                  modernAchievement("1", true),
+                  {
+                    ...modernAchievement("2", true),
+                    progression: { timeUnlocked: "1753-01-01T00:00:00Z" },
+                  },
+                ],
+              })
+            : unlocksOf(1)(request),
+      });
+      const progress = await library.progress(games, Date.UTC(2026, 10, 28));
+      expect(progress.since).toBeUndefined();
       expect(relayed()).toHaveLength(games.length);
     });
 

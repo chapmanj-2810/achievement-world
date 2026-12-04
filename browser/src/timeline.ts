@@ -70,12 +70,18 @@ export interface Total {
 
 export interface Timeline {
   series: Record<Measure, Total[]>;
-  undated: number; // unlocks Xbox has no date for
-  undatedGamerscore: number;
-  start: number; // the earliest any unlock could have happened
+  undated: Unlock[]; // unlocks Xbox has no date for
+  start: number; // the earliest any unlock could have happened, or where it starts from
 }
 
-export const isEmpty = (timeline: Timeline) => timeline.series.gamerscore.length === 0;
+export const isEmpty = (timeline: Timeline) =>
+  !timeline.series.achievements.some((t) => t.high > 0);
+
+/** The undated unlocks that could have happened since `from`, and their gamerscore. */
+export function undatedSince(timeline: Timeline, from: number) {
+  const undated = timeline.undated.filter((u) => u.latest >= from);
+  return { count: undated.length, gamerscore: undated.reduce((sum, u) => sum + u.gamerscore, 0) };
+}
 
 /** Where a total stands today (both edges have met by then). */
 export const totalNow = (timeline: Timeline, measure: Measure) =>
@@ -185,17 +191,86 @@ export function runningTotals(events: readonly TimelineEvent[]): Total[] {
 
 export function buildTimeline(games: readonly GameUnlocks[]): Timeline {
   const unlocks = games.flatMap((g) => g.unlocks);
-  const undated = unlocks.filter((u) => !u.isDated);
   const events = measureEvents(games);
   return {
     series: Object.fromEntries(MEASURES.map((m) => [m, runningTotals(events[m])])) as Record<
       Measure,
       Total[]
     >,
-    undated: undated.length,
-    undatedGamerscore: undated.reduce((sum, u) => sum + u.gamerscore, 0),
+    undated: unlocks.filter((u) => !u.isDated),
     start: unlocks.reduce((a, u) => Math.min(a, u.earliest), Number.POSITIVE_INFINITY),
   };
+}
+
+/** Where each total stands now, from the games list (games with something unlocked). */
+export function totalsFromTitles(titles: readonly Title[]): Record<Measure, number> {
+  return {
+    gamerscore: titles.reduce((sum, t) => sum + t.currentGamerscore, 0),
+    achievements: titles.reduce((sum, t) => sum + t.currentAchievements, 0),
+    games: titles.length,
+    completions: titles.filter(isCompleted).length,
+    mythics: titles.filter((t) => t.isMythic).length,
+  };
+}
+
+/**
+ * Your progress since `from`, from only the games played since then. Nothing is unlocked
+ * in a game after you last played it, so every change since `from` is in those games, and
+ * working back from today's totals gives exact totals from `from` on. (Before `from`, the
+ * totals leave out the other games, so the chart starts at `from`.)
+ */
+export function buildTimelineSince(
+  games: readonly GameUnlocks[],
+  totals: Record<Measure, number>,
+  from: number,
+): Timeline {
+  const events = measureEvents(games);
+  const series = (measure: Measure) => {
+    const counted = events[measure].reduce((sum, e) => sum + e.amount, 0);
+    // Everything from the other games, counted as being there by `from`.
+    const earlier = totals[measure] - counted;
+    const before = earlier ? [{ earliest: from, latest: from, amount: earlier }] : [];
+    return runningTotals([...events[measure], ...before]);
+  };
+  return {
+    series: Object.fromEntries(MEASURES.map((m) => [m, series(m)])) as Record<Measure, Total[]>,
+    undated: games.flatMap((g) => g.unlocks.filter((u) => !u.isDated)),
+    start: from,
+  };
+}
+
+// --- Time ranges -----------------------------------------------------------------------
+
+export type Range = "month" | "year" | "fiveYears" | "all";
+
+export const RANGE_LABELS: Record<Range, string> = {
+  month: "Past month",
+  year: "Past year",
+  fiveYears: "Past 5 years",
+  all: "All time",
+};
+export const RANGES = Object.keys(RANGE_LABELS) as Range[];
+/** The range buttons' shorter labels, so they fit beside the chart's title on a phone. */
+export const RANGE_BUTTONS: Record<Range, string> = {
+  month: "Month",
+  year: "Year",
+  fiveYears: "5 years",
+  all: "All time",
+};
+const RANGE_DAYS: Record<Range, number | undefined> = {
+  month: 30,
+  year: 365,
+  fiveYears: 5 * 365 + 1,
+  all: undefined,
+};
+
+/** The range shown first: quick to load, as it only needs the games played in it. */
+export const FIRST_RANGE: Range = "year";
+
+/** Where a range starts (undefined for all time). */
+export function rangeStart(range: Range, now: number): number | undefined {
+  const days = RANGE_DAYS[range];
+  return days === undefined ? undefined : now - days * DAY_MS;
 }
 
 // --- For the chart ---------------------------------------------------------------------
@@ -210,8 +285,8 @@ export interface DayTotal {
 }
 
 /**
- * One point per day with a change, from the start of the timeline to today: the chart
- * starts at nothing and carries the latest totals on to today.
+ * One point per day with a change, from `start` to today: the chart starts at the totals
+ * on that day (nothing, at the start of the timeline) and carries the latest on to today.
  */
 export function chartSeries(totals: readonly Total[], start: number, now: number): DayTotal[] {
   const byDay = new Map<number, DayTotal>();
@@ -219,13 +294,16 @@ export function chartSeries(totals: readonly Total[], start: number, now: number
     const day = Math.floor(t.at / DAY_MS);
     byDay.set(day, { day, high: t.high, low: t.low });
   }
-  const series = [...byDay.values()];
-  const first = series[0];
-  const last = series.at(-1);
-  if (!first || !last) return [];
   const startDay = Math.floor(start / DAY_MS);
+  const all = [...byDay.values()];
+  const before = all.filter((p) => p.day < startDay).at(-1);
+  const series = all.filter((p) => p.day >= startDay);
+  if (!series.length && !before) return [];
+  if (!series[0] || series[0].day > startDay) {
+    series.unshift({ day: startDay, high: before?.high ?? 0, low: before?.low ?? 0 });
+  }
+  const last = series.at(-1) as DayTotal;
   const today = Math.floor(now / DAY_MS);
-  if (first.day > startDay) series.unshift({ day: startDay, high: 0, low: 0 });
   if (last.day < today) series.push({ ...last, day: today });
   return series;
 }
