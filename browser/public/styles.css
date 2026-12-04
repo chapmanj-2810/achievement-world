@@ -417,6 +417,21 @@ input[type="search"], select {
   z-index: 2; border-color: var(--ultra-rare-ink); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
 @media (prefers-reduced-motion: reduce) { .ach-card.is-shifting { transition: none; } }
+/* On a touchscreen, dragging fights with swiping the row: tap arrows instead, in their own
+   strip along the bottom of the card. */
+.hof-nudge { display: none; }
+@media (pointer: coarse) {
+  .ach-card-hof .drag-handle { display: none; }
+  .ach-card-hof:has(.hof-nudge) { display: flex; flex-direction: column; }
+  .ach-card-hof:has(.hof-nudge) .ach-card-link { flex: 1; height: auto; padding-bottom: 0.5rem; }
+  .hof-nudge { display: flex; gap: 0.35rem; align-self: flex-end; margin: 0 0.45rem 0.45rem; }
+  .hof-nudge-button {
+    display: grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0;
+    background: var(--page); border: 1px solid var(--border); border-radius: 50%; color: var(--ink);
+  }
+  .hof-nudge-button .icon { width: 1.1em; height: 1.1em; }
+  .hof-nudge-button:disabled { opacity: 0.35; }
+}
 .hof-add {
   width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 0.5rem; background: none; border: 0; border-radius: var(--radius); color: var(--ink-2); cursor: pointer; font-size: 0.9rem;

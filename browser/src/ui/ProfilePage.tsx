@@ -111,7 +111,10 @@ function HallOfFameSection({
 }) {
   const entries = hallOfFame.entries ?? [];
   const [said, say] = useState("");
+  // After a move: the control to focus again (moving a card can lose it), and the card to
+  // keep in view (a tapped arrow can carry it off the screen).
   const refocus = useRef<string | undefined>(undefined);
+  const reveal = useRef<string | undefined>(undefined);
   const move = (from: number, to: number) => {
     const entry = entries[from];
     if (!entry || to < 0 || to >= entries.length || to === from) return;
@@ -119,11 +122,23 @@ function HallOfFameSection({
     say(`${entry.achievement.name} moved to place ${to + 1} of ${entries.length}.`);
   };
   const reorder = useDragReorder(entries.length, move);
-  // Moving a card can lose the focus on its handle: put it back.
   useEffect(() => {
-    if (!refocus.current) return;
-    document.querySelector<HTMLElement>(`[data-handle="${CSS.escape(refocus.current)}"]`)?.focus();
-    refocus.current = undefined;
+    if (reveal.current) {
+      const card = document.querySelector(`[data-card="${CSS.escape(reveal.current)}"]`);
+      const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      card?.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+        behavior: reduceMotion ? "auto" : "smooth",
+      });
+      reveal.current = undefined;
+    }
+    if (refocus.current) {
+      document
+        .querySelector<HTMLElement>(`[data-control="${CSS.escape(refocus.current)}"]`)
+        ?.focus();
+      refocus.current = undefined;
+    }
   });
   const items = [
     ...entries.map((entry, i) => {
@@ -134,6 +149,7 @@ function HallOfFameSection({
         <li
           class={`ach-card ach-card-hof${dragging ? " is-dragging" : ""}${shifting ? " is-shifting" : ""}`}
           key={key}
+          data-card={key}
           style={transform ? { transform } : undefined}
         >
           <AchievementCard entry={entry} />
@@ -163,7 +179,7 @@ function HallOfFameSection({
             <button
               type="button"
               class="drag-handle"
-              data-handle={key}
+              data-control={`${key}/handle`}
               aria-label={`Reorder ${name}`}
               aria-describedby="hof-reorder-hint"
               title="Drag to reorder"
@@ -172,12 +188,37 @@ function HallOfFameSection({
                 const to = { ArrowLeft: i - 1, ArrowRight: i + 1 }[event.key];
                 if (to === undefined) return;
                 event.preventDefault();
-                refocus.current = key;
+                refocus.current = `${key}/handle`;
                 move(i, to);
               }}
             >
               <Icon name="grip" />
             </button>
+          )}
+          {entries.length > 1 && (
+            // On a touchscreen, arrows to tap instead of the handle (see styles.css).
+            <div class="hof-nudge">
+              {(["left", "right"] as const).map((way) => {
+                const to = way === "left" ? i - 1 : i + 1;
+                return (
+                  <button
+                    key={way}
+                    type="button"
+                    class="hof-nudge-button"
+                    data-control={`${key}/${way}`}
+                    aria-label={`Move ${name} ${way}`}
+                    disabled={to < 0 || to >= entries.length}
+                    onClick={() => {
+                      refocus.current = `${key}/${way}`;
+                      reveal.current = key;
+                      move(i, to);
+                    }}
+                  >
+                    <Icon name={`chevron-${way}`} />
+                  </button>
+                );
+              })}
+            </div>
           )}
         </li>
       );

@@ -259,10 +259,9 @@ test("a card's achievement lands in the middle of the screen, clear of the top b
   expect(errors).toEqual([]);
 });
 
-test("rearranging the hall of fame by dragging, the keyboard or the menu", async ({ page }) => {
-  const errors = collectErrors(page);
+/** Signs in and fills the hall of fame with Legendary, First Steps (Halo) and Rookie (NASCAR). */
+async function threeInHallOfFame(page: Page) {
   await openProfile(page);
-  // Fill it with three: Legendary and First Steps from Halo, then Rookie from NASCAR.
   await hallOfFame(page).getByRole("button", { name: "Add an achievement" }).first().click();
   const picker = page.getByRole("dialog", { name: "Add to hall of fame" });
   const add = async (game: RegExp, achievement: string) => {
@@ -282,6 +281,18 @@ test("rearranging the hall of fame by dragging, the keyboard or the menu", async
   await picker.getByRole("button", { name: "Close" }).click();
   const names = hallOfFame(page).locator(".ach-card-hof h3");
   await expect(names).toHaveText(["Legendary", "First Steps", "Rookie"]);
+  return names;
+}
+
+const touchscreen = (page: Page) => page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+
+test("with a mouse, rearranging the hall of fame by dragging, the keyboard or the menu", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  const names = await threeInHallOfFame(page);
+  test.skip(await touchscreen(page), "touchscreens have arrows instead: see the next test");
+  await expect(hallOfFame(page).locator(".hof-nudge").first()).toBeHidden();
 
   // Drag Rookie to the front by its handle. Held at the row's end, the row scrolls along.
   const handle = hallOfFame(page).getByRole("button", { name: "Reorder Rookie" });
@@ -331,6 +342,36 @@ test("rearranging the hall of fame by dragging, the keyboard or the menu", async
   await expect(names).toHaveText(["First Steps", "Legendary", "Rookie"]);
   await expect(legendary.getByRole("button", { name: "Move right" })).toBeHidden();
   await keptAfterReload(page, names, ["First Steps", "Legendary", "Rookie"]);
+  expect(errors).toEqual([]);
+});
+
+test("on a touchscreen, tapping arrows to rearrange the hall of fame", async ({ page }) => {
+  const errors = collectErrors(page);
+  const names = await threeInHallOfFame(page);
+  test.skip(!(await touchscreen(page)), "with a mouse, cards are dragged: see the test before");
+  // Arrows instead of the drag handle, which would fight with swiping the row.
+  await expect(hallOfFame(page).locator(".drag-handle").first()).toBeHidden();
+  const left = hallOfFame(page).getByRole("button", { name: "Move Rookie left" });
+  await left.tap();
+  await expect(names).toHaveText(["Legendary", "Rookie", "First Steps"]);
+  // The card stays in view to tap again, all the way to the front.
+  await expect(hallOfFame(page).locator(".ach-card-hof", { hasText: "Rookie" })).toBeInViewport({
+    ratio: 0.9,
+  });
+  await left.tap();
+  await expect(names).toHaveText(["Rookie", "Legendary", "First Steps"]);
+  await expect(left).toBeDisabled();
+  await expect(hallOfFame(page).getByRole("button", { name: "Move Rookie right" })).toBeEnabled();
+  await expect(
+    hallOfFame(page).getByRole("button", { name: "Move First Steps right" }),
+  ).toBeDisabled();
+  // The arrows have their own space: they don't cover the card's words.
+  const card = hallOfFame(page).locator(".ach-card-hof", { hasText: "Legendary" });
+  const text = await card.locator(".ach-card-text").boundingBox();
+  const arrows = await card.locator(".hof-nudge").boundingBox();
+  if (!text || !arrows) throw new Error("not shown");
+  expect(text.y + text.height).toBeLessThanOrEqual(arrows.y);
+  await keptAfterReload(page, names, ["Rookie", "Legendary", "First Steps"]);
   expect(errors).toEqual([]);
 });
 
