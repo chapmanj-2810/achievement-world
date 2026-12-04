@@ -7,12 +7,14 @@ import {
 } from "../src/artwork";
 import { MicrosoftAuth, TOKENS_KEY } from "../src/auth/microsoft";
 import { XboxSession } from "../src/auth/xbox";
+import { makeBackup } from "../src/backup";
 import {
   ACHIEVEMENTS_FOR_MS,
   DETAILS_FOR_MS,
   Library,
   MIN_MARKETPLACE_BACKGROUND_BYTES,
 } from "../src/session";
+import { DEFAULT_SETTINGS } from "../src/settings";
 import { MemoryStore } from "../src/storage";
 import type { Achievement } from "../src/xbox/achievements";
 import { relayUrl } from "../src/xbox/api";
@@ -359,6 +361,72 @@ describe("profile", () => {
     expect([progress.failedGames, progress.gamesWithUnlocks]).toEqual([1, 1]);
     // Tried again next time, rather than remembered as empty.
     expect((await library.progress([HALO, NASCAR])).failedGames).toBe(1);
+  });
+
+  it("progress uses your first Xbox date from settings", async () => {
+    const { library } = await setUp({
+      [`${XBOX}/achievements`]: () =>
+        json({
+          achievements: [
+            legacyAchievement(2, "2009-06-02T12:00:00Z"),
+            legacyAchievement(1, "1753-01-01T00:00:00Z"),
+          ],
+        }),
+    });
+    await library.saveSettings({ alwaysShowSecrets: false, firstXbox: "2007-10" });
+    const { timeline, firstXbox } = await library.progress([NASCAR]);
+    expect(firstXbox).toBe(Date.UTC(2007, 9, 1));
+    expect(timeline.start).toBe(Date.UTC(2007, 9, 1));
+  });
+
+  it("backs up and restores your settings and hall of fame", async () => {
+    const { library, store } = await setUp({
+      [`${XBOX}/achievements`]: () => json({ achievements: [modernAchievement("1", true)] }),
+    });
+    await store.set("overview", {
+      xuid: "2535",
+      profile: { gamertag: "Tester", gamerscore: 0, gamerpicUrl: undefined },
+      titles: [],
+      fetchedAt: NOW,
+    });
+    const [unlocked] = await library.unlocked(HALO);
+    await (await library.hallOfFame()).add(HALO, unlocked as Achievement);
+    await library.saveSettings({ alwaysShowSecrets: true, firstXbox: "2007-10" });
+    const backup = await library.backup();
+    expect(backup).toMatchObject({ xuid: "2535", gamertag: "Tester" });
+    expect(backup.hallOfFame).toHaveLength(1);
+
+    // On another device, or after clearing the browser's data:
+    await library.signOut();
+    await store.delete("hall-of-fame:2535");
+    await store.delete("settings");
+    await store.set(TOKENS_KEY, {
+      accessToken: "a",
+      refreshToken: "r",
+      expiresAt: NOW + 3_600_000,
+    });
+    const restored = await library.restore(backup);
+    expect([restored.added, restored.left]).toEqual([1, 0]);
+    expect(await library.settings()).toEqual({ alwaysShowSecrets: true, firstXbox: "2007-10" });
+    expect((await (await library.hallOfFame()).entries()).map((e) => e.achievement.id)).toEqual([
+      "1",
+    ]);
+  });
+
+  it("won't restore someone else's backup", async () => {
+    const { library } = await setUp({});
+    const theirs = makeBackup("9999", "Someone", DEFAULT_SETTINGS, [], NOW);
+    await expect(library.restore(theirs)).rejects.toThrow(
+      "This backup is for Someone's Xbox account. Sign in as them to restore it.",
+    );
+    expect(await library.settings()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("settings are kept when you sign out", async () => {
+    const { library } = await setUp({});
+    await library.saveSettings({ alwaysShowSecrets: true, firstXbox: "" });
+    await library.signOut();
+    expect((await library.settings()).alwaysShowSecrets).toBe(true);
   });
 
   it("signing out keeps your hall of fame", async () => {

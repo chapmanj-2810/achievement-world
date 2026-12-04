@@ -1,9 +1,11 @@
 import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { beginSignIn } from "../auth/microsoft";
+import type { Backup } from "../backup";
 import { type GameFilters, NO_FILTERS } from "../games";
 import type { GameAchievement } from "../profile";
 import { type AppState, EXPIRED_MESSAGE, explain, type Library, type Overview } from "../session";
+import { DEFAULT_SETTINGS, type Settings } from "../settings";
 import type { Achievement } from "../xbox/achievements";
 import type { Profile } from "../xbox/api";
 import type { Title } from "../xbox/titles";
@@ -11,6 +13,9 @@ import { Icon } from "./components";
 import { GamePage } from "./GamePage";
 import { GamesPage } from "./GamesPage";
 import { type HallOfFameControls, ProfilePage } from "./ProfilePage";
+import { SettingsPage } from "./SettingsPage";
+
+type SettingsPageProps = Parameters<typeof SettingsPage>[0];
 
 const TOAST_MS = 4000;
 
@@ -38,7 +43,10 @@ function TopBar({
           <a href="/profile" aria-current={path === "/profile" ? "page" : undefined}>
             Profile
           </a>
-          <a href="/" aria-current={path !== "/profile" ? "page" : undefined}>
+          <a
+            href="/"
+            aria-current={path === "/" || path.startsWith("/games/") ? "page" : undefined}
+          >
             Games
           </a>
         </nav>
@@ -50,6 +58,13 @@ function TopBar({
               <img class="gamerpic" src={profile.gamerpicUrl} alt="" width={32} height={32} />
             )}
             <span class="gamertag">{profile.gamertag}</span>
+          </a>
+          <a
+            class="button-quiet"
+            href="/settings"
+            aria-current={path === "/settings" ? "page" : undefined}
+          >
+            Settings
           </a>
           <button class="button-quiet" type="button" onClick={onRefresh} disabled={refreshing}>
             {refreshing ? "Refreshing…" : "Refresh"}
@@ -168,6 +183,9 @@ function Page({
   filters,
   onFilters,
   hallOfFame,
+  settings,
+  onSaveSettings,
+  onRestore,
 }: {
   library: Library;
   path: string;
@@ -175,15 +193,21 @@ function Page({
   filters: GameFilters;
   onFilters: (filters: GameFilters) => void;
   hallOfFame: HallOfFameControls;
+  settings: Settings;
+  onSaveSettings: (settings: Settings) => Promise<void>;
+  onRestore: SettingsPageProps["onRestore"];
 }) {
   const gameId = /^\/games\/([^/]+)$/.exec(path)?.[1];
   const title = gameId ? overview.titles.find((t) => t.titleId === gameId) : undefined;
   const isProfile = path === "/profile";
+  const isSettings = path === "/settings";
   const heading = gameId
     ? (title?.name ?? "Game")
     : isProfile
       ? overview.profile.gamertag
-      : "Games";
+      : isSettings
+        ? "Settings"
+        : "Games";
   useEffect(() => {
     document.title = `${heading} · Achievement World`;
   }, [heading]);
@@ -192,6 +216,7 @@ function Page({
   const loadUnlocked = useCallback((t: Title) => library.unlocked(t), [library]);
   const loadRarest = useCallback((ts: readonly Title[]) => library.rarest(ts), [library]);
   const loadProgress = useCallback((ts: readonly Title[]) => library.progress(ts), [library]);
+  const backup = useCallback(() => library.backup(), [library]);
   if (gameId) {
     return (
       <GamePage
@@ -199,6 +224,17 @@ function Page({
         loadAchievements={loadAchievements}
         loadDetails={loadDetails}
         hallOfFame={hallOfFame}
+        showSecrets={settings.alwaysShowSecrets}
+      />
+    );
+  }
+  if (isSettings) {
+    return (
+      <SettingsPage
+        settings={settings}
+        onSave={onSaveSettings}
+        onBackup={backup}
+        onRestore={onRestore}
       />
     );
   }
@@ -222,6 +258,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
   const [toast, setToast] = useState<string | null>(null);
   const [filters, setFilters] = useState<GameFilters>(NO_FILTERS);
   const [hallEntries, setHallEntries] = useState<GameAchievement[]>();
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const path = usePath();
   useMenusClose();
 
@@ -259,6 +296,24 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
       if (first.kind === "signed-in" && !library.isFresh(first.overview)) refresh();
     });
   }, [initial, library, refresh]);
+
+  // Your settings are this device's, so they load whether or not you're signed in.
+  useEffect(() => {
+    library.settings().then(setSettings, () => {});
+  }, [library]);
+  const saveSettings = useCallback(
+    async (changed: Settings) => setSettings(await library.saveSettings(changed)),
+    [library],
+  );
+  const restore = useCallback(
+    async (backup: Backup) => {
+      const restored = await library.restore(backup);
+      setSettings(restored.settings);
+      setHallEntries(restored.hallOfFame);
+      return restored;
+    },
+    [library],
+  );
 
   // Your hall of fame: loaded once you're signed in, and changed from any page.
   const signedIn = state.kind === "signed-in";
@@ -321,6 +376,9 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
         filters={filters}
         onFilters={setFilters}
         hallOfFame={hallOfFame}
+        settings={settings}
+        onSaveSettings={saveSettings}
+        onRestore={restore}
       />
     );
 

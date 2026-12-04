@@ -131,6 +131,32 @@ describe("HallOfFame", () => {
     );
   });
 
+  it("restores a backup after what's already there, skipping ones already in", async () => {
+    const hall = new HallOfFame(new MemoryStore(), "2535");
+    await hall.add(halo, achievement("a", 1));
+    const from = ["a", "b", "c"].map((id) => ({
+      titleId: "2",
+      titleName: "Halo",
+      achievement: achievement(id),
+    }));
+    const { entries, added, left } = await hall.restore(from);
+    expect(entries.map((e) => e.achievement.id)).toEqual(["a", "b", "c"]);
+    expect([added, left]).toEqual([2, 0]);
+    expect((await hall.entries()).map((e) => e.achievement.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("restores only what fits", async () => {
+    const hall = new HallOfFame(new MemoryStore(), "2535");
+    for (let i = 0; i < HALL_OF_FAME_SLOTS - 1; i++) await hall.add(halo, achievement(String(i)));
+    const from = ["x", "y", "z"].map((id) => ({
+      titleId: "2",
+      titleName: "Halo",
+      achievement: achievement(id),
+    }));
+    const { entries, added, left } = await hall.restore(from);
+    expect([entries.length, added, left]).toEqual([HALL_OF_FAME_SLOTS, 1, 2]);
+  });
+
   it("skips a mangled entry rather than losing the rest", async () => {
     const store = new MemoryStore();
     const good = { titleId: "2", titleName: "Halo", achievement: achievement("a") };
