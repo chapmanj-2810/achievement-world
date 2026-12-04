@@ -26,7 +26,7 @@ test("a modern game: banner, progress, rarity and secrets", async ({ page }) => 
   await expect(page.locator(".game-hero .figures")).toContainText("2 / 4 achievements");
   await expect(page.locator(".game-hero .figures")).toContainText("100 / 200");
 
-  // Unlocked first, newest first; then locked in game order.
+  // Recently unlocked first; then locked in game order.
   expect(await rowNames(page)).toEqual([
     "Legendary",
     "First Steps",
@@ -47,7 +47,7 @@ test("a modern game: banner, progress, rarity and secrets", async ({ page }) => 
   await expect(page.getByText("Learn who you really are.")).toBeVisible();
   await page.getByRole("button", { name: "Hide" }).click();
   await expect(page.getByText("Learn who you really are.")).toBeHidden();
-  await page.getByText("Hidden to avoid spoilers. Click to reveal.").click(); // the whole row works
+  await page.getByText("Hidden to avoid spoilers.").click(); // the whole row works
   await expect(page.getByText("Learn who you really are.")).toBeVisible();
 
   await page.getByRole("button", { name: "Locked", exact: true }).click();
@@ -111,4 +111,55 @@ test("a game Xbox has no pictures of gets art found by name", async ({ page }) =
   await expect(page.locator(".hero-backdrop")).toHaveAttribute("src", STEAM_SHOT);
   await expect(page.locator(".hero-backdrop")).not.toHaveClass(/hero-backdrop-blur/);
   expect(errors).toEqual([]);
+});
+
+test("on a phone, a long description is cut short and a long list has a way back up", async ({
+  page,
+  isMobile,
+}) => {
+  const description = "Master Chief returns in the most expansive Halo yet. ".repeat(12);
+  const many = Array.from({ length: 40 }, (_, i) => ({
+    id: String(i + 1),
+    name: `Achievement ${i + 1}`,
+    description: "Do the thing that this achievement asks for.",
+    progressState: "NotStarted",
+    progression: { timeUnlocked: null },
+    rewards: [{ type: "Gamerscore", value: "25" }],
+    mediaAssets: [],
+  }));
+  await fakeMicrosoftAndXbox(page);
+  await page.route("**/relay/titlehub.xboxlive.com/**titleid(1)**", (route) =>
+    route.fulfill({ json: { titles: [{ name: "Halo Infinite", detail: { description } }] } }),
+  );
+  await page.route("**/relay/achievements.xboxlive.com/**", (route) =>
+    route.fulfill({ json: { achievements: many } }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("link", { name: /Halo Infinite/ }).click();
+  await expect(page.locator(".achievement")).toHaveCount(40);
+  const text = page.locator(".game-description");
+  await expect(text).toBeVisible();
+  const backToTop = page.getByRole("button", { name: "Back to the top" });
+
+  if (!isMobile) {
+    // There's room on a computer: all of it shows, and the browser's own scrolling will do.
+    await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
+    await page.mouse.wheel(0, 5000);
+    await expect(backToTop).toBeHidden();
+    return;
+  }
+
+  const height = async () => (await text.boundingBox())?.height ?? 0;
+  const short = await height();
+  await page.getByRole("button", { name: "Show more" }).click();
+  expect(await height()).toBeGreaterThan(short * 2);
+  await page.getByRole("button", { name: "Show less" }).click();
+  expect(await height()).toBe(short);
+
+  await expect(backToTop).toBeHidden();
+  await page.locator(".achievement").last().scrollIntoViewIfNeeded();
+  await backToTop.click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(backToTop).toBeHidden();
 });
