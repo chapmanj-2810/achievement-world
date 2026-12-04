@@ -1,0 +1,346 @@
+/** Your profile: stats, your rarest achievements, and your hall of fame. */
+import { useEffect, useRef, useState } from "preact/hooks";
+import {
+  type GameAchievement,
+  HALL_OF_FAME_SLOTS,
+  hasUnlocks,
+  profileStats,
+  rarestFirst,
+} from "../profile";
+import type { Overview } from "../session";
+import { type Achievement, formatPercent, rarity } from "../xbox/achievements";
+import { art, TILE_ART_WIDTH, type Title } from "../xbox/titles";
+import {
+  AchievementCard,
+  AchievementMenu,
+  CarouselSection,
+  formatNumber,
+  Gamerscore,
+  HallOfFameButton,
+  Icon,
+  MythicEmblem,
+  RarityBadge,
+} from "./components";
+import type { Loaded } from "./GamePage";
+
+/** Your hall of fame, and changing it. Entries are undefined until loaded. */
+export interface HallOfFameControls {
+  entries: GameAchievement[] | undefined;
+  has: (titleId: string, achievementId: string) => boolean;
+  add: (title: Title, achievement: Achievement) => Promise<void>;
+  remove: (titleId: string, achievementId: string) => Promise<void>;
+}
+
+/** Fills out the first row, and there's always one at the end to add more (until full). */
+export function emptySlots(count: number): number {
+  return count >= HALL_OF_FAME_SLOTS ? 0 : Math.max(4 - count, 1);
+}
+
+function Stats({ overview }: { overview: Overview }) {
+  const stats = profileStats(overview.profile, overview.titles);
+  return (
+    <section class="kpis" aria-label="Your stats">
+      <div class="tile tile-hero">
+        <span class="tile-label">Gamerscore</span>
+        <Gamerscore value={stats.gamerscore} className="gs tile-value" />
+      </div>
+      <div class="tile">
+        <span class="tile-label">Games played</span>
+        <span class="tile-value">{formatNumber(stats.gamesPlayed)}</span>
+      </div>
+      <div class="tile tile-mythic">
+        <span class="tile-label">Mythic games</span>
+        <span class="tile-value">
+          <MythicEmblem className="tile-emblem" />
+          {formatNumber(stats.mythics)}
+        </span>
+      </div>
+      <div class="tile">
+        <span class="tile-label">Games completed</span>
+        <span class="tile-value">{formatNumber(stats.gamesCompleted)}</span>
+      </div>
+      <div class="tile">
+        <span class="tile-label">Achievements unlocked</span>
+        <span class="tile-value">{formatNumber(stats.achievementsUnlocked)}</span>
+      </div>
+    </section>
+  );
+}
+
+function Showcase({ rarest }: { rarest: Loaded<GameAchievement[]> }) {
+  const ready = rarest.kind === "ready" && rarest.value.length > 0 ? rarest.value : undefined;
+  return (
+    <CarouselSection
+      id="showcase"
+      className="showcase"
+      heading="Your rarest achievements"
+      label="rare achievements"
+      items={ready?.map((entry) => (
+        <li class="ach-card" key={`${entry.titleId}/${entry.achievement.id}`}>
+          <AchievementCard entry={entry} />
+        </li>
+      ))}
+    >
+      <div aria-live="polite" aria-busy={rarest.kind === "loading"}>
+        <p class="muted">
+          {rarest.kind === "loading"
+            ? "Finding your rarest achievements…"
+            : rarest.kind === "failed"
+              ? "Couldn't load your rarest achievements. Try Refresh."
+              : "No rarity data for your achievements yet."}
+        </p>
+      </div>
+    </CarouselSection>
+  );
+}
+
+function HallOfFameSection({
+  hallOfFame,
+  onAdd,
+}: {
+  hallOfFame: HallOfFameControls;
+  onAdd: () => void;
+}) {
+  const entries = hallOfFame.entries ?? [];
+  const items = [
+    ...entries.map((entry) => (
+      <li class="ach-card ach-card-hof" key={`${entry.titleId}/${entry.achievement.id}`}>
+        <AchievementCard entry={entry} />
+        <AchievementMenu
+          name={entry.achievement.name}
+          inHall
+          onToggle={() => hallOfFame.remove(entry.titleId, entry.achievement.id)}
+        />
+      </li>
+    )),
+    ...Array.from({ length: emptySlots(entries.length) }, (_, i) => (
+      <li class="ach-card ach-card-empty" key={`empty-${i}`}>
+        <button type="button" class="hof-add" onClick={onAdd}>
+          <Icon name="plus" />
+          <span>Add an achievement</span>
+        </button>
+      </li>
+    )),
+  ];
+  return (
+    <CarouselSection
+      id="hall-of-fame"
+      className="hall-of-fame"
+      heading={
+        <>
+          <Icon name="medal" className="heading-icon" />
+          Hall of fame
+        </>
+      }
+      label="hall of fame achievements"
+      items={hallOfFame.entries ? items : undefined}
+    >
+      <p class="muted">Loading your hall of fame…</p>
+    </CarouselSection>
+  );
+}
+
+/** Adding to the hall of fame: pick a game, then one of its unlocked achievements. */
+function Picker({
+  open,
+  onClose,
+  titles,
+  loadUnlocked,
+  hallOfFame,
+}: {
+  open: boolean;
+  onClose: () => void;
+  titles: readonly Title[];
+  loadUnlocked: (title: Title) => Promise<Achievement[]>;
+  hallOfFame: HallOfFameControls;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [game, setGame] = useState<Title>();
+  const [search, setSearch] = useState("");
+  const [unlocked, setUnlocked] = useState<Loaded<Achievement[]>>({ kind: "loading" });
+
+  useEffect(() => {
+    const box = dialog.current;
+    if (!box) return;
+    if (open && !box.open) {
+      setGame(undefined);
+      setSearch("");
+      box.showModal();
+    } else if (!open && box.open) box.close();
+  }, [open]);
+
+  useEffect(() => {
+    if (!game) return;
+    let current = true;
+    setUnlocked({ kind: "loading" });
+    loadUnlocked(game).then(
+      (value) => current && setUnlocked({ kind: "ready", value: rarestFirst(value) }),
+      () => current && setUnlocked({ kind: "failed", message: "" }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [game, loadUnlocked]);
+
+  const query = search.trim().toLocaleLowerCase("en-GB");
+  const games = titles
+    .filter(hasUnlocks)
+    .filter((t) => t.name.toLocaleLowerCase("en-GB").includes(query));
+
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes it (the browser does that)
+    <dialog
+      class="picker"
+      ref={dialog}
+      aria-labelledby="picker-title"
+      onClose={onClose}
+      // Clicking the backdrop (outside the box) closes it too.
+      onClick={(event) => event.target === dialog.current && onClose()}
+    >
+      <div class="picker-head">
+        <h2 id="picker-title">Add to hall of fame</h2>
+        <button
+          type="button"
+          class="button-quiet picker-close"
+          aria-label="Close"
+          onClick={onClose}
+        >
+          <Icon name="cross" />
+        </button>
+      </div>
+      <div class="picker-body" aria-live="polite">
+        {game ? (
+          <>
+            <button
+              type="button"
+              class="button-quiet picker-back"
+              onClick={() => setGame(undefined)}
+            >
+              <Icon name="arrow-left" />
+              All games
+            </button>
+            <h3 class="picker-game">{game.name}</h3>
+            {unlocked.kind === "loading" && <p class="muted">Loading…</p>}
+            {unlocked.kind === "failed" && (
+              <p class="muted">
+                Couldn't load this game's unlocked achievements. Try again in a moment.
+              </p>
+            )}
+            {unlocked.kind === "ready" && (
+              <ul class="picker-list">
+                {unlocked.value.map((a) => (
+                  <li class="picker-row picker-achievement" key={a.id}>
+                    {a.iconUrl ? (
+                      <img src={a.iconUrl} alt="" loading="lazy" />
+                    ) : (
+                      <div class="icon-placeholder" aria-hidden="true">
+                        <Icon name="trophy" />
+                      </div>
+                    )}
+                    <span class="picker-row-text">
+                      <strong>{a.name}</strong>
+                      <span class="muted">
+                        {a.unlockedByPercent !== undefined &&
+                          `${formatPercent(a.unlockedByPercent)} of gamers`}
+                      </span>
+                      <RarityBadge rarity={rarity(a)} />
+                    </span>
+                    {hallOfFame.has(game.titleId, a.id) ? (
+                      <span class="muted picker-added">
+                        <Icon name="check" />
+                        Added
+                      </span>
+                    ) : (
+                      <HallOfFameButton
+                        inHall={false}
+                        className="button-quiet"
+                        onToggle={() => hallOfFame.add(game, a)}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : (
+          <>
+            <input
+              type="search"
+              class="picker-search"
+              placeholder="Search your games"
+              aria-label="Search your games"
+              value={search}
+              onInput={(event) => setSearch(event.currentTarget.value)}
+            />
+            <ul class="picker-list">
+              {games.map((t) => {
+                const image = art(t.imageUrl, TILE_ART_WIDTH);
+                return (
+                  <li key={t.titleId}>
+                    <button type="button" class="picker-row" onClick={() => setGame(t)}>
+                      {image ? (
+                        <img src={image} alt="" loading="lazy" />
+                      ) : (
+                        <div class="icon-placeholder" aria-hidden="true">
+                          <Icon name="gamepad" />
+                        </div>
+                      )}
+                      <span class="picker-row-text">
+                        <strong>{t.name}</strong>
+                        <span class="muted">{formatNumber(t.currentAchievements)} unlocked</span>
+                      </span>
+                      <Icon name="chevron-right" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {games.length === 0 && <p class="muted">No games match.</p>}
+          </>
+        )}
+      </div>
+    </dialog>
+  );
+}
+
+export function ProfilePage({
+  overview,
+  loadRarest,
+  loadUnlocked,
+  hallOfFame,
+}: {
+  overview: Overview;
+  loadRarest: (titles: readonly Title[]) => Promise<GameAchievement[]>;
+  loadUnlocked: (title: Title) => Promise<Achievement[]>;
+  hallOfFame: HallOfFameControls;
+}) {
+  const [rarest, setRarest] = useState<Loaded<GameAchievement[]>>({ kind: "loading" });
+  const [picking, setPicking] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    loadRarest(overview.titles).then(
+      (value) => current && setRarest({ kind: "ready", value }),
+      () => current && setRarest({ kind: "failed", message: "" }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [overview.titles, loadRarest]);
+
+  return (
+    <>
+      <h1 class="visually-hidden">Your profile</h1>
+      <Stats overview={overview} />
+      <Showcase rarest={rarest} />
+      <HallOfFameSection hallOfFame={hallOfFame} onAdd={() => setPicking(true)} />
+      <Picker
+        open={picking}
+        onClose={() => setPicking(false)}
+        titles={overview.titles}
+        loadUnlocked={loadUnlocked}
+        hallOfFame={hallOfFame}
+      />
+    </>
+  );
+}

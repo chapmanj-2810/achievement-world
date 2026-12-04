@@ -1,24 +1,21 @@
 /** A game's page: its banner and progress, then every achievement. */
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 import type { GameDetails } from "../session";
-import {
-  type Achievement,
-  formatPercent,
-  RARITY_LABELS,
-  type Rarity,
-  rarity,
-  sortForDisplay,
-} from "../xbox/achievements";
+import { type Achievement, formatPercent, rarity, sortForDisplay } from "../xbox/achievements";
 import { art, playOn, type Title } from "../xbox/titles";
 import {
+  AchievementMenu,
   Completed,
   formatDate,
   formatNumber,
+  HallOfFameBadge,
   Icon,
   Meter,
   MythicEmblem,
+  RarityBadge,
   Select,
 } from "./components";
+import type { HallOfFameControls } from "./ProfilePage";
 
 export const GAME_ART_WIDTH = 800; // px: about twice the size shown
 
@@ -41,19 +38,6 @@ export function sortAchievements(
       return Number(ra === undefined) - Number(rb === undefined) || tie;
     return (sort === "rarest" ? ra - rb : rb - ra) || tie;
   });
-}
-
-/** Rare (diamond) and Ultra rare (gem with sparkles) badges; nothing for common ones. */
-export function RarityBadge({ rarity: level }: { rarity: Rarity | undefined }) {
-  if (level === "ultra-rare" || level === "rare") {
-    return (
-      <span class={`badge badge-rarity badge-${level}`}>
-        <Icon name={level === "rare" ? "diamond" : "ultra-rare"} />
-        {RARITY_LABELS[level]}
-      </span>
-    );
-  }
-  return null;
 }
 
 /** "[Rare] 4.1% of gamers unlocked this". */
@@ -161,23 +145,63 @@ function SecretRow({ achievement }: { achievement: Achievement }) {
   );
 }
 
-function AchievementRow({ achievement }: { achievement: Achievement }) {
+function AchievementRow({
+  title,
+  achievement,
+  hallOfFame,
+  isTarget,
+}: {
+  title: Title;
+  achievement: Achievement;
+  hallOfFame: HallOfFameControls;
+  isTarget: boolean;
+}) {
   if (achievement.isSecret && !achievement.isUnlocked)
     return <SecretRow achievement={achievement} />;
+  const inHall = hallOfFame.has(title.titleId, achievement.id);
   return (
     <li
       id={`achievement-${achievement.id}`}
-      class={`achievement${achievement.isUnlocked ? "" : " is-locked"}`}
+      class={`achievement${achievement.isUnlocked ? "" : " is-locked"}${isTarget ? " is-target" : ""}`}
     >
       <AchievementIcon url={achievement.iconUrl} />
       <div class="achievement-text">
-        <h3>{achievement.name}</h3>
+        <h3>
+          {achievement.name}
+          {inHall && (
+            <>
+              {" "}
+              <HallOfFameBadge />
+            </>
+          )}
+        </h3>
         <p class="muted">{achievement.description}</p>
         <RarityLine achievement={achievement} />
       </div>
       <Status achievement={achievement} />
+      {/* Only unlocked achievements can go in the hall of fame. */}
+      {achievement.isUnlocked && (
+        <AchievementMenu
+          name={achievement.name}
+          inHall={inHall}
+          onToggle={() =>
+            inHall
+              ? hallOfFame.remove(title.titleId, achievement.id)
+              : hallOfFame.add(title, achievement)
+          }
+        />
+      )}
     </li>
   );
+}
+
+/** The achievement named in the address (…#achievement-123), arriving from a card. */
+function useTargetAchievement(ready: boolean): string | undefined {
+  const [target] = useState(() => /^#achievement-(.+)$/.exec(location.hash)?.[1]);
+  useLayoutEffect(() => {
+    if (ready && target) document.getElementById(`achievement-${target}`)?.scrollIntoView();
+  }, [ready, target]);
+  return target;
 }
 
 function Hero({
@@ -305,15 +329,18 @@ export function GamePage({
   title,
   loadAchievements,
   loadDetails,
+  hallOfFame,
 }: {
   title: Title | undefined;
   loadAchievements: (title: Title) => Promise<Achievement[]>;
   loadDetails: (title: Title) => Promise<GameDetails>;
+  hallOfFame: HallOfFameControls;
 }) {
   const [achievements, setAchievements] = useState<Loaded<Achievement[]>>({ kind: "loading" });
   const [details, setDetails] = useState<GameDetails>();
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<AchievementSort>("default");
+  const target = useTargetAchievement(achievements.kind === "ready");
 
   useEffect(() => {
     if (!title) return;
@@ -401,7 +428,13 @@ export function GamePage({
           </div>
           <ul class="achievement-list">
             {shown.map((a) => (
-              <AchievementRow achievement={a} key={a.id} />
+              <AchievementRow
+                title={title}
+                achievement={a}
+                hallOfFame={hallOfFame}
+                isTarget={a.id === target}
+                key={a.id}
+              />
             ))}
           </ul>
         </>
