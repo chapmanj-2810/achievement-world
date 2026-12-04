@@ -101,12 +101,12 @@ function GameCard({ title }: { title: Title }) {
           </div>
           <Meter percent={done ? 100 : title.progressPercentage} label={`${title.name} progress`} />
           <p class="figures">
-            {done ? <Completed /> : <span>{Math.round(title.progressPercentage)}%</span>}{" "}
             <Gamerscore
               value={title.currentGamerscore}
               total={title.totalGamerscore}
               className="gs muted"
-            />
+            />{" "}
+            {done ? <Completed /> : <span>{Math.round(title.progressPercentage)}%</span>}
           </p>
         </div>
       </a>

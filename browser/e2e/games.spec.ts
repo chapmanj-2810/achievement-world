@@ -171,7 +171,7 @@ test("tiles line up, however long a game's name", async ({ page }) => {
   ).toHaveAttribute("value", "100");
 
   // Across each row of tiles, every part starts at the same height, and the figures
-  // (which can wrap on a narrow tile) share a bottom line.
+  // (which can wrap on a narrow tile) share a bottom line, with the score bottom-left.
   const parts = await page.locator(".game-card").evaluateAll((cards) =>
     cards.map((card) => {
       const box = (part: string) => card.querySelector(part)?.getBoundingClientRect();
@@ -182,6 +182,9 @@ test("tiles line up, however long a game's name", async ({ page }) => {
           box(".game-card-meta")?.top,
           box(".meter")?.top,
           box(".figures")?.bottom,
+          // The score sits in the same spot on every tile, completed or not.
+          box(".figures .gs")?.bottom,
+          (box(".figures .gs")?.left ?? 0) - card.getBoundingClientRect().left,
         ].map((edge) => edge ?? -1),
       };
     }),
