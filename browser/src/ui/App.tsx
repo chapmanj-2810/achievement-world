@@ -4,7 +4,7 @@ import { beginSignIn } from "../auth/microsoft";
 import type { Backup } from "../backup";
 import { OfflineError } from "../errors";
 import { type GameFilters, NO_FILTERS } from "../games";
-import type { GameAchievement } from "../profile";
+import { type GameAchievement, noteOrder } from "../profile";
 import { type AppState, EXPIRED_MESSAGE, explain, type Library, type Overview } from "../session";
 import { DEFAULT_SETTINGS, type Settings } from "../settings";
 import type { Achievement } from "../xbox/achievements";
@@ -390,6 +390,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
 
   // Your hall of fame: loaded once you're signed in, and changed from any page.
   const signedIn = state.kind === "signed-in";
+  const xuid = state.kind === "signed-in" ? state.overview.xuid : undefined;
   useEffect(() => {
     if (!signedIn) return;
     library
@@ -428,6 +429,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
         after.splice(from, 1);
         after.splice(to, 0, entry);
         setHallEntries(after);
+        if (xuid) noteOrder(xuid, after); // kept at once, should a reload cut the save off
         // Saved one after another, so quick moves can't overwrite each other.
         const save = hallSaves.current.then(async () =>
           (await library.hallOfFame()).move(entry.titleId, entry.achievement.id, to),
@@ -452,7 +454,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
           "Removed from your hall of fame.",
         ),
     };
-  }, [hallEntries, hallSaving, library, showToast]);
+  }, [hallEntries, hallSaving, library, showToast, xuid]);
 
   const signOut = async () => {
     await library.signOut();

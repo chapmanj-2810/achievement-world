@@ -12,9 +12,32 @@ async function openProfile(page: Page) {
   await expect(page).toHaveURL(/\/profile$/);
 }
 
-/** Once saved (the hall of fame isn't busy), `names` show `order` after a reload. */
+/**
+ * Keeps the app's database busy, as on a phone saving lots of games, so a new order can't
+ * be saved yet: it holds a change open (idb-keyval's store) until the page goes.
+ */
+const holdDatabase = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open("keyval-store");
+        open.onsuccess = () => {
+          const store = open.result.transaction("keyval", "readwrite").objectStore("keyval");
+          const keepGoing = () => {
+            store.get("hold").onsuccess = keepGoing;
+          };
+          keepGoing();
+          resolve();
+        };
+      }),
+  );
+
+/**
+ * With the save held up, reloads (as when you pull down to refresh on a phone), and `names`
+ * still show `order`.
+ */
 async function keptAfterReload(page: Page, names: Locator, order: string[]) {
-  await expect(hallOfFame(page)).not.toHaveAttribute("aria-busy", "true");
+  await expect(hallOfFame(page)).toHaveAttribute("aria-busy", "true"); // still saving
   await page.reload();
   await expect(names).toHaveText(order);
 }
@@ -302,6 +325,7 @@ test("with a mouse, rearranging the hall of fame by dragging, the keyboard or th
   const row = await hallOfFame(page).locator(".carousel").boundingBox();
   if (!from || !row) throw new Error("not shown");
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await holdDatabase(page);
   await page.mouse.down();
   await page.mouse.move(row.x + 10, from.y + from.height / 2, { steps: 10 });
   await expect(hallOfFame(page).locator(".ach-card.is-dragging")).toHaveCount(1);
@@ -338,6 +362,7 @@ test("with a mouse, rearranging the hall of fame by dragging, the keyboard or th
   const shown = await hallOfFame(page).locator(".carousel").boundingBox();
   if (!menu || !shown) throw new Error("not shown");
   expect(menu.y + menu.height).toBeLessThanOrEqual(shown.y + shown.height);
+  await holdDatabase(page);
   await legendary.getByRole("button", { name: "Move right" }).click();
   await expect(names).toHaveText(["First Steps", "Legendary", "Rookie"]);
   await expect(legendary.getByRole("button", { name: "Move right" })).toBeHidden();
@@ -352,6 +377,7 @@ test("on a touchscreen, tapping arrows to rearrange the hall of fame", async ({ 
   // Arrows instead of the drag handle, which would fight with swiping the row.
   await expect(hallOfFame(page).locator(".drag-handle").first()).toBeHidden();
   const left = hallOfFame(page).getByRole("button", { name: "Move Rookie left" });
+  await holdDatabase(page);
   await left.tap();
   await expect(names).toHaveText(["Legendary", "Rookie", "First Steps"]);
   // The card stays in view to tap again, all the way to the front.

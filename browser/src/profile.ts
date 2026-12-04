@@ -93,6 +93,29 @@ export class HallOfFameFullError extends Error {
 const sameEntry = (titleId: string, achievementId: string) => (entry: GameAchievement) =>
   entry.titleId === titleId && entry.achievement.id === achievementId;
 
+// A new order, noted the moment you make it. IndexedDB saves can take a while (on an iPhone,
+// especially while the profile is saving games too), and a reload cuts them off; this
+// browser storage is written at once, so a reload straight after still finds the order.
+export const HALL_OF_FAME_ORDER_KEY = "hall-of-fame-order:";
+type Notes = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const browserNotes = (): Notes | undefined =>
+  typeof localStorage === "undefined" ? undefined : localStorage;
+const orderOf = (entries: readonly GameAchievement[]) =>
+  JSON.stringify(entries.map((e) => [e.titleId, e.achievement.id]));
+
+/** Notes a new order at once, before it's saved (see HALL_OF_FAME_ORDER_KEY). */
+export function noteOrder(
+  xuid: string,
+  entries: readonly GameAchievement[],
+  notes: Notes | undefined = browserNotes(),
+): void {
+  try {
+    notes?.setItem(`${HALL_OF_FAME_ORDER_KEY}${xuid}`, orderOf(entries));
+  } catch {
+    // Storage full or switched off: the order is still being saved the usual way.
+  }
+}
+
 /**
  * The achievements you're proudest of, kept on this device for each Xbox account. Each
  * keeps a copy of the achievement, so the profile shows them without asking Xbox.
@@ -102,16 +125,52 @@ export class HallOfFame {
   constructor(
     private readonly store: Store,
     private readonly xuid: string,
+    private readonly notes: Notes | undefined = browserNotes(),
   ) {}
 
   private get key() {
     return `${HALL_OF_FAME_KEY}${this.xuid}`;
   }
 
+  private get noteKey() {
+    return `${HALL_OF_FAME_ORDER_KEY}${this.xuid}`;
+  }
+
   async entries(): Promise<GameAchievement[]> {
     const saved = await this.store.get<unknown>(this.key);
     // Skip anything mangled rather than losing the whole hall of fame.
-    return Array.isArray(saved) ? saved.filter(isEntry).slice(0, HALL_OF_FAME_SLOTS) : [];
+    const entries = Array.isArray(saved) ? saved.filter(isEntry).slice(0, HALL_OF_FAME_SLOTS) : [];
+    return this.inNotedOrder(entries);
+  }
+
+  /** If a noted order didn't get saved (see noteOrder), puts the entries in it and saves. */
+  private async inNotedOrder(entries: GameAchievement[]): Promise<GameAchievement[]> {
+    let noted: unknown;
+    try {
+      noted = JSON.parse(this.notes?.getItem(this.noteKey) ?? "null");
+    } catch {
+      noted = null;
+    }
+    if (!Array.isArray(noted)) return entries;
+    const place = new Map(noted.map((id, i) => [JSON.stringify(id), i]));
+    const rank = (e: GameAchievement) =>
+      place.get(JSON.stringify([e.titleId, e.achievement.id])) ?? noted.length; // new: at the end
+    const ordered = entries
+      .map((entry, i) => ({ entry, i }))
+      .sort((a, b) => rank(a.entry) - rank(b.entry) || a.i - b.i)
+      .map(({ entry }) => entry);
+    if (orderOf(ordered) !== orderOf(entries)) await this.store.set(this.key, ordered);
+    this.forgetNote(ordered);
+    return ordered;
+  }
+
+  /** Once an order is saved, its note isn't needed (unless a newer one has been noted since). */
+  private forgetNote(saved: readonly GameAchievement[]) {
+    try {
+      if (this.notes?.getItem(this.noteKey) === orderOf(saved)) this.notes.removeItem(this.noteKey);
+    } catch {
+      // Nothing to forget.
+    }
   }
 
   /** Adds an unlocked achievement at the end. Adding one that's already in changes nothing. */
@@ -155,6 +214,7 @@ export class HallOfFame {
     const [entry] = entries.splice(from, 1) as [GameAchievement];
     entries.splice(Math.max(0, Math.min(to, entries.length)), 0, entry);
     await this.store.set(this.key, entries);
+    this.forgetNote(entries);
     return entries;
   }
 
