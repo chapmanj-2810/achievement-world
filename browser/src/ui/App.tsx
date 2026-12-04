@@ -191,6 +191,7 @@ function Page({
   const loadDetails = useCallback((t: Title) => library.details(t), [library]);
   const loadUnlocked = useCallback((t: Title) => library.unlocked(t), [library]);
   const loadRarest = useCallback((ts: readonly Title[]) => library.rarest(ts), [library]);
+  const loadProgress = useCallback((ts: readonly Title[]) => library.progress(ts), [library]);
   if (gameId) {
     return (
       <GamePage
@@ -206,6 +207,7 @@ function Page({
       <ProfilePage
         overview={overview}
         loadRarest={loadRarest}
+        loadProgress={loadProgress}
         loadUnlocked={loadUnlocked}
         hallOfFame={hallOfFame}
       />

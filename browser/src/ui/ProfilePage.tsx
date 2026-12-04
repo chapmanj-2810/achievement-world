@@ -7,7 +7,7 @@ import {
   profileStats,
   rarestFirst,
 } from "../profile";
-import type { Overview } from "../session";
+import type { Overview, Progress } from "../session";
 import { type Achievement, formatPercent, rarity } from "../xbox/achievements";
 import { art, TILE_ART_WIDTH, type Title } from "../xbox/titles";
 import {
@@ -22,6 +22,7 @@ import {
   RarityBadge,
 } from "./components";
 import type { Loaded } from "./GamePage";
+import { ProgressSection } from "./ProgressChart";
 
 /** Your hall of fame, and changing it. Entries are undefined until loaded. */
 export interface HallOfFameControls {
@@ -306,15 +307,18 @@ function Picker({
 export function ProfilePage({
   overview,
   loadRarest,
+  loadProgress,
   loadUnlocked,
   hallOfFame,
 }: {
   overview: Overview;
   loadRarest: (titles: readonly Title[]) => Promise<GameAchievement[]>;
+  loadProgress: (titles: readonly Title[]) => Promise<Progress>;
   loadUnlocked: (title: Title) => Promise<Achievement[]>;
   hallOfFame: HallOfFameControls;
 }) {
   const [rarest, setRarest] = useState<Loaded<GameAchievement[]>>({ kind: "loading" });
+  const [progress, setProgress] = useState<Loaded<Progress>>({ kind: "loading" });
   const [picking, setPicking] = useState(false);
 
   useEffect(() => {
@@ -328,12 +332,24 @@ export function ProfilePage({
     };
   }, [overview.titles, loadRarest]);
 
+  useEffect(() => {
+    let current = true;
+    loadProgress(overview.titles).then(
+      (value) => current && setProgress({ kind: "ready", value }),
+      () => current && setProgress({ kind: "failed", message: "" }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [overview.titles, loadProgress]);
+
   return (
     <>
       <h1 class="visually-hidden">Your profile</h1>
       <Stats overview={overview} />
       <Showcase rarest={rarest} />
       <HallOfFameSection hallOfFame={hallOfFame} onAdd={() => setPicking(true)} />
+      <ProgressSection progress={progress} gamesPlayed={overview.titles.length} />
       <Picker
         open={picking}
         onClose={() => setPicking(false)}
