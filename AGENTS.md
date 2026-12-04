@@ -1,0 +1,50 @@
+# Working on Achievement World
+
+Notes for AI coding agents (and anyone else) working in this repo. The [README](README.md)
+covers what the app does, how to run it and how releasing works; this covers how we work
+and what we've learned the hard way.
+
+## How we work
+
+- **Branch off `main`, one PR per change.** `main` is protected: changes go through a PR and
+  need the `browser` check to pass.
+- **Merge only when the owner says so**, and only once CI is green. After merging, delete the
+  branch (GitHub and local), `git fetch --prune`, and pull `main`.
+- **PRs are read by a non-engineer.** Use a plain-English title (what changes for the user),
+  then a **What's changed** section and a **How it was checked** section, and say what to try
+  on the [preview](README.md#releasing), on a phone if it matters. Keep it short. Always add
+  a label (`enhancement`, `bug`, `documentation` or `accessibility`).
+- **Write for the user** in the app too: plain British English, no jargon.
+
+## Privacy: this repo is public
+
+- Never commit real account data: Xbox IDs (xuids), gamertags, emails, tokens, or snapshots
+  of real responses. Tests use made-up data (`browser/tests/fakes.ts`, `browser/e2e/fakes.ts`).
+- Never commit local tool state (e.g. `.wrangler/` records where requests came from) or
+  secrets. Cloudflare credentials live only in GitHub's repository secrets.
+- Read the staged diff for any of the above before every commit.
+
+## Checking changes
+
+- `npm run check` (format, lint, types, unit tests) runs before every commit via
+  `.githooks/pre-commit`. `npm run fix` sorts out formatting.
+- `npm run test:e2e` runs the browser tests in Chrome and Safari at desktop and phone sizes.
+  Add tests for what you change, and make sure a new test fails without the fix.
+- **Look at it.** Screenshot changed screens at phone and desktop sizes, light and dark, and
+  check them. Many bugs here have been phone-only.
+- Keep scratch files (screenshot scripts, temporary configs) outside `browser/`: Biome
+  checks everything in there, so stray files fail the pre-commit check.
+
+## Lessons learned
+
+- **The service worker can serve old files after an update.** Files in `public/` keep the
+  same name across versions, and on a slow connection the offline copy wins. Anything a new
+  version depends on should be bundled through Vite (hashed names), not fetched from
+  `public/`. This is why the icons are built into the page (`src/ui/icons.svg`).
+- **Sign-in redirect URIs must match exactly,** including the slash at the end. Each address
+  sign-in works on (live, preview, `localhost:5173`) is registered in Microsoft Entra.
+- **The content security policy** (`public/_headers`) allows no inline styles or scripts and
+  only lists specific servers. A new image or data source needs adding there, or it's
+  silently blocked.
+- **Xbox's APIs are undocumented and quirky.** Read the README's Xbox API notes before
+  touching `src/xbox/`, and check assumptions against a real response rather than guessing.

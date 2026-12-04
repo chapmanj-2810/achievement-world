@@ -1,9 +1,11 @@
 # Achievement World
 
+[![CI](https://github.com/chapmanj-2810/achievement-world/actions/workflows/ci.yml/badge.svg)](https://github.com/chapmanj-2810/achievement-world/actions/workflows/ci.yml)
+
 Track, explore, and have more fun with Xbox achievements.
 
-Open it at **https://achievement-world.pages.dev** on any phone or computer, and sign in
-with your Microsoft account. It runs entirely in your browser: your sign-in and data are
+**[Open Achievement World](https://achievement-world.pages.dev)** on any phone or computer,
+and sign in with your Microsoft account. It runs entirely in your browser: your sign-in and data are
 kept on your own device, and no server holds anyone's data. (Formerly Achievement Hunter.)
 
 ## Using it
@@ -38,6 +40,8 @@ After that, the app sends you to Microsoft and straight back, with nothing to ty
 you're still signed in there.
 
 ## Development
+
+Working on it, or pointing an AI coding agent at it? Read [AGENTS.md](AGENTS.md) first.
 
 Requires [Node.js](https://nodejs.org/) 24. Everything lives in [`browser/`](browser/):
 
@@ -94,15 +98,16 @@ browser/
   src/timeline.ts    Your progress over time, including unlocks Xbox has no date for
   src/settings.ts    Your settings, kept on the device
   src/backup.ts      Backup files of your settings and hall of fame
-  src/ui/            Screens (Preact)
+  src/ui/            Screens (Preact), and the icons (icons.svg, built into the page)
   functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox,
                      and to Microsoft Store and Steam searches (public JSON only)
-  public/            Styles, fonts, icons and security headers
+  public/            Styles, fonts, app icons and security headers
   public/sw.js       The service worker: the app's files and pictures, for offline use
   public/manifest.webmanifest  Name, icon and colours for adding it to a home screen
   tests/             Unit tests (Vitest)
   e2e/               End-to-end tests (Playwright), with Microsoft and Xbox faked
 docs/                The plan the browser version was built to
+AGENTS.md            How we work on it, and lessons learned
 ```
 
 ## Security
@@ -155,11 +160,12 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   For those, `browser/src/artwork.ts` first uses the old Xbox 360 Marketplace image store
   (`download.xbox.com/content/images/66acd000-77fe-1000-9115-d802{titleid hex}/1033/`), which
   still has official box art (`boxartlg.jpg`) and a 1280x720 `background.jpg` for every 360
-  game, matched by title ID (plain http only, so it comes through the relay). Failing that, it looks for a screenshot on the
-  Microsoft Store (remasters/PC releases), then Steam, then English Wikipedia, with strict name
-  matching. Only the game's **name** is
-  sent to those services (no Xbox data or tokens). A find is kept for good, and "nothing
-  found" for 30 days. Games with no match get a blurred box-art backdrop. `images-eds.xboxlive.com` only works over plain http, but
+  game, matched by title ID (plain http only, so it comes through the relay). Failing that,
+  it looks for a screenshot on the Microsoft Store (remasters/PC releases), then Steam, then
+  English Wikipedia, with strict name matching. Only the game's **name** is sent to those
+  services (no Xbox data or tokens). A find is kept for good, and "nothing found" for 30
+  days. Games with no match get a blurred box-art backdrop.
+- **Image hosts:** `images-eds.xboxlive.com` only works over plain http, but
   `images-eds-ssl.xboxlive.com` serves the same images over https.
 
 ## Progress over time
