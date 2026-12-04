@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- The home-screen icon: the trophy from icons.svg in white on the app's green. The
+  <!-- The home-screen icon: the trophy from src/ui/icons.svg in white on the app's green. The
        trophy sits well inside the middle, so phones can crop the corners to any shape. -->
   <rect width="512" height="512" fill="#008a17"/>
   <g transform="translate(256 262) scale(13) translate(-12 -12.25)" fill="none" stroke="#fff"

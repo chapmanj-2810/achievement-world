@@ -70,6 +70,11 @@ test.describe("offline", () => {
       "You're offline. Showing what's saved on this device, from",
     );
     await expect(page.getByRole("button", { name: "Refresh" })).toBeDisabled();
+    // The icons are part of the app, so they still draw.
+    const icon = page.getByRole("button", { name: "Refresh" }).locator("use");
+    expect(
+      await icon.evaluate((use) => (use as SVGGraphicsElement).getBBox().width),
+    ).toBeGreaterThan(0);
 
     // A game you haven't opened isn't there yet, and says why.
     await page.getByRole("link", { name: "All games" }).click();

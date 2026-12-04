@@ -99,6 +99,11 @@ test("games are kept on the device, and Refresh fetches them again", async ({ pa
   await expect(page.getByText("3 games")).toBeVisible();
   expect(requests).toBe(0); // opened from the saved copy
 
+  // The button is just an icon, so check the icon really draws.
+  const icon = page.getByRole("button", { name: "Refresh" }).locator("use");
+  expect(await icon.evaluate((use) => (use as SVGGraphicsElement).getBBox().width)).toBeGreaterThan(
+    0,
+  );
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(page.getByRole("button", { name: "Refresh" })).toBeEnabled();
   expect(requests).toBe(1);
