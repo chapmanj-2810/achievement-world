@@ -531,6 +531,86 @@ img.is-missing { visibility: hidden; }
 .device-code { font-size: 2rem; font-weight: 700; letter-spacing: 0.15em; }
 .error { color: var(--error-ink); }
 
+/* Sign-in page: a dark banner over a wall of example game tiles, then what the app does,
+   each with an example. The examples use the app's own tiles and cards. */
+.landing-banner {
+  position: relative; overflow: hidden; color-scheme: dark; color: var(--ink);
+  border-bottom: 1px solid var(--border);
+  /* Dark in light mode too: the same steps as dark mode. */
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #b3b3b3;
+  --border: rgba(255, 255, 255, 0.1); --accent: #0aac23; --accent-track: #173a1d;
+  --success-ink: #53c556; --error-ink: #eb6263; --mythic: #3ddc58; --mythic-glow: rgba(61, 220, 88, 0.35);
+  background: var(--page);
+}
+.landing-wall {
+  position: absolute; inset: -40px -120px; display: flex; flex-direction: column; gap: 1rem;
+  transform: rotate(-6deg); opacity: 0.55; pointer-events: none;
+}
+.landing-wall-row {
+  list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column;
+  grid-auto-columns: 180px; grid-template-rows: repeat(5, auto); gap: 0 1rem;
+}
+.landing-wall-row:nth-child(2) { transform: translateX(-90px); }
+.landing-banner::before {
+  content: ""; position: absolute; inset: 0; z-index: 1;
+  background: radial-gradient(ellipse at center, rgba(11, 11, 11, 0.93) 0%, rgba(11, 11, 11, 0.8) 50%, rgba(11, 11, 11, 0.45) 100%);
+}
+.landing-intro {
+  position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center;
+  text-align: center; gap: 1.25rem; max-width: 46rem; padding-block: 3.5rem;
+}
+.landing-intro p { margin: 0; }
+.landing h1 { font-size: clamp(2rem, 4.2vw, 3.25rem); letter-spacing: -0.02em; line-height: 1.08; }
+.landing-lead { font-size: 1.15rem; line-height: 1.5; color: var(--ink-2); max-width: 34rem; }
+.landing-error { color: var(--error-ink); }
+.landing-cta { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; }
+.landing-sign-in { font-size: 1.05rem; padding: 0.85rem 1.75rem; border-radius: 10px; }
+.landing-reassure { margin: 0; font-size: 0.85rem; color: var(--ink-2); }
+.landing-reassure .icon { width: 1em; height: 1em; vertical-align: -0.12em; margin-right: 0.35rem; }
+.landing-promises {
+  list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; justify-content: center;
+  gap: 0.5rem 1.25rem; font-size: 0.9rem; color: var(--ink-2);
+}
+.landing-promises li { display: flex; align-items: center; gap: 0.35rem; }
+.landing-promises .icon { color: var(--accent); }
+
+.landing-feature {
+  display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.6fr); gap: 2.5rem;
+  align-items: center; padding: 2.5rem 0;
+}
+.landing-feature + .landing-feature, .landing-closing { border-top: 1px solid var(--border); }
+.landing-feature h2 { font-size: 1.5rem; margin: 0.6rem 0 0.4rem; }
+.landing-feature-text p { margin: 0; line-height: 1.5; }
+.landing-feature-icon {
+  display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 10px;
+  background: var(--accent-track); color: var(--success-ink);
+}
+.landing-feature-icon .icon { width: 1.3em; height: 1.3em; }
+.landing-example { min-width: 0; }
+.landing-example .game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.landing-example .carousel { grid-auto-columns: minmax(250px, 1fr); overflow: hidden; mask-image: linear-gradient(90deg, #000 80%, transparent); }
+.landing-chart {
+  margin: 0; padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.landing-chart figcaption { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 0.5rem; }
+.landing-chart svg { width: 100%; height: 150px; display: block; }
+.landing-chart-grid { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.landing-chart-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.landing-chart-area { fill: var(--accent); opacity: 0.12; }
+.landing-closing { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1.25rem; padding: 3rem 0 2rem; }
+.landing-closing h2 { font-size: 1.75rem; }
+.landing-notice { font-size: 0.8rem; text-align: center; max-width: 46rem; margin: 0 auto; padding-bottom: 1rem; }
+.landing-notice a { color: inherit; }
+@media (max-width: 860px) {
+  .landing-banner::before { background: rgba(11, 11, 11, 0.85); }
+  .landing-wall-row { grid-auto-columns: 130px; }
+  .landing-intro { padding-block: 2rem 2.25rem; }
+  .landing-feature { grid-template-columns: 1fr; gap: 1.25rem; padding: 2rem 0; }
+  .landing-example .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .landing-example .game-card:nth-child(3) { display: none; }
+}
+
 /* Footer and About */
 .site-footer { padding-top: 0; font-size: 0.8rem; }
 .site-footer a { color: var(--ink-2); }
@@ -587,6 +667,7 @@ img.is-missing { visibility: hidden; }
   .brand-name {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
+  .topbar.is-signed-out .brand-name { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .brand { font-size: 1.1rem; }
   .topbar-actions { gap: 0.35rem; }
   .topbar-actions .button-quiet { padding: 0.45rem 0.65rem; white-space: nowrap; }

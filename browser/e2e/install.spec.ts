@@ -35,13 +35,17 @@ test.describe("offline", () => {
     await savedForOffline(page);
     await context.setOffline(true);
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Sign in with Microsoft" })).toBeDisabled();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Sign in with Microsoft" }).first(),
+    ).toBeDisabled();
     await expect(
       page.getByText("You're offline. Connect to the internet to sign in."),
     ).toBeVisible();
     await context.setOffline(false);
-    await expect(page.getByRole("button", { name: "Sign in with Microsoft" })).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "Sign in with Microsoft" }).first(),
+    ).toBeEnabled();
   });
 
   test("what you've seen still opens without a connection", async ({
@@ -55,8 +59,8 @@ test.describe("offline", () => {
     const errors = collectErrors(page);
     await fakeMicrosoftAndXbox(context);
     await page.goto("/");
-    await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
-    await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+    await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
+    await expect(page.getByRole("heading", { name: "Your games", exact: true })).toBeVisible();
     await savedForOffline(page);
     await page.getByRole("link", { name: /Halo Infinite/ }).click();
     await expect(page.locator(".achievement", { hasText: "Legendary" })).toBeVisible();

@@ -4,7 +4,7 @@ import { collectErrors, fakeMicrosoftAndXbox, MODERN_ACHIEVEMENTS } from "./fake
 async function openProfile(page: Page) {
   await fakeMicrosoftAndXbox(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Profile" })
@@ -141,7 +141,7 @@ test("the top bar shows where you are", async ({ page }) => {
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Profile" })).toHaveAttribute("aria-current", "page");
   await nav.getByRole("link", { name: "Games" }).click();
-  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your games", exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Games" })).toHaveAttribute("aria-current", "page");
   // The gamertag leads to the profile too.
   await page.locator(".topbar a.profile").click();
@@ -256,7 +256,7 @@ test("a card's achievement lands in the middle of the screen, clear of the top b
     });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Profile" })

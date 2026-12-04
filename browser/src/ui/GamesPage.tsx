@@ -74,7 +74,7 @@ function FilterDropdown({
   );
 }
 
-function GameCard({ title }: { title: Title }) {
+export function GameCard({ title }: { title: Title }) {
   const done = isCompleted(title);
   const image = art(title.imageUrl, TILE_ART_WIDTH);
   return (
