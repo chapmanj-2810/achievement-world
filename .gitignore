@@ -1,4 +1,8 @@
 # Local config / secrets
+# Local tool state can hold personal data (wrangler records where requests came from).
+.wrangler/
+node_modules/
+*.bundle
 .env
 .env.*
 
