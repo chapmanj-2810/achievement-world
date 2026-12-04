@@ -142,15 +142,20 @@ export function HallOfFameBadge() {
   );
 }
 
-/** The add / remove button, in a menu or the picker. */
+/**
+ * The add / remove button, in a menu or the picker. `short` shows just "Add" (the picker's
+ * title already says what to), though screen readers still hear the whole thing.
+ */
 export function HallOfFameButton({
   inHall,
   onToggle,
   className = "menu-item",
+  short = false,
 }: {
   inHall: boolean;
   onToggle: () => Promise<void>;
   className?: string;
+  short?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   return (
@@ -171,7 +176,15 @@ export function HallOfFameButton({
     >
       <span>
         <Icon name={inHall ? "cross" : "medal"} />
-        {inHall ? "Remove from hall of fame" : "Add to hall of fame"}
+        {inHall ? (
+          "Remove from hall of fame"
+        ) : short ? (
+          <>
+            Add<span class="visually-hidden"> to hall of fame</span>
+          </>
+        ) : (
+          "Add to hall of fame"
+        )}
       </span>
     </button>
   );
