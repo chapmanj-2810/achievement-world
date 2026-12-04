@@ -8,6 +8,7 @@ import {
   rarestFirst,
 } from "../profile";
 import type { Overview, Progress } from "../session";
+import { FIRST_RANGE, rangeStart } from "../timeline";
 import { type Achievement, formatPercent, rarity } from "../xbox/achievements";
 import { art, TILE_ART_WIDTH, type Title } from "../xbox/titles";
 import {
@@ -461,12 +462,13 @@ export function ProfilePage({
   overview: Overview;
   loadRecent: (titles: readonly Title[]) => Promise<GameAchievement[]>;
   loadRarest: (titles: readonly Title[]) => Promise<GameAchievement[]>;
-  loadProgress: (titles: readonly Title[]) => Promise<Progress>;
+  loadProgress: (titles: readonly Title[], since?: number) => Promise<Progress>;
   loadUnlocked: (title: Title) => Promise<Achievement[]>;
   hallOfFame: HallOfFameControls;
 }) {
   const [recent, setRecent] = useState<Loaded<GameAchievement[]>>({ kind: "loading" });
   const [rarest, setRarest] = useState<Loaded<GameAchievement[]>>({ kind: "loading" });
+  const [quickProgress, setQuickProgress] = useState<Loaded<Progress>>({ kind: "loading" });
   const [progress, setProgress] = useState<Loaded<Progress>>({ kind: "loading" });
   const [picking, setPicking] = useState(false);
 
@@ -494,10 +496,24 @@ export function ProfilePage({
 
   useEffect(() => {
     let current = true;
-    loadProgress(overview.titles).then(
-      (value) => current && setProgress({ kind: "ready", value }),
-      () => current && setProgress({ kind: "failed", message: "" }),
-    );
+    // The first range only needs the games played in it, so it's drawn first; the rest of
+    // your history loads after it, for the longer ranges.
+    const load = async (since: number | undefined, set: (value: Loaded<Progress>) => void) => {
+      try {
+        const value = await loadProgress(overview.titles, since);
+        if (current) set({ kind: "ready", value });
+        return value;
+      } catch {
+        if (current) set({ kind: "failed", message: "" });
+      }
+    };
+    (async () => {
+      const quick = await load(rangeStart(FIRST_RANGE, Date.now()), setQuickProgress);
+      if (!current) return;
+      // It may have needed every game anyway, and then it's the full history.
+      if (quick && quick.since === undefined) setProgress({ kind: "ready", value: quick });
+      else await load(undefined, setProgress);
+    })();
     return () => {
       current = false;
     };
@@ -510,7 +526,7 @@ export function ProfilePage({
       <RecentUnlocks recent={recent} />
       <Showcase rarest={rarest} />
       <HallOfFameSection hallOfFame={hallOfFame} onAdd={() => setPicking(true)} />
-      <ProgressSection progress={progress} gamesPlayed={overview.titles.length} />
+      <ProgressSection quick={quickProgress} full={progress} gamesPlayed={overview.titles.length} />
       <Picker
         open={picking}
         onClose={() => setPicking(false)}

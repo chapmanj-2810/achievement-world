@@ -353,7 +353,19 @@ input[type="search"], select {
   margin: 0 0 1rem; padding: 1rem 1rem 0.5rem; background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--radius);
 }
-.chart-title { font-family: var(--font-display); font-weight: 600; margin-bottom: 0.25rem; }
+.chart-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0.5rem 1rem; margin-bottom: 0.5rem;
+}
+.chart-title {
+  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.4rem;
+  font-family: var(--font-display); font-weight: 600;
+}
+.chart-title .chart-total { margin-left: 0; }
+.chart-gain { white-space: nowrap; }
+.range-picker { margin-bottom: 0; }
+.range-picker button { padding: 0.2rem 0.6rem; font-size: 0.85rem; }
+.chart-waiting { display: flex; align-items: center; justify-content: center; }
 .chart-total { font-family: var(--font-text); font-weight: 400; color: var(--ink-2); margin-left: 0.4rem; }
 .chart-plot { position: relative; min-height: 240px; }
 .chart-svg { display: block; overflow: visible; }

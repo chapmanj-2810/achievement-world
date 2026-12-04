@@ -19,7 +19,13 @@ import {
 } from "./profile";
 import { loadSettings, parseMonth, type Settings, saveSettings } from "./settings";
 import type { Store } from "./storage";
-import { buildTimeline, type Timeline, unlockWindows } from "./timeline";
+import {
+  buildTimeline,
+  buildTimelineSince,
+  type Timeline,
+  totalsFromTitles,
+  unlockWindows,
+} from "./timeline";
 import type { Achievement, TitleDetails } from "./xbox/achievements";
 import { type Profile, XboxApi } from "./xbox/api";
 import { art, legacyMarketplaceImage, type Title } from "./xbox/titles";
@@ -69,6 +75,7 @@ export interface Progress {
   failedGames: number; // games Xbox couldn't load, so the totals miss their unlocks
   gamesWithUnlocks: number;
   firstXbox: number | undefined; // from your settings
+  since: number | undefined; // where the timeline is exact from (undefined: all time)
 }
 
 /** What restoring a backup did. */
@@ -226,11 +233,18 @@ export class Library {
    * Your progress over time, from every game's unlocks (see timeline.ts). When you got
    * your first Xbox, if you've said in settings, is the earliest an undated unlock can be.
    * Games Xbox can't load are left out, and counted.
+   *
+   * Given `since`, only the games played since then are read (nothing is unlocked in a game
+   * after you last played it), which is much quicker, and the totals are exact from then on.
    */
-  async progress(titles: readonly Title[]): Promise<Progress> {
+  async progress(titles: readonly Title[], since?: number): Promise<Progress> {
     await this.checkSignIn();
     const firstXbox = parseMonth((await this.settings()).firstXbox);
-    const played = titles.filter(hasUnlocks);
+    const withUnlocks = titles.filter(hasUnlocks);
+    const playedSince = (title: Title) =>
+      since === undefined || !title.lastPlayed || Date.parse(title.lastPlayed) >= since;
+    const played = withUnlocks.filter(playedSince);
+    const skipped = withUnlocks.length - played.length;
     const lists = await inBatches(played, PARALLEL_GAMES, (title) =>
       this.inUnlockOrder(title).catch(() => undefined),
     );
@@ -238,11 +252,30 @@ export class Library {
       const achievements = lists[i];
       return achievements ? [{ title, achievements }] : [];
     });
+    // Without a first Xbox, an undated unlock with no dated one before it in its game could
+    // be as early as your first dated unlock anywhere, which could be in a game left out.
+    // Then only the full history will do.
+    const unbounded = unlockWindows(games, Number.NEGATIVE_INFINITY, this.now());
+    const reachesBack = unbounded.some((g) => g.unlocks.some((u) => !Number.isFinite(u.earliest)));
+    if (since !== undefined && skipped && firstXbox === undefined && reachesBack) {
+      return this.progress(titles);
+    }
+    // With every game read, that's the full history anyway.
+    const from = skipped ? since : undefined;
+    const windows = unlockWindows(games, firstXbox, this.now());
+    // Like the full timeline, games Xbox couldn't load are left out of the totals.
+    const failed = new Set(played.filter((_, i) => !lists[i]));
+    const counted = withUnlocks.filter((title) => !failed.has(title));
     return {
-      timeline: buildTimeline(unlockWindows(games, firstXbox, this.now())),
-      failedGames: played.length - games.length,
-      gamesWithUnlocks: games.filter((g) => g.achievements.some((a) => a.isUnlocked)).length,
+      timeline:
+        from === undefined
+          ? buildTimeline(windows)
+          : buildTimelineSince(windows, totalsFromTitles(counted), from),
+      failedGames: failed.size,
+      gamesWithUnlocks:
+        skipped + games.filter((g) => g.achievements.some((a) => a.isUnlocked)).length,
       firstXbox,
+      since: from,
     };
   }
 
