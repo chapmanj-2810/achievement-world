@@ -17,6 +17,9 @@ export default defineConfig({
       name: "phone",
       use: { ...devices["Pixel 7"], ...(process.env.CI ? {} : { channel: "chrome" }) },
     },
+    // Safari's engine, on a Mac and an iPhone.
+    { name: "safari", use: { ...devices["Desktop Safari"] } },
+    { name: "iphone", use: { ...devices["iPhone 15"] } },
   ],
   // The built site, served the way Cloudflare Pages serves it (security headers, relay).
   webServer: {

@@ -16,7 +16,7 @@ cd browser
 npm install
 npm run preview      # the built site + relay at http://localhost:5173 (sign-in works here)
 npm run check        # format/lint (Biome), types (tsc), unit tests (Vitest)
-npm run test:e2e     # end-to-end tests in Chrome, with Microsoft and Xbox faked
+npm run test:e2e     # end-to-end tests in Chrome and Safari (desktop and phone), with Microsoft and Xbox faked
 ```
 
 ```

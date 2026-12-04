@@ -127,11 +127,9 @@ function Chart({ series, label }: { series: DayTotal[]; label: string }) {
 
   return (
     <div class="chart-plot" ref={plot}>
-      <svg
-        width={width}
-        height={CHART_HEIGHT}
-        viewBox={`0 0 ${width} ${CHART_HEIGHT}`}
-        class="chart-svg"
+      {/* Focus is on a box around the drawing: Safari won't focus an <svg>. */}
+      <div
+        class="chart-frame"
         role="img"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys read out its totals
         tabIndex={0}
@@ -151,53 +149,61 @@ function Chart({ series, label }: { series: DayTotal[]; label: string }) {
           show(current + move);
         }}
       >
-        {/* Recessive grid and axes: hairlines, labels in the text colour. */}
-        <g class="chart-grid">
-          {yValues.map((value) => (
-            <g key={value}>
-              <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(value)} y2={y(value)} />
+        <svg
+          width={width}
+          height={CHART_HEIGHT}
+          viewBox={`0 0 ${width} ${CHART_HEIGHT}`}
+          class="chart-svg"
+          aria-hidden="true"
+        >
+          {/* Recessive grid and axes: hairlines, labels in the text colour. */}
+          <g class="chart-grid">
+            {yValues.map((value) => (
+              <g key={value}>
+                <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(value)} y2={y(value)} />
+                <text
+                  x={MARGIN.left - 8}
+                  y={y(value)}
+                  class="chart-tick"
+                  text-anchor="end"
+                  dominant-baseline="middle"
+                >
+                  {value >= 10_000 ? compactFormat.format(value) : formatNumber(value)}
+                </text>
+              </g>
+            ))}
+            {yearTicks(first, last, innerWidth).map((year) => (
               <text
-                x={MARGIN.left - 8}
-                y={y(value)}
+                key={year}
+                x={x(Date.UTC(year, 0, 1) / DAY_MS)}
+                y={CHART_HEIGHT - 8}
                 class="chart-tick"
-                text-anchor="end"
-                dominant-baseline="middle"
+                text-anchor="middle"
               >
-                {value >= 10_000 ? compactFormat.format(value) : formatNumber(value)}
+                {year}
               </text>
-            </g>
-          ))}
-          {yearTicks(first, last, innerWidth).map((year) => (
-            <text
-              key={year}
-              x={x(Date.UTC(year, 0, 1) / DAY_MS)}
-              y={CHART_HEIGHT - 8}
-              class="chart-tick"
-              text-anchor="middle"
-            >
-              {year}
-            </text>
-          ))}
-        </g>
-        <path
-          d={`${steps("high")}${lowBack}V${y((series[0] as DayTotal).high)}Z`}
-          class="chart-band"
-        />
-        <path d={steps("low")} class="chart-edge" />
-        <path d={steps("high")} class="chart-edge" />
-        {showing && (
-          <>
-            <line
-              class="chart-crosshair"
-              x1={x(point.day)}
-              x2={x(point.day)}
-              y1={MARGIN.top}
-              y2={MARGIN.top + innerHeight}
-            />
-            <circle r={4} class="chart-dot" cx={x(point.day)} cy={y(point.high)} />
-          </>
-        )}
-      </svg>
+            ))}
+          </g>
+          <path
+            d={`${steps("high")}${lowBack}V${y((series[0] as DayTotal).high)}Z`}
+            class="chart-band"
+          />
+          <path d={steps("low")} class="chart-edge" />
+          <path d={steps("high")} class="chart-edge" />
+          {showing && (
+            <>
+              <line
+                class="chart-crosshair"
+                x1={x(point.day)}
+                x2={x(point.day)}
+                y1={MARGIN.top}
+                y2={MARGIN.top + innerHeight}
+              />
+              <circle r={4} class="chart-dot" cx={x(point.day)} cy={y(point.high)} />
+            </>
+          )}
+        </svg>
+      </div>
       {showing && (
         <div class="chart-tooltip" ref={tooltip}>
           <strong>{formatRange(point.low, point.high)}</strong>

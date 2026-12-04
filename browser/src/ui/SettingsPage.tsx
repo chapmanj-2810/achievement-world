@@ -2,8 +2,8 @@
 import { useRef, useState } from "preact/hooks";
 import { type Backup, BackupError, backupFileName, readBackup } from "../backup";
 import type { Restored } from "../session";
-import { EARLIEST_XBOX_MONTH, monthInput, type Settings } from "../settings";
-import { Icon } from "./components";
+import { firstXboxMonth, firstXboxYears, MONTH_NAMES, type Settings } from "../settings";
+import { Icon, Select } from "./components";
 
 /** Far bigger than any real backup (50 achievements is about 30 KB). */
 const MAX_BACKUP_BYTES = 1_000_000;
@@ -36,17 +36,27 @@ function SettingsForm({
   now: number;
 }) {
   const [alwaysShowSecrets, setAlwaysShowSecrets] = useState(settings.alwaysShowSecrets);
-  const [firstXbox, setFirstXbox] = useState(settings.firstXbox);
+  // Two dropdowns rather than <input type="month">, which Safari on a Mac shows as a plain
+  // text box: anything typed in another format would be quietly lost.
+  const [year, setYear] = useState(settings.firstXbox.slice(0, 4));
+  const [month, setMonth] = useState(String(Number(settings.firstXbox.slice(5, 7)) || ""));
+  const [problem, setProblem] = useState<string>();
   const [saved, setSaved] = useState(false);
   const changed = (change: () => void) => {
     change();
     setSaved(false);
+    setProblem(undefined);
   };
   return (
     <form
       onSubmit={async (event) => {
         event.preventDefault();
-        await onSave({ alwaysShowSecrets, firstXbox });
+        const firstXbox = firstXboxMonth(month, year, now);
+        if ("problem" in firstXbox) {
+          setProblem(firstXbox.problem);
+          return;
+        }
+        await onSave({ alwaysShowSecrets, firstXbox: firstXbox.value });
         setSaved(true);
       }}
     >
@@ -69,23 +79,56 @@ function SettingsForm({
       </fieldset>
       <fieldset>
         <legend>Progress over time</legend>
-        <label class="setting setting-field">
+        {/* biome-ignore lint/a11y/useSemanticElements: already inside a fieldset */}
+        <div
+          class="setting setting-field"
+          role="group"
+          aria-labelledby="first-xbox"
+          aria-describedby="first-xbox-help"
+        >
           <span>
-            <strong>When did you get your first Xbox?</strong>
-            <span class="muted">
+            <strong id="first-xbox">When did you get your first Xbox?</strong>
+            <span class="muted" id="first-xbox-help">
               Some older unlocks have no date. The chart on your profile won't place them any
               earlier than this. Leave it blank to use your first dated unlock.
             </span>
           </span>
-          <input
-            type="month"
-            value={firstXbox}
-            min={EARLIEST_XBOX_MONTH}
-            max={monthInput(now)}
-            placeholder="YYYY-MM"
-            onInput={(event) => changed(() => setFirstXbox(event.currentTarget.value))}
-          />
-        </label>
+          <div class="month-picker">
+            <Select>
+              <select
+                aria-label="Month"
+                value={month}
+                onChange={(event) => changed(() => setMonth(event.currentTarget.value))}
+              >
+                <option value="">Month</option>
+                {MONTH_NAMES.map((name, i) => (
+                  <option value={String(i + 1)} key={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </Select>
+            <Select>
+              <select
+                aria-label="Year"
+                value={year}
+                onChange={(event) => changed(() => setYear(event.currentTarget.value))}
+              >
+                <option value="">Year</option>
+                {firstXboxYears(now).map((value) => (
+                  <option value={String(value)} key={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </Select>
+          </div>
+          {problem && (
+            <p class="error" role="alert">
+              {problem}
+            </p>
+          )}
+        </div>
       </fieldset>
       <div class="settings-actions">
         <button class="button-primary" type="submit">

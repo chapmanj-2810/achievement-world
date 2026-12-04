@@ -40,7 +40,7 @@ jobs:
           cache-dependency-path: browser/package-lock.json
       - run: npm ci
       - run: npm run check
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
 
   # Publishes the browser version once everything above passes on main.
