@@ -147,6 +147,17 @@ export class HallOfFame {
     return { entries, added, left };
   }
 
+  /** Moves an entry to another place (0 is first), shuffling the others along. */
+  async move(titleId: string, achievementId: string, to: number): Promise<GameAchievement[]> {
+    const entries = await this.entries();
+    const from = entries.findIndex(sameEntry(titleId, achievementId));
+    if (from < 0) return entries;
+    const [entry] = entries.splice(from, 1) as [GameAchievement];
+    entries.splice(Math.max(0, Math.min(to, entries.length)), 0, entry);
+    await this.store.set(this.key, entries);
+    return entries;
+  }
+
   async remove(titleId: string, achievementId: string): Promise<GameAchievement[]> {
     const updated = (await this.entries()).filter((e) => !sameEntry(titleId, achievementId)(e));
     await this.store.set(this.key, updated);

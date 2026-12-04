@@ -18,11 +18,14 @@ import {
   Gamerscore,
   HallOfFameButton,
   Icon,
+  MenuIconAction,
+  MenuRow,
   MythicEmblem,
   RarityBadge,
 } from "./components";
 import type { Loaded } from "./GamePage";
 import { ProgressSection } from "./ProgressChart";
+import { useDragReorder } from "./useDragReorder";
 
 /** Your hall of fame, and changing it. Entries are undefined until loaded. */
 export interface HallOfFameControls {
@@ -30,6 +33,8 @@ export interface HallOfFameControls {
   has: (titleId: string, achievementId: string) => boolean;
   add: (title: Title, achievement: Achievement) => Promise<void>;
   remove: (titleId: string, achievementId: string) => Promise<void>;
+  /** Moves the entry at `from` to `to` (0 is first). */
+  move: (from: number, to: number) => Promise<void>;
 }
 
 /** Fills out the first row, and there's always one at the end to add more (until full). */
@@ -103,17 +108,78 @@ function HallOfFameSection({
   onAdd: () => void;
 }) {
   const entries = hallOfFame.entries ?? [];
+  const [said, say] = useState("");
+  const refocus = useRef<string | undefined>(undefined);
+  const move = (from: number, to: number) => {
+    const entry = entries[from];
+    if (!entry || to < 0 || to >= entries.length || to === from) return;
+    void hallOfFame.move(from, to);
+    say(`${entry.achievement.name} moved to place ${to + 1} of ${entries.length}.`);
+  };
+  const reorder = useDragReorder(entries.length, move);
+  // Moving a card can lose the focus on its handle: put it back.
+  useEffect(() => {
+    if (!refocus.current) return;
+    document.querySelector<HTMLElement>(`[data-handle="${CSS.escape(refocus.current)}"]`)?.focus();
+    refocus.current = undefined;
+  });
   const items = [
-    ...entries.map((entry) => (
-      <li class="ach-card ach-card-hof" key={`${entry.titleId}/${entry.achievement.id}`}>
-        <AchievementCard entry={entry} />
-        <AchievementMenu
-          name={entry.achievement.name}
-          inHall
-          onToggle={() => hallOfFame.remove(entry.titleId, entry.achievement.id)}
-        />
-      </li>
-    )),
+    ...entries.map((entry, i) => {
+      const key = `${entry.titleId}/${entry.achievement.id}`;
+      const name = entry.achievement.name;
+      const { transform, dragging, shifting } = reorder.shift(i);
+      return (
+        <li
+          class={`ach-card ach-card-hof${dragging ? " is-dragging" : ""}${shifting ? " is-shifting" : ""}`}
+          key={key}
+          style={transform ? { transform } : undefined}
+        >
+          <AchievementCard entry={entry} />
+          <AchievementMenu
+            name={name}
+            inHall
+            onToggle={() => hallOfFame.remove(entry.titleId, entry.achievement.id)}
+          >
+            {entries.length > 1 && (
+              <MenuRow label="Move">
+                <MenuIconAction
+                  icon="chevron-left"
+                  label="Move left"
+                  disabled={i === 0}
+                  onClick={() => move(i, i - 1)}
+                />
+                <MenuIconAction
+                  icon="chevron-right"
+                  label="Move right"
+                  disabled={i === entries.length - 1}
+                  onClick={() => move(i, i + 1)}
+                />
+              </MenuRow>
+            )}
+          </AchievementMenu>
+          {entries.length > 1 && (
+            <button
+              type="button"
+              class="drag-handle"
+              data-handle={key}
+              aria-label={`Reorder ${name}`}
+              aria-describedby="hof-reorder-hint"
+              title="Drag to reorder"
+              onPointerDown={(event) => reorder.start(i, event)}
+              onKeyDown={(event) => {
+                const to = { ArrowLeft: i - 1, ArrowRight: i + 1 }[event.key];
+                if (to === undefined) return;
+                event.preventDefault();
+                refocus.current = key;
+                move(i, to);
+              }}
+            >
+              <Icon name="grip" />
+            </button>
+          )}
+        </li>
+      );
+    }),
     ...Array.from({ length: emptySlots(entries.length) }, (_, i) => (
       <li class="ach-card ach-card-empty" key={`empty-${i}`}>
         <button type="button" class="hof-add" onClick={onAdd}>
@@ -124,20 +190,28 @@ function HallOfFameSection({
     )),
   ];
   return (
-    <CarouselSection
-      id="hall-of-fame"
-      className="hall-of-fame"
-      heading={
-        <>
-          <Icon name="laurel" className="heading-icon" />
-          Hall of fame
-        </>
-      }
-      label="hall of fame achievements"
-      items={hallOfFame.entries ? items : undefined}
-    >
-      <p class="muted">Loading your hall of fame…</p>
-    </CarouselSection>
+    <>
+      <CarouselSection
+        id="hall-of-fame"
+        className="hall-of-fame"
+        heading={
+          <>
+            <Icon name="laurel" className="heading-icon" />
+            Hall of fame
+          </>
+        }
+        label="hall of fame achievements"
+        items={hallOfFame.entries ? items : undefined}
+      >
+        <p class="muted">Loading your hall of fame…</p>
+      </CarouselSection>
+      <p id="hof-reorder-hint" class="visually-hidden">
+        Drag, or press the left and right arrow keys, to move it along the row.
+      </p>
+      <p class="visually-hidden" aria-live="polite">
+        {said}
+      </p>
+    </>
   );
 }
 

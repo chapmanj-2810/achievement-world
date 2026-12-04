@@ -397,6 +397,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
       .then((hall) => hall.entries())
       .then(setHallEntries, () => setHallEntries([]));
   }, [signedIn, library]);
+  const hallSaves = useRef(Promise.resolve());
   const hallOfFame = useMemo<HallOfFameControls>(() => {
     const change = async (work: () => Promise<GameAchievement[]>, message: string) => {
       try {
@@ -416,6 +417,30 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
           async () => (await library.hallOfFame()).add(title, achievement),
           `Added “${achievement.name}” to your hall of fame.`,
         ),
+      // Shown in its new place straight away, then saved; put back if saving fails.
+      move: async (from, to) => {
+        const before = hallEntries;
+        const entry = before?.[from];
+        if (!before || !entry) return;
+        const after = [...before];
+        after.splice(from, 1);
+        after.splice(to, 0, entry);
+        setHallEntries(after);
+        // Saved one after another, so quick moves can't overwrite each other.
+        const save = hallSaves.current.then(async () =>
+          (await library.hallOfFame()).move(entry.titleId, entry.achievement.id, to),
+        );
+        hallSaves.current = save.then(
+          () => {},
+          () => {},
+        );
+        try {
+          await save;
+        } catch {
+          setHallEntries(before);
+          showToast("Couldn't save the new order. Try again.");
+        }
+      },
       remove: (titleId, achievementId) =>
         change(
           async () => (await library.hallOfFame()).remove(titleId, achievementId),

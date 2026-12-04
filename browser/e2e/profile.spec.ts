@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { collectErrors, fakeMicrosoftAndXbox, MODERN_ACHIEVEMENTS } from "./fakes";
 
 async function openProfile(page: Page) {
@@ -11,6 +11,13 @@ async function openProfile(page: Page) {
     .click();
   await expect(page).toHaveURL(/\/profile$/);
 }
+
+/** Reloads until `names` show `order`: saving takes a moment after the screen changes. */
+const keptAfterReload = (page: Page, names: Locator, order: string[]) =>
+  expect(async () => {
+    await page.reload();
+    await expect(names).toHaveText(order, { timeout: 1000 });
+  }).toPass();
 
 const tile = (page: Page, label: string) => page.locator(".tile", { hasText: label });
 const hallOfFame = (page: Page) => page.locator(".hall-of-fame");
@@ -250,4 +257,95 @@ test("a card's achievement lands in the middle of the screen, clear of the top b
   const middle = (bar.y + bar.height + height) / 2;
   expect(Math.abs(box.y + box.height / 2 - middle)).toBeLessThan(height / 6);
   expect(errors).toEqual([]);
+});
+
+test("rearranging the hall of fame by dragging, the keyboard or the menu", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openProfile(page);
+  // Fill it with three: Legendary and First Steps from Halo, then Rookie from NASCAR.
+  await hallOfFame(page).getByRole("button", { name: "Add an achievement" }).first().click();
+  const picker = page.getByRole("dialog", { name: "Add to hall of fame" });
+  const add = async (game: RegExp, achievement: string) => {
+    await picker.getByRole("button", { name: game }).click();
+    await picker
+      .locator(".picker-achievement", { hasText: achievement })
+      .getByRole("button", { name: "Add to hall of fame" })
+      .click();
+    await expect(picker.locator(".picker-achievement", { hasText: achievement })).toContainText(
+      "Added",
+    );
+    await picker.getByRole("button", { name: "All games" }).click();
+  };
+  await add(/Halo Infinite/, "Legendary");
+  await add(/Halo Infinite/, "First Steps");
+  await add(/NASCAR 09/, "Rookie");
+  await picker.getByRole("button", { name: "Close" }).click();
+  const names = hallOfFame(page).locator(".ach-card-hof h3");
+  await expect(names).toHaveText(["Legendary", "First Steps", "Rookie"]);
+
+  // Drag Rookie to the front by its handle. Held at the row's end, the row scrolls along.
+  const handle = hallOfFame(page).getByRole("button", { name: "Reorder Rookie" });
+  await expect(handle).toHaveCSS("touch-action", "none");
+  await handle.scrollIntoViewIfNeeded();
+  const from = await handle.boundingBox();
+  const row = await hallOfFame(page).locator(".carousel").boundingBox();
+  if (!from || !row) throw new Error("not shown");
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(row.x + 10, from.y + from.height / 2, { steps: 10 });
+  await expect(hallOfFame(page).locator(".ach-card.is-dragging")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      hallOfFame(page)
+        .locator(".carousel")
+        .evaluate((r) => r.scrollLeft),
+    )
+    .toBe(0);
+  await page.mouse.up();
+  await expect(names).toHaveText(["Rookie", "Legendary", "First Steps"]);
+  await expect(hallOfFame(page).locator(".ach-card.is-dragging")).toHaveCount(0);
+  // Kept on this device.
+  await keptAfterReload(page, names, ["Rookie", "Legendary", "First Steps"]);
+
+  // The arrow keys on a handle move it too, and say where it went.
+  const rookie = hallOfFame(page).getByRole("button", { name: "Reorder Rookie" });
+  await rookie.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(names).toHaveText(["Legendary", "Rookie", "First Steps"]);
+  await expect(rookie).toBeFocused();
+  await expect(page.getByText("Rookie moved to place 2 of 3.")).toBeAttached();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight"); // already last: stays put
+  await expect(names).toHaveText(["Legendary", "First Steps", "Rookie"]);
+
+  // And so do Move left and Move right, in a card's menu.
+  const legendary = hallOfFame(page).locator(".ach-card-hof", { hasText: "Legendary" });
+  await legendary.getByLabel("More options for Legendary").click();
+  await expect(legendary.getByRole("button", { name: "Move left" })).toBeDisabled();
+  // The whole menu shows: the row (which scrolls sideways) doesn't cut it off.
+  const menu = await legendary.locator(".menu-items").boundingBox();
+  const shown = await hallOfFame(page).locator(".carousel").boundingBox();
+  if (!menu || !shown) throw new Error("not shown");
+  expect(menu.y + menu.height).toBeLessThanOrEqual(shown.y + shown.height);
+  await legendary.getByRole("button", { name: "Move right" }).click();
+  await expect(names).toHaveText(["First Steps", "Legendary", "Rookie"]);
+  await expect(legendary.getByRole("button", { name: "Move right" })).toBeHidden();
+  await keptAfterReload(page, names, ["First Steps", "Legendary", "Rookie"]);
+  expect(errors).toEqual([]);
+});
+
+test("a single hall of fame entry has nothing to reorder", async ({ page }) => {
+  await openProfile(page);
+  await hallOfFame(page).getByRole("button", { name: "Add an achievement" }).first().click();
+  const picker = page.getByRole("dialog", { name: "Add to hall of fame" });
+  await picker.getByRole("button", { name: /Halo Infinite/ }).click();
+  await picker
+    .locator(".picker-achievement", { hasText: "Legendary" })
+    .getByRole("button", { name: "Add to hall of fame" })
+    .click();
+  await picker.getByRole("button", { name: "Close" }).click();
+  await expect(hallOfFame(page).locator(".ach-card-hof")).toHaveCount(1);
+  await expect(hallOfFame(page).getByRole("button", { name: /Reorder/ })).toHaveCount(0);
+  await hallOfFame(page).getByLabel("More options for Legendary").click();
+  await expect(hallOfFame(page).getByRole("button", { name: "Move left" })).toHaveCount(0);
 });

@@ -193,15 +193,58 @@ export function HallOfFameButton({
   );
 }
 
-/** The three-dots menu on an achievement. */
+/** A small icon button in a menu row (see MenuRow). It closes the menu once done. */
+export function MenuIconAction({
+  icon,
+  label,
+  disabled = false,
+  onClick,
+}: {
+  icon: string;
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      class="menu-icon-item"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={(event) => {
+        const menu = event.currentTarget.closest<HTMLDetailsElement>("[data-menu]");
+        if (menu) menu.open = false;
+        onClick();
+      }}
+    >
+      <Icon name={icon} />
+    </button>
+  );
+}
+
+/** A line in a menu with a label and small icon buttons, e.g. "Move  ‹ ›". The buttons
+ * carry the whole label ("Move left"), so the line's own is just for the eye. */
+export function MenuRow({ label, children }: { label: string; children: ComponentChildren }) {
+  return (
+    <div class="menu-row">
+      <span aria-hidden="true">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+/** The three-dots menu on an achievement. `children` are more items, above the add / remove. */
 export function AchievementMenu({
   name,
   inHall,
   onToggle,
+  children,
 }: {
   name: string;
   inHall: boolean;
   onToggle: () => Promise<void>;
+  children?: ComponentChildren;
 }) {
   return (
     <details class="menu" data-menu>
@@ -209,6 +252,7 @@ export function AchievementMenu({
         <Icon name="more" />
       </summary>
       <div class="menu-items">
+        {children}
         <HallOfFameButton inHall={inHall} onToggle={onToggle} />
       </div>
     </details>
