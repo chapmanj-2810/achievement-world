@@ -1,4 +1,4 @@
-/** Your profile: stats, your rarest achievements, and your hall of fame. */
+/** Your profile: stats, your latest and rarest achievements, and your hall of fame. */
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   type GameAchievement,
@@ -72,6 +72,33 @@ function Stats({ overview }: { overview: Overview }) {
         <span class="tile-value">{formatNumber(stats.achievementsUnlocked)}</span>
       </div>
     </section>
+  );
+}
+
+function RecentUnlocks({ recent }: { recent: Loaded<GameAchievement[]> }) {
+  const ready = recent.kind === "ready" && recent.value.length > 0 ? recent.value : undefined;
+  return (
+    <CarouselSection
+      id="recent"
+      className="recent"
+      heading="Recent unlocks"
+      label="recent unlocks"
+      items={ready?.map((entry) => (
+        <li class="ach-card" key={`${entry.titleId}/${entry.achievement.id}`}>
+          <AchievementCard entry={entry} when />
+        </li>
+      ))}
+    >
+      <div aria-live="polite" aria-busy={recent.kind === "loading"}>
+        <p class="muted">
+          {recent.kind === "loading"
+            ? "Finding your latest unlocks…"
+            : recent.kind === "failed"
+              ? "Couldn't load your latest unlocks. Try Refresh."
+              : "No unlocks with a date yet."}
+        </p>
+      </div>
+    </CarouselSection>
   );
 }
 
@@ -425,20 +452,34 @@ function Picker({
 
 export function ProfilePage({
   overview,
+  loadRecent,
   loadRarest,
   loadProgress,
   loadUnlocked,
   hallOfFame,
 }: {
   overview: Overview;
+  loadRecent: (titles: readonly Title[]) => Promise<GameAchievement[]>;
   loadRarest: (titles: readonly Title[]) => Promise<GameAchievement[]>;
   loadProgress: (titles: readonly Title[]) => Promise<Progress>;
   loadUnlocked: (title: Title) => Promise<Achievement[]>;
   hallOfFame: HallOfFameControls;
 }) {
+  const [recent, setRecent] = useState<Loaded<GameAchievement[]>>({ kind: "loading" });
   const [rarest, setRarest] = useState<Loaded<GameAchievement[]>>({ kind: "loading" });
   const [progress, setProgress] = useState<Loaded<Progress>>({ kind: "loading" });
   const [picking, setPicking] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    loadRecent(overview.titles).then(
+      (value) => current && setRecent({ kind: "ready", value }),
+      () => current && setRecent({ kind: "failed", message: "" }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [overview.titles, loadRecent]);
 
   useEffect(() => {
     let current = true;
@@ -466,6 +507,7 @@ export function ProfilePage({
     <>
       <h1 class="visually-hidden">Your profile</h1>
       <Stats overview={overview} />
+      <RecentUnlocks recent={recent} />
       <Showcase rarest={rarest} />
       <HallOfFameSection hallOfFame={hallOfFame} onAdd={() => setPicking(true)} />
       <ProgressSection progress={progress} gamesPlayed={overview.titles.length} />

@@ -8,6 +8,7 @@ import {
   profileStats,
   rarest,
   rarestFirst,
+  recent,
   SHOWCASE_SIZE,
 } from "../src/profile";
 import { MemoryStore } from "../src/storage";
@@ -78,6 +79,44 @@ describe("rarest", () => {
       unlocked: [achievement("x", i + 1)],
     }));
     expect(rarest(games)).toHaveLength(SHOWCASE_SIZE);
+  });
+});
+
+describe("recent", () => {
+  const at = (id: string, unlockedAt: string | undefined, unlocked = true) => ({
+    ...achievement(id, 1, unlocked),
+    unlockedAt,
+  });
+
+  it("lists the latest unlocks across games, newest first, leaving out undated and locked ones", () => {
+    const shown = recent([
+      {
+        title: title("1", "Halo"),
+        unlocked: [
+          at("a", "2026-11-01T10:00:00Z"),
+          at("b", undefined),
+          at("c", "2026-12-02T10:00:00Z"),
+        ],
+      },
+      {
+        title: title("2", "Gears"),
+        unlocked: [at("d", "2026-11-20T10:00:00Z"), at("e", "2026-12-03T10:00:00Z", false)],
+      },
+    ]);
+    expect(shown.map((e) => [e.titleName, e.achievement.id])).toEqual([
+      ["Halo", "c"],
+      ["Gears", "d"],
+      ["Halo", "a"],
+    ]);
+  });
+
+  it("fills one row at most, all from one game if that's what you've been playing", () => {
+    const unlocked = Array.from({ length: 30 }, (_, i) =>
+      at(String(i), new Date(Date.UTC(2026, 10, 1 + i)).toISOString()),
+    );
+    const shown = recent([{ title: title("1", "Halo"), unlocked }]);
+    expect(shown).toHaveLength(SHOWCASE_SIZE);
+    expect(shown[0]?.achievement.id).toBe("29");
   });
 });
 

@@ -9,11 +9,13 @@ import { MicrosoftAuth, TOKENS_KEY } from "../src/auth/microsoft";
 import { XboxSession } from "../src/auth/xbox";
 import { makeBackup } from "../src/backup";
 import { OfflineError } from "../src/errors";
+import { SHOWCASE_SIZE } from "../src/profile";
 import {
   ACHIEVEMENTS_FOR_MS,
   DETAILS_FOR_MS,
   Library,
   MIN_MARKETPLACE_BACKGROUND_BYTES,
+  PARALLEL_GAMES,
 } from "../src/session";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { MemoryStore } from "../src/storage";
@@ -24,6 +26,7 @@ import {
   fakeFetch,
   json,
   type Route,
+  rawTitle,
   SITE,
   TITLE_HISTORY,
   TOKEN_URL,
@@ -401,6 +404,61 @@ describe("profile", () => {
     ]);
     expect(relayed()).toHaveLength(2);
     expect(progress.timeline.series.achievements.at(-1)?.low).toBe(2);
+  });
+
+  describe("recent unlocks", () => {
+    // Games played on 1 December, 30 November, 29 November..., most recent first.
+    const games = Array.from({ length: PARALLEL_GAMES + 3 }, (_, i) => {
+      const day = new Date(Date.UTC(2026, 11, 1 - i, 20)).toISOString();
+      return parseTitleHistory({
+        titles: [
+          rawTitle({
+            titleId: String(100 + i),
+            name: `Game ${i}`,
+            titleHistory: { lastTimePlayed: day },
+          }),
+        ],
+      })[0] as Title;
+    });
+    // Each game's unlocks: `count` of them, an hour apart, ending when it was last played.
+    const unlocksOf = (count: number) => (request: Request) => {
+      const game = games.find(
+        (g) => g.titleId === new URL(request.url).searchParams.get("titleId"),
+      );
+      const end = Date.parse(game?.lastPlayed ?? "");
+      return json({
+        achievements: Array.from({ length: count }, (_, i) => ({
+          ...modernAchievement(String(i), true),
+          progression: { timeUnlocked: new Date(end - i * 3_600_000).toISOString() },
+        })),
+      });
+    };
+
+    it("reads the most recently played games first, and stops once no other could be newer", async () => {
+      const perGame = Math.ceil(SHOWCASE_SIZE / PARALLEL_GAMES);
+      const { library, relayed } = await setUp({ [`${XBOX}/achievements`]: unlocksOf(perGame) });
+      const shown = await library.recent([...games].reverse());
+      expect(shown).toHaveLength(SHOWCASE_SIZE);
+      expect(shown[0]?.titleName).toBe("Game 0");
+      expect(relayed()).toHaveLength(PARALLEL_GAMES); // the rest were played earlier
+    });
+
+    it("reads on while the row isn't full", async () => {
+      const { library, relayed } = await setUp({ [`${XBOX}/achievements`]: unlocksOf(1) });
+      const shown = await library.recent(games);
+      expect(shown.map((e) => e.titleName)).toEqual(games.map((g) => g.name));
+      expect(relayed()).toHaveLength(games.length);
+    });
+
+    it("leaves out games Xbox can't load", async () => {
+      const { library } = await setUp({
+        [`${XBOX}/achievements`]: (request) =>
+          new URL(request.url).searchParams.get("titleId") === games[0]?.titleId
+            ? json({}, 503)
+            : unlocksOf(1)(request),
+      });
+      expect((await library.recent(games.slice(0, 2))).map((e) => e.titleName)).toEqual(["Game 1"]);
+    });
   });
 
   it("progress counts the games Xbox couldn't load", async () => {

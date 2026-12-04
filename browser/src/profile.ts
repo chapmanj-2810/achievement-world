@@ -66,6 +66,25 @@ export function rarest(
   return shown;
 }
 
+export const unlockTime = (entry: GameAchievement) =>
+  Date.parse(entry.achievement.unlockedAt ?? "");
+
+/**
+ * Your latest unlocks across every game, newest first. Ones Xbox has no date for (Xbox 360
+ * unlocks made offline) are left out, as there's no telling how recent they are.
+ */
+export function recent(
+  games: readonly { title: Title; unlocked: readonly Achievement[] }[],
+): GameAchievement[] {
+  const all = games.flatMap(({ title, unlocked }) =>
+    unlocked
+      .filter((a) => a.isUnlocked && a.unlockedAt !== undefined)
+      .map((achievement) => ({ titleId: title.titleId, titleName: title.name, achievement })),
+  );
+  all.sort((a, b) => unlockTime(b) - unlockTime(a) || a.titleName.localeCompare(b.titleName));
+  return all.slice(0, SHOWCASE_SIZE);
+}
+
 /** Unlocked achievements for the hall of fame picker: rarest first, those without rarity last. */
 export function rarestFirst(achievements: readonly Achievement[]): Achievement[] {
   return achievements
