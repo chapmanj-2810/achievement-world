@@ -28,6 +28,37 @@ export function monthInput(time: number): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/** January to December, for the month dropdown. */
+export const MONTH_NAMES = Array.from({ length: 12 }, (_, i) =>
+  new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(Date.UTC(2001, i)),
+);
+
+/** The years you could have got your first Xbox in, newest first. */
+export function firstXboxYears(now: number): number[] {
+  const first = Number(EARLIEST_XBOX_MONTH.slice(0, 4));
+  return Array.from(
+    { length: new Date(now).getUTCFullYear() - first + 1 },
+    (_, i) => new Date(now).getUTCFullYear() - i,
+  );
+}
+
+/**
+ * The first-Xbox answer from its month ("1" to "12") and year dropdowns: "YYYY-MM", or ""
+ * if both are blank. Otherwise, what's wrong with it.
+ */
+export function firstXboxMonth(
+  month: string,
+  year: string,
+  now: number,
+): { value: string } | { problem: string } {
+  if (!month && !year) return { value: "" };
+  if (!month || !year) return { problem: "Choose a month and a year, or leave both blank." };
+  const value = `${year}-${month.padStart(2, "0")}`;
+  if (value < EARLIEST_XBOX_MONTH) return { problem: "The first Xbox came out in November 2001." };
+  if (value > monthInput(now)) return { problem: "That month hasn't happened yet." };
+  return { value };
+}
+
 /**
  * Only known settings of the right type, so an old or mangled copy can't break the app.
  * A first-Xbox month that isn't one is dropped.

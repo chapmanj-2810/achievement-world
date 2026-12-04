@@ -67,7 +67,15 @@ test("always showing secrets", async ({ page }) => {
 
 test("your first Xbox narrows the progress chart", async ({ page }) => {
   await openSettings(page);
-  await page.getByLabel(/When did you get your first Xbox/).fill("2026-10");
+  const firstXbox = page.getByRole("group", { name: "When did you get your first Xbox?" });
+  // Half an answer is explained, not lost.
+  await firstXbox.getByRole("combobox", { name: "Month" }).selectOption("October");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Choose a month and a year, or leave both blank.",
+  );
+  await firstXbox.getByRole("combobox", { name: "Year" }).selectOption("2026");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   await page
@@ -100,7 +108,8 @@ test("backing up, and restoring the current app's backup", async ({ page }) => {
   await expect(page.locator(".backup-outcome")).toHaveText(
     "Restored your settings and added 1 achievement to your hall of fame.",
   );
-  await expect(page.getByLabel(/When did you get your first Xbox/)).toHaveValue("2026-10");
+  await expect(page.getByRole("combobox", { name: "Month" })).toHaveValue("10");
+  await expect(page.getByRole("combobox", { name: "Year" })).toHaveValue("2026");
   // Restoring again changes nothing.
   await page.locator('input[type="file"]').setInputFiles(backupFile(FROM_CURRENT_APP));
   await expect(page.locator(".backup-outcome")).toHaveText(
@@ -143,5 +152,5 @@ test("a wrong file is explained", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveText(
     "This backup is for Someone's Xbox account. Sign in as them to restore it.",
   );
-  await expect(page.getByLabel(/When did you get your first Xbox/)).toHaveValue("");
+  await expect(page.getByRole("combobox", { name: "Year" })).toHaveValue("");
 });
