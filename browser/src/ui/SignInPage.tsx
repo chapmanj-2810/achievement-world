@@ -25,6 +25,7 @@ interface Sample {
 }
 
 const SAMPLES: readonly Sample[] = [
+  // On a phone only the first two show: one new, one Xbox 360.
   {
     titleId: "sample-forza-horizon-5",
     name: "Forza Horizon 5",
@@ -37,6 +38,18 @@ const SAMPLES: readonly Sample[] = [
     ),
   },
   {
+    titleId: String(0x4d5307e6),
+    name: "Halo 3",
+    xbox360: true,
+    gamerscore: 1750,
+    total: 1750,
+    played: "2008-09-14",
+    // Its Microsoft Store art, with the Xbox 360 strip down the side.
+    imageUrl: storeArt(
+      "23404.69990143727992974.16bff752-5372-46cd-81cb-7717c96040fe.4b8eb882-2ac4-4f4b-b8d7-4f217195e75b",
+    ),
+  },
+  {
     titleId: "sample-halo-infinite",
     name: "Halo Infinite",
     xbox360: false,
@@ -46,15 +59,6 @@ const SAMPLES: readonly Sample[] = [
     imageUrl: storeArt(
       "54714.14330850369313893.a687698c-b891-44f6-9576-fe28978ce915.27742122-f062-410c-84f4-0fcf7b89524e",
     ),
-  },
-  {
-    titleId: String(0x4d5307e6),
-    name: "Halo 3",
-    xbox360: true,
-    gamerscore: 1750,
-    total: 1750,
-    played: "2008-09-14",
-    imageUrl: legacyMarketplaceImage(String(0x4d5307e6), "boxartlg.jpg"),
   },
   {
     titleId: String(0x4d5307d5),
@@ -99,7 +103,7 @@ const rare = (name: string, game: Title, percent: number): GameAchievement => {
   return { titleId: game.titleId, titleName: game.name, achievement };
 };
 
-const [forza, haloInfinite, , gears] = sampleGames as [Title, Title, Title, Title];
+const [forza, , haloInfinite, gears] = sampleGames as [Title, Title, Title, Title];
 export const sampleRarest = [
   rare("Never Back Down", forza, 0.05),
   rare("Headmaster", haloInfinite, 0.15),

@@ -57,6 +57,8 @@ test("before signing in, the page shows what the app does, and any of its button
     }),
   );
   for (const inset of insets) expect(inset).toBeGreaterThanOrEqual(8);
+  // One new game and one from the Xbox 360, however narrow the screen.
+  await expect(examples.locator(".game-card:visible .badge")).toContainText(["Xbox", "Xbox 360"]);
   await expect(page.getByRole("link", { name: '"Game Content Usage Rules"' })).toBeVisible();
 
   // Nothing spills off the side, however narrow the screen.
