@@ -23,6 +23,9 @@ and what we've learned the hard way.
 - Never commit local tool state (e.g. `.wrangler/` records where requests came from) or
   secrets. Cloudflare credentials live only in GitHub's repository secrets.
 - Read the staged diff for any of the above before every commit.
+- **The About and privacy page (`browser/src/ui/AboutPage.tsx`) must stay true.** If a change
+  affects what the app stores, sends or contacts, update that page and its "Last updated"
+  date in the same PR. Never use Microsoft or Xbox logos, or imply Microsoft endorses the app.
 
 ## Checking changes
 
