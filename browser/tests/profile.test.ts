@@ -4,6 +4,7 @@ import {
   HALL_OF_FAME_SLOTS,
   HallOfFame,
   HallOfFameFullError,
+  noteOrder,
   profileStats,
   rarest,
   rarestFirst,
@@ -120,6 +121,79 @@ describe("HallOfFame", () => {
     expect(ids(await hall.move("2", "b", 99))).toEqual(["d", "c", "a", "b"]);
     expect(ids(await hall.move("2", "missing", 0))).toEqual(["d", "c", "a", "b"]);
     expect(ids(await hall.entries())).toEqual(["d", "c", "a", "b"]);
+  });
+
+  describe("a new order noted at once, in case a reload cuts off its save", () => {
+    const notes = () => {
+      const values = new Map<string, string>();
+      return {
+        values,
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => void values.set(key, value),
+        removeItem: (key: string) => void values.delete(key),
+      };
+    };
+    const ids = (entries: { achievement: { id: string } }[]) =>
+      entries.map((e) => e.achievement.id);
+    const filled = async (store: MemoryStore, kept: ReturnType<typeof notes>) => {
+      const hall = new HallOfFame(store, "2535", kept);
+      for (const id of ["a", "b", "c"]) await hall.add(halo, achievement(id, 1));
+      return hall;
+    };
+
+    it("is used, and saved, if the save didn't happen", async () => {
+      const store = new MemoryStore();
+      const kept = notes();
+      const hall = await filled(store, kept);
+      const [a, b, c] = await hall.entries();
+      if (!a || !b || !c) throw new Error("not filled");
+      noteOrder("2535", [c, a, b], kept); // and then the page reloaded
+      expect(ids(await new HallOfFame(store, "2535", kept).entries())).toEqual(["c", "a", "b"]);
+      expect(ids(store.values.get(`${HALL_OF_FAME_KEY}2535`) as (typeof a)[])).toEqual([
+        "c",
+        "a",
+        "b",
+      ]);
+      expect(kept.values.size).toBe(0); // saved now, so forgotten
+    });
+
+    it("is forgotten once saved, and quick moves save the newest order", async () => {
+      const store = new MemoryStore();
+      const kept = notes();
+      const hall = await filled(store, kept);
+      const [a, b, c] = await hall.entries();
+      if (!a || !b || !c) throw new Error("not filled");
+      noteOrder("2535", [b, a, c], kept);
+      await hall.move("2", "b", 0);
+      expect(kept.values.size).toBe(0);
+      // Two quick moves, noted before either is saved: the first save takes in the second.
+      noteOrder("2535", [a, b, c], kept);
+      noteOrder("2535", [a, c, b], kept);
+      await hall.move("2", "a", 0);
+      expect(ids(store.values.get(`${HALL_OF_FAME_KEY}2535`) as (typeof a)[])).toEqual([
+        "a",
+        "c",
+        "b",
+      ]);
+      await hall.move("2", "c", 1);
+      expect(ids(await hall.entries())).toEqual(["a", "c", "b"]);
+      expect(kept.values.size).toBe(0);
+    });
+
+    it("leaves out ones since removed, puts ones since added last, and skips a mangled note", async () => {
+      const store = new MemoryStore();
+      const kept = notes();
+      const hall = await filled(store, kept);
+      const [a, b, c] = await hall.entries();
+      if (!a || !b || !c) throw new Error("not filled");
+      noteOrder("2535", [c, b], kept);
+      expect(ids(await hall.entries())).toEqual(["c", "b", "a"]);
+      kept.values.set("hall-of-fame-order:2535", "{not json");
+      expect(ids(await hall.entries())).toEqual(["c", "b", "a"]);
+      // Another account's note isn't this one's.
+      noteOrder("9999", [a, b, c], kept);
+      expect(ids(await hall.entries())).toEqual(["c", "b", "a"]);
+    });
   });
 
   it("is kept for each Xbox account separately", async () => {
