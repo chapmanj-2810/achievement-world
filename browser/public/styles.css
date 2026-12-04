@@ -393,7 +393,8 @@ input[type="search"], select {
 .ach-card-text { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
 .ach-card-text h3 { font-size: 0.95rem; }
 .ach-card-text p { margin: 0; font-size: 0.85rem; }
-.ach-card-game { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ach-card-game, .ach-card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ach-card-text .badge { margin-top: 0.15rem; }
 /* The picture, with what the achievement is worth underneath. */
 .ach-card-side { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; flex-shrink: 0; }
 .ach-card-side .gs { font-size: 0.85rem; font-weight: 600; }

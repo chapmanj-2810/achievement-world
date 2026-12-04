@@ -133,8 +133,9 @@ export function AchievementCard({
         <Gamerscore value={a.gamerscore} />
       </div>
       <div class="ach-card-text">
-        <RarityBadge rarity={rarity(a)} />
-        <h3>{a.name}</h3>
+        <h3 class="ach-card-name" title={a.name}>
+          {a.name}
+        </h3>
         <p class="muted ach-card-game">{entry.titleName}</p>
         {when
           ? a.unlockedAt && <p class="muted">Unlocked {formatDate(a.unlockedAt)}</p>
@@ -144,6 +145,8 @@ export function AchievementCard({
                 <span class="muted">of gamers unlocked this</span>
               </p>
             )}
+        {/* Last, so the lines above sit in the same places on every card. */}
+        <RarityBadge rarity={rarity(a)} />
       </div>
     </a>
   );
