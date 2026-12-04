@@ -26,12 +26,46 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
 
+  # Publishes each PR to the preview address, to try (on a phone too) before merging. It
+  # keeps its own data, separate from the live site. Several PRs share it: the last one to
+  # pass its checks is what's there. Only for branches in this repo: PRs from forks don't
+  # get the secrets.
+  preview:
+    needs: [browser]
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    concurrency: preview
+    environment:
+      name: preview
+      url: https://preview.achievement-world.pages.dev
+    defaults:
+      run:
+        working-directory: browser
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      APP_COMMIT: ${{ github.event.pull_request.head.sha }}
+      APP_PREVIEW: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: browser/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run deploy:preview
+
   # Publishes the app once the checks above pass on main.
   deploy:
     needs: [browser]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency: deploy
+    environment:
+      name: production
+      url: https://achievement-world.pages.dev
     defaults:
       run:
         working-directory: browser

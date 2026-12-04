@@ -54,9 +54,30 @@ Before each commit, [`.githooks/pre-commit`](.githooks/pre-commit) blocks privat
 large files and whitespace mistakes, and runs `npm run check` if anything in `browser/`
 changed. CI runs the same checks plus the end-to-end tests on every PR.
 
-Merging to `main` deploys it, once CI passes. Deploys use the `CLOUDFLARE_API_TOKEN`
-(Cloudflare Pages: Edit, made 2026-12-03, **expires after a year**) and
-`CLOUDFLARE_ACCOUNT_ID` repository secrets.
+### Releasing
+
+1. **Open a PR.** CI runs the checks and, once they pass, publishes the PR to
+   **https://preview.achievement-world.pages.dev** (the PR's "View deployment" button).
+   Try it there, on a phone too. The preview keeps its own data, so sign in there once.
+   Several PRs share the one address: the last one to pass its checks is what's there.
+   Settings shows which version it is, marked "(preview)".
+2. **Merge.** Once CI passes on `main`, the live site updates. If several PRs merge close
+   together, only the newest is published.
+3. **Check.** Settings shows the version a device is running ("Version 1a2b3c4 · 4 Dec
+   2026"), to match against the latest commit on `main`. An installed app picks up a new
+   version the next time it opens with a connection; closing it fully and opening it again
+   forces that.
+
+**Undoing a bad release:** in the Cloudflare dashboard, go to Workers & Pages →
+achievement-world → Deployments, find the last good production deployment, and choose
+**⋯ → Rollback to this deployment**. That takes effect in seconds, with no rebuild. Then
+fix the problem in a PR as usual; merging it publishes the fix over the rollback.
+
+Deploys use the `CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit, made 2026-12-03, **expires
+after a year**) and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Sign-in works on the live
+site, the preview and `localhost:5173`, each registered as a redirect URI (single-page
+application) on the Achievement World app registration in Microsoft Entra. Microsoft needs
+an exact match, including the slash at the end: `https://preview.achievement-world.pages.dev/`.
 
 ### Layout
 
