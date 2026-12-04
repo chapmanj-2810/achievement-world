@@ -301,7 +301,9 @@ input[type="search"], select {
   overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
 }
 .carousel::-webkit-scrollbar { display: none; }
-.carousel-controls { display: flex; gap: 0.4rem; }
+.carousel-controls { display: flex; gap: 0.4rem; flex-shrink: 0; }
+/* Arrows stay beside their heading, even when it's long. */
+.section-head:has(> .carousel-controls) { flex-wrap: nowrap; align-items: center; }
 .carousel-arrow { display: grid; place-items: center; padding: 0.4rem; border-radius: 999px; }
 .carousel-arrow .icon { width: 1.2em; height: 1.2em; }
 .carousel-arrow:disabled { opacity: 0.35; cursor: default; }
@@ -316,7 +318,7 @@ input[type="search"], select {
 .chart-total { font-family: var(--font-text); font-weight: 400; color: var(--ink-2); margin-left: 0.4rem; }
 .chart-plot { position: relative; min-height: 240px; }
 .chart-svg { display: block; overflow: visible; }
-.chart-svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.chart-frame:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .chart-grid line { stroke: var(--border); stroke-width: 1; shape-rendering: crispEdges; }
 .chart-tick { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .chart-band { fill: var(--accent); fill-opacity: 0.15; }
@@ -333,10 +335,9 @@ input[type="search"], select {
 .chart-note { font-size: 0.9rem; }
 .chart-note .icon { margin-right: 0.3em; }
 .setting-field { flex-direction: column; cursor: default; }
-.setting-field input[type="month"] {
-  width: auto; height: auto; padding: 0.45rem 0.6rem; margin: 0; border: 1px solid var(--border);
-  border-radius: 8px; background: var(--surface);
-}
+.month-picker { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.month-picker .select { min-width: 9rem; }
+.setting-field .error { margin: 0; }
 
 @media (max-width: 600px) { .carousel { grid-auto-columns: 85%; } }
 
@@ -476,6 +477,10 @@ button.picker-row:hover { border-color: var(--ink-2); }
   .filters .dropdown, .filters .select { flex: 1 1 auto; }
   .achievement { flex-wrap: wrap; }
   .achievement-meta { flex-direction: row; gap: 0.75rem; width: 100%; justify-content: space-between; }
+  /* The menu sits in the corner, as on hall of fame cards, rather than on a row of its own. */
+  .achievement:has(> .menu) { position: relative; }
+  .achievement > .menu { position: absolute; top: 0.4rem; right: 0.4rem; }
+  .achievement:has(> .menu) .achievement-text { padding-right: 2rem; }
 }
 @media (max-width: 480px) {
   /* Room for Settings, Refresh and Sign out: the trophy stands in for the name. */

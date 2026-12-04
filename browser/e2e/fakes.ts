@@ -17,7 +17,11 @@ export async function fakeMicrosoftAndXbox(page: Page, { cancel = false } = {}) 
       back.searchParams.set("code", "the-code");
       back.searchParams.set("state", url.searchParams.get("state") ?? "");
     }
-    await route.fulfill({ status: 302, headers: { Location: back.toString() } });
+    // Not a 302: Playwright can't fake redirects in Safari's engine (WebKit).
+    await route.fulfill({
+      contentType: "text/html",
+      body: `<script>location.replace(${JSON.stringify(back.toString())})</script>`,
+    });
   });
   await page.route(TOKEN, (route) =>
     route.fulfill({
