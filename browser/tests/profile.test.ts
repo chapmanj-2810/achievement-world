@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import {
+  HALL_OF_FAME_KEY,
+  HALL_OF_FAME_SLOTS,
+  HallOfFame,
+  HallOfFameFullError,
+  profileStats,
+  rarest,
+  rarestFirst,
+  SHOWCASE_SIZE,
+} from "../src/profile";
+import { MemoryStore } from "../src/storage";
+import { emptySlots } from "../src/ui/ProfilePage";
+import type { Achievement } from "../src/xbox/achievements";
+import { parseTitleHistory, type Title } from "../src/xbox/titles";
+import { rawTitle } from "./fakes";
+
+const title = (titleId: string, name: string, achievement = {}): Title =>
+  parseTitleHistory({ titles: [rawTitle({ titleId, name }, achievement)] })[0] as Title;
+
+const achievement = (id: string, percent?: number, unlocked = true): Achievement => ({
+  id,
+  name: `Achievement ${id}`,
+  description: "",
+  gamerscore: 10,
+  isUnlocked: unlocked,
+  unlockedAt: undefined,
+  isSecret: false,
+  iconUrl: undefined,
+  unlockedByPercent: percent,
+});
+
+it("adds up your stats from your games", () => {
+  const titles = [
+    title("1", "Done", {
+      currentGamerscore: 1000,
+      totalGamerscore: 1000,
+      currentAchievements: 50,
+      isMythic: true,
+    }),
+    title("2", "Started", { currentGamerscore: 10, currentAchievements: 1 }),
+  ];
+  const profile = { gamertag: "Tester", gamerscore: 1010, gamerpicUrl: undefined };
+  expect(profileStats(profile, titles)).toEqual({
+    gamerscore: 1010,
+    gamesPlayed: 2,
+    gamesCompleted: 1,
+    mythics: 1,
+    achievementsUnlocked: 51,
+  });
+});
+
+describe("rarest", () => {
+  it("lists the rarest first, at most two per game, skipping those without rarity", () => {
+    const minecraft = title("1", "Minecraft");
+    const halo = title("2", "Halo");
+    const shown = rarest([
+      {
+        title: minecraft,
+        unlocked: [achievement("a", 0.1), achievement("b", 0.2), achievement("c", 0.3)],
+      },
+      {
+        title: halo,
+        unlocked: [achievement("d", 0.2), achievement("e"), achievement("f", 0.05, false)],
+      },
+    ]);
+    expect(shown.map((e) => [e.titleName, e.achievement.id])).toEqual([
+      ["Minecraft", "a"],
+      ["Halo", "d"], // ties go by game name
+      ["Minecraft", "b"],
+    ]);
+  });
+
+  it("fills one row at most", () => {
+    const games = Array.from({ length: 30 }, (_, i) => ({
+      title: title(String(i), `Game ${i}`),
+      unlocked: [achievement("x", i + 1)],
+    }));
+    expect(rarest(games)).toHaveLength(SHOWCASE_SIZE);
+  });
+});
+
+it("orders the picker's achievements rarest first, those without rarity last", () => {
+  const sorted = rarestFirst([
+    achievement("a"),
+    achievement("b", 5),
+    achievement("c", 1),
+    achievement("d", 0.5, false),
+  ]);
+  expect(sorted.map((a) => a.id)).toEqual(["c", "b", "a"]);
+});
+
+it("has empty slots to fill out the first row, and one to add more", () => {
+  expect([0, 1, 3, 4, 10, HALL_OF_FAME_SLOTS - 1, HALL_OF_FAME_SLOTS].map(emptySlots)).toEqual([
+    4, 3, 1, 1, 1, 1, 0,
+  ]);
+});
+
+describe("HallOfFame", () => {
+  const halo = title("2", "Halo");
+
+  it("adds at the end, once, and removes", async () => {
+    const hall = new HallOfFame(new MemoryStore(), "2535");
+    await hall.add(halo, achievement("a", 1));
+    await hall.add(halo, achievement("b", 2));
+    const twice = await hall.add(halo, achievement("a", 1));
+    expect(twice.map((e) => e.achievement.id)).toEqual(["a", "b"]);
+    expect(twice[0]).toMatchObject({ titleId: "2", titleName: "Halo" });
+    expect((await hall.remove("2", "a")).map((e) => e.achievement.id)).toEqual(["b"]);
+    expect((await hall.entries()).map((e) => e.achievement.id)).toEqual(["b"]);
+  });
+
+  it("is kept for each Xbox account separately", async () => {
+    const store = new MemoryStore();
+    await new HallOfFame(store, "2535").add(halo, achievement("a", 1));
+    expect(await new HallOfFame(store, "9999").entries()).toEqual([]);
+    expect(await store.keys()).toEqual([`${HALL_OF_FAME_KEY}2535`]);
+  });
+
+  it("only takes unlocked achievements", async () => {
+    const hall = new HallOfFame(new MemoryStore(), "2535");
+    await expect(hall.add(halo, achievement("a", 1, false))).rejects.toThrow("Only unlocked");
+  });
+
+  it("says when it's full", async () => {
+    const hall = new HallOfFame(new MemoryStore(), "2535");
+    for (let i = 0; i < HALL_OF_FAME_SLOTS; i++) await hall.add(halo, achievement(String(i)));
+    await expect(hall.add(halo, achievement("one more"))).rejects.toThrow(HallOfFameFullError);
+    await expect(hall.add(halo, achievement("one more"))).rejects.toThrow(
+      "Your hall of fame is full (50 achievements). Remove one first.",
+    );
+  });
+
+  it("skips a mangled entry rather than losing the rest", async () => {
+    const store = new MemoryStore();
+    const good = { titleId: "2", titleName: "Halo", achievement: achievement("a") };
+    await store.set(`${HALL_OF_FAME_KEY}2535`, [good, { titleId: 2 }, null, "nonsense"]);
+    expect(await new HallOfFame(store, "2535").entries()).toEqual([good]);
+    await store.set(`${HALL_OF_FAME_KEY}2535`, { not: "a list" });
+    expect(await new HallOfFame(store, "2535").entries()).toEqual([]);
+  });
+});

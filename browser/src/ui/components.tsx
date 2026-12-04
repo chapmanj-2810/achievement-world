@@ -1,5 +1,8 @@
 /** Small pieces shared by the app's pages, matching the Python app's markup and styles. */
 import type { ComponentChildren } from "preact";
+import { useCallback, useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { GameAchievement } from "../profile";
+import { formatPercent, RARITY_LABELS, type Rarity, rarity } from "../xbox/achievements";
 import { playOn, type Title } from "../xbox/titles";
 
 const numbers = new Intl.NumberFormat("en-GB");
@@ -83,4 +86,198 @@ export function MythicEmblem({ className = "mythic-emblem" }: { className?: stri
 /** A native select with our own chevron, set in from the border. */
 export function Select({ children }: { children: ComponentChildren }) {
   return <span class="select">{children}</span>;
+}
+
+/** Rare (diamond) and Ultra rare (gem with sparkles) badges; nothing for common ones. */
+export function RarityBadge({ rarity: level }: { rarity: Rarity | undefined }) {
+  if (level === "ultra-rare" || level === "rare") {
+    return (
+      <span class={`badge badge-rarity badge-${level}`}>
+        <Icon name={level === "rare" ? "diamond" : "ultra-rare"} />
+        {RARITY_LABELS[level]}
+      </span>
+    );
+  }
+  return null;
+}
+
+/** Where an achievement lives: its game's page, scrolled to (and highlighting) its row. */
+export const achievementHref = (titleId: string, achievementId: string) =>
+  `/games/${titleId}#achievement-${achievementId}`;
+
+/** An achievement card, as in "Your rarest achievements" and the hall of fame. */
+export function AchievementCard({ entry }: { entry: GameAchievement }) {
+  const a = entry.achievement;
+  return (
+    <a class="ach-card-link" href={achievementHref(entry.titleId, a.id)}>
+      {a.iconUrl ? (
+        <img src={a.iconUrl} alt="" loading="lazy" />
+      ) : (
+        <div class="icon-placeholder" aria-hidden="true">
+          <Icon name="trophy" />
+        </div>
+      )}
+      <div class="ach-card-text">
+        <RarityBadge rarity={rarity(a)} />
+        <h3>{a.name}</h3>
+        <p class="muted ach-card-game">{entry.titleName}</p>
+        {a.unlockedByPercent !== undefined && (
+          <p>
+            <strong>{formatPercent(a.unlockedByPercent)}</strong>{" "}
+            <span class="muted">of gamers unlocked this</span>
+          </p>
+        )}
+      </div>
+    </a>
+  );
+}
+
+/** Marks an achievement that's in your hall of fame. */
+export function HallOfFameBadge() {
+  return (
+    <span class="badge badge-hall-of-fame">
+      <Icon name="medal" />
+      Hall of fame
+    </span>
+  );
+}
+
+/** The add / remove button, in a menu or the picker. */
+export function HallOfFameButton({
+  inHall,
+  onToggle,
+  className = "menu-item",
+}: {
+  inHall: boolean;
+  onToggle: () => Promise<void>;
+  className?: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      class={className}
+      disabled={busy}
+      onClick={async (event) => {
+        const menu = event.currentTarget.closest<HTMLDetailsElement>("[data-menu]");
+        setBusy(true);
+        try {
+          await onToggle();
+        } finally {
+          setBusy(false);
+          if (menu) menu.open = false;
+        }
+      }}
+    >
+      <span>
+        <Icon name={inHall ? "cross" : "medal"} />
+        {inHall ? "Remove from hall of fame" : "Add to hall of fame"}
+      </span>
+    </button>
+  );
+}
+
+/** The three-dots menu on an achievement. */
+export function AchievementMenu({
+  name,
+  inHall,
+  onToggle,
+}: {
+  name: string;
+  inHall: boolean;
+  onToggle: () => Promise<void>;
+}) {
+  return (
+    <details class="menu" data-menu>
+      <summary class="menu-button" aria-label={`More options for ${name}`} title="More options">
+        <Icon name="more" />
+      </summary>
+      <div class="menu-items">
+        <HallOfFameButton inHall={inHall} onToggle={onToggle} />
+      </div>
+    </details>
+  );
+}
+
+/**
+ * A section with one scrollable row of cards. Its arrows page through the row, show only
+ * when it overflows, and switch off at either end.
+ */
+export function CarouselSection({
+  id,
+  className,
+  heading,
+  label,
+  items,
+  children,
+}: {
+  id: string;
+  className: string;
+  heading: ComponentChildren;
+  label: string; // "rare achievements": the arrows say "More rare achievements"
+  items: ComponentChildren[] | undefined; // the cards; undefined shows `children` instead
+  children?: ComponentChildren;
+}) {
+  const row = useRef<HTMLOListElement>(null);
+  const [ends, setEnds] = useState({ overflows: false, atStart: true, atEnd: true });
+  const update = useCallback(() => {
+    const list = row.current;
+    const max = list ? list.scrollWidth - list.clientWidth : 0;
+    setEnds({
+      overflows: max > 1,
+      atStart: !list || list.scrollLeft <= 1,
+      atEnd: !list || list.scrollLeft >= max - 1,
+    });
+  }, []);
+  useLayoutEffect(() => {
+    update();
+    const list = row.current;
+    if (!list) return;
+    const observer = new ResizeObserver(update);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [update, items?.length]); // and again when the cards change
+  const page = (direction: number) => {
+    const list = row.current;
+    if (!list) return;
+    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    list.scrollBy({
+      left: direction * list.clientWidth,
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  };
+  return (
+    <section class={className} aria-labelledby={`${id}-heading`}>
+      <div class="section-head">
+        <h2 id={`${id}-heading`}>{heading}</h2>
+        <div class="carousel-controls" hidden={!ends.overflows}>
+          <button
+            type="button"
+            class="button-quiet carousel-arrow"
+            aria-label={`Previous ${label}`}
+            disabled={ends.atStart}
+            onClick={() => page(-1)}
+          >
+            <Icon name="chevron-left" />
+          </button>
+          <button
+            type="button"
+            class="button-quiet carousel-arrow"
+            aria-label={`More ${label}`}
+            disabled={ends.atEnd}
+            onClick={() => page(1)}
+          >
+            <Icon name="chevron-right" />
+          </button>
+        </div>
+      </div>
+      {items ? (
+        <ol class="carousel" ref={row} onScroll={update}>
+          {items}
+        </ol>
+      ) : (
+        children
+      )}
+    </section>
+  );
 }

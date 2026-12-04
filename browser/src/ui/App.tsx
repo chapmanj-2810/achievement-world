@@ -1,23 +1,28 @@
 import type { ComponentChildren } from "preact";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { beginSignIn } from "../auth/microsoft";
 import { type GameFilters, NO_FILTERS } from "../games";
+import type { GameAchievement } from "../profile";
 import { type AppState, EXPIRED_MESSAGE, explain, type Library, type Overview } from "../session";
+import type { Achievement } from "../xbox/achievements";
 import type { Profile } from "../xbox/api";
 import type { Title } from "../xbox/titles";
 import { Icon } from "./components";
 import { GamePage } from "./GamePage";
 import { GamesPage } from "./GamesPage";
+import { type HallOfFameControls, ProfilePage } from "./ProfilePage";
 
 const TOAST_MS = 4000;
 
 function TopBar({
   profile,
+  path,
   refreshing,
   onRefresh,
   onSignOut,
 }: {
   profile?: Profile;
+  path: string;
   refreshing: boolean;
   onRefresh: () => void;
   onSignOut: () => void;
@@ -29,13 +34,23 @@ function TopBar({
         <span class="brand-name">Achievement World</span>
       </a>
       {profile && (
+        <nav class="topnav" aria-label="Main">
+          <a href="/profile" aria-current={path === "/profile" ? "page" : undefined}>
+            Profile
+          </a>
+          <a href="/" aria-current={path !== "/profile" ? "page" : undefined}>
+            Games
+          </a>
+        </nav>
+      )}
+      {profile && (
         <div class="topbar-actions">
-          <span class="profile">
+          <a class="profile" href="/profile" title="Your profile">
             {profile.gamerpicUrl && (
               <img class="gamerpic" src={profile.gamerpicUrl} alt="" width={32} height={32} />
             )}
             <span class="gamertag">{profile.gamertag}</span>
-          </span>
+          </a>
           <button class="button-quiet" type="button" onClick={onRefresh} disabled={refreshing}>
             {refreshing ? "Refreshing…" : "Refresh"}
           </button>
@@ -96,7 +111,8 @@ function usePath(): string {
       event.preventDefault();
       if (link.pathname === location.pathname) return;
       history.replaceState({ scroll: window.scrollY }, "");
-      history.pushState(null, "", link.pathname);
+      // A #achievement-… part says which achievement to scroll to (see GamePage).
+      history.pushState(null, "", link.pathname + link.hash);
       scrollTo.current = 0;
       setPath(link.pathname);
     };
@@ -151,23 +167,49 @@ function Page({
   overview,
   filters,
   onFilters,
+  hallOfFame,
 }: {
   library: Library;
   path: string;
   overview: Overview;
   filters: GameFilters;
   onFilters: (filters: GameFilters) => void;
+  hallOfFame: HallOfFameControls;
 }) {
   const gameId = /^\/games\/([^/]+)$/.exec(path)?.[1];
   const title = gameId ? overview.titles.find((t) => t.titleId === gameId) : undefined;
-  const heading = gameId ? (title?.name ?? "Game") : "Games";
+  const isProfile = path === "/profile";
+  const heading = gameId
+    ? (title?.name ?? "Game")
+    : isProfile
+      ? overview.profile.gamertag
+      : "Games";
   useEffect(() => {
     document.title = `${heading} · Achievement World`;
   }, [heading]);
   const loadAchievements = useCallback((t: Title) => library.achievements(t), [library]);
   const loadDetails = useCallback((t: Title) => library.details(t), [library]);
+  const loadUnlocked = useCallback((t: Title) => library.unlocked(t), [library]);
+  const loadRarest = useCallback((ts: readonly Title[]) => library.rarest(ts), [library]);
   if (gameId) {
-    return <GamePage title={title} loadAchievements={loadAchievements} loadDetails={loadDetails} />;
+    return (
+      <GamePage
+        title={title}
+        loadAchievements={loadAchievements}
+        loadDetails={loadDetails}
+        hallOfFame={hallOfFame}
+      />
+    );
+  }
+  if (isProfile) {
+    return (
+      <ProfilePage
+        overview={overview}
+        loadRarest={loadRarest}
+        loadUnlocked={loadUnlocked}
+        hallOfFame={hallOfFame}
+      />
+    );
   }
   return <GamesPage titles={overview.titles} filters={filters} onFilters={onFilters} />;
 }
@@ -177,6 +219,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [filters, setFilters] = useState<GameFilters>(NO_FILTERS);
+  const [hallEntries, setHallEntries] = useState<GameAchievement[]>();
   const path = usePath();
   useMenusClose();
 
@@ -215,9 +258,46 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
     });
   }, [initial, library, refresh]);
 
+  // Your hall of fame: loaded once you're signed in, and changed from any page.
+  const signedIn = state.kind === "signed-in";
+  useEffect(() => {
+    if (!signedIn) return;
+    library
+      .hallOfFame()
+      .then((hall) => hall.entries())
+      .then(setHallEntries, () => setHallEntries([]));
+  }, [signedIn, library]);
+  const hallOfFame = useMemo<HallOfFameControls>(() => {
+    const change = async (work: () => Promise<GameAchievement[]>, message: string) => {
+      try {
+        setHallEntries(await work());
+        showToast(message);
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : "Something went wrong. Try again.");
+      }
+    };
+    return {
+      entries: hallEntries,
+      has: (titleId, achievementId) =>
+        hallEntries?.some((e) => e.titleId === titleId && e.achievement.id === achievementId) ??
+        false,
+      add: (title: Title, achievement: Achievement) =>
+        change(
+          async () => (await library.hallOfFame()).add(title, achievement),
+          `Added “${achievement.name}” to your hall of fame.`,
+        ),
+      remove: (titleId, achievementId) =>
+        change(
+          async () => (await library.hallOfFame()).remove(titleId, achievementId),
+          "Removed from your hall of fame.",
+        ),
+    };
+  }, [hallEntries, library, showToast]);
+
   const signOut = async () => {
     await library.signOut();
     setFilters(NO_FILTERS);
+    setHallEntries(undefined);
     setState({ kind: "signed-out" });
   };
 
@@ -238,6 +318,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
         overview={state.overview}
         filters={filters}
         onFilters={setFilters}
+        hallOfFame={hallOfFame}
       />
     );
 
@@ -245,6 +326,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
     <>
       <TopBar
         {...(state.kind === "signed-in" ? { profile: state.overview.profile } : {})}
+        path={path}
         refreshing={refreshing}
         onRefresh={refresh}
         onSignOut={signOut}
