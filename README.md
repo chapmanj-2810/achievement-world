@@ -75,8 +75,9 @@ fix the problem in a PR as usual; merging it publishes the fix over the rollback
 
 Deploys use the `CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit, made 2026-12-03, **expires
 after a year**) and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Sign-in works on the live
-site, the preview and `localhost:5173`, each registered as a redirect URI on the Achievement
-World app registration in Microsoft Entra.
+site, the preview and `localhost:5173`, each registered as a redirect URI (single-page
+application) on the Achievement World app registration in Microsoft Entra. Microsoft needs
+an exact match, including the slash at the end: `https://preview.achievement-world.pages.dev/`.
 
 ### Layout
 
