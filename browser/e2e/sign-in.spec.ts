@@ -47,6 +47,18 @@ test("before signing in, the page shows what the app does, and any of its button
   await expect(page.getByRole("link", { name: /Halo 3/ })).toHaveCount(0);
   await expect(page.locator(".landing-wall")).toHaveAttribute("inert", "");
 
+  // Real game art, and the words on each tile kept inside its padding.
+  await expect(examples.locator("img.art-image")).not.toHaveCount(0);
+  const insets = await examples.locator(".game-card:visible").evaluateAll((cards) =>
+    cards.map((card) => {
+      const box = card.getBoundingClientRect();
+      const figures = card.querySelector(".figures")?.getBoundingClientRect();
+      return figures ? Math.min(figures.left - box.left, box.right - figures.right) : -1;
+    }),
+  );
+  for (const inset of insets) expect(inset).toBeGreaterThanOrEqual(8);
+  await expect(page.getByRole("link", { name: '"Game Content Usage Rules"' })).toBeVisible();
+
   // Nothing spills off the side, however narrow the screen.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,

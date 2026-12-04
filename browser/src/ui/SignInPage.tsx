@@ -1,48 +1,90 @@
 /**
  * The page you see before signing in: what the app does, shown with examples, and the
- * button to sign in. The examples are real games and achievements (rarity as Xbox gave it,
- * December 2026) with a made-up player's progress, and coloured tiles in place of game art.
+ * button to sign in. The examples are real games and achievements, with a made-up player's
+ * progress. Only Microsoft's own games, whose art Microsoft's Game Content Usage Rules let us
+ * show (with the notice at the bottom of the page); other publishers' art isn't ours to use.
  */
 import type { ComponentChildren } from "preact";
 import type { GameAchievement } from "../profile";
 import type { Achievement } from "../xbox/achievements";
-import type { Title } from "../xbox/titles";
+import { art, legacyMarketplaceImage, type Title } from "../xbox/titles";
+import { GAME_CONTENT_RULES } from "./AboutPage";
 import { AchievementCard, Icon } from "./components";
 import { GameCard } from "./GamesPage";
 
-type Sample = [name: string, xbox360: boolean, gamerscore: number, total: number, played: string];
+const storeArt = (id: string) => `http://store-images.s-microsoft.com/image/apps.${id}`;
 
-const SAMPLE_GAMES: readonly Sample[] = [
-  ["Forza Horizon 5", false, 2140, 3000, "2026-11-20"],
-  ["Red Dead Redemption 2", false, 820, 1000, "2026-10-12"],
-  ["Halo 3", true, 1750, 1750, "2008-09-14"],
-  ["Minecraft", false, 1370, 2980, "2026-08-03"],
-  ["Gears of War", true, 1100, 1250, "2009-03-21"],
-  ["The Elder Scrolls V: Skyrim", true, 990, 1550, "2012-01-08"],
-  ["Halo Infinite", false, 750, 2020, "2026-06-30"],
-  ["Fallout 4", false, 1600, 1600, "2024-02-17"],
-  ["Grand Theft Auto V", true, 950, 1250, "2013-10-05"],
+interface Sample {
+  titleId: string; // Xbox's for Xbox 360 games, whose box art is found by it
+  name: string;
+  xbox360: boolean;
+  gamerscore: number; // the made-up player's
+  total: number; // the game's, add-ons included
+  played: string;
+  imageUrl: string;
+}
+
+const SAMPLES: readonly Sample[] = [
+  {
+    titleId: "sample-forza-horizon-5",
+    name: "Forza Horizon 5",
+    xbox360: false,
+    gamerscore: 2140,
+    total: 3000,
+    played: "2026-11-20",
+    imageUrl: storeArt(
+      "18975.13718773309227929.bebdcc0e-1ed5-4778-8732-f4ef65a2f445.125d6b3b-492f-4e5f-8037-7ade230c8224",
+    ),
+  },
+  {
+    titleId: "sample-halo-infinite",
+    name: "Halo Infinite",
+    xbox360: false,
+    gamerscore: 750,
+    total: 2020,
+    played: "2026-10-12",
+    imageUrl: storeArt(
+      "54714.14330850369313893.a687698c-b891-44f6-9576-fe28978ce915.27742122-f062-410c-84f4-0fcf7b89524e",
+    ),
+  },
+  {
+    titleId: String(0x4d5307e6),
+    name: "Halo 3",
+    xbox360: true,
+    gamerscore: 1750,
+    total: 1750,
+    played: "2008-09-14",
+    imageUrl: legacyMarketplaceImage(String(0x4d5307e6), "boxartlg.jpg"),
+  },
+  {
+    titleId: String(0x4d5307d5),
+    name: "Gears of War",
+    xbox360: true,
+    gamerscore: 1100,
+    total: 1250,
+    played: "2009-03-21",
+    imageUrl: legacyMarketplaceImage(String(0x4d5307d5), "boxartlg.jpg"),
+  },
 ];
 
-export const sampleGames: Title[] = SAMPLE_GAMES.map(
-  ([name, xbox360, gamerscore, total, played], i) => ({
-    titleId: `sample-${i}`,
-    name,
-    generation: xbox360 ? "xbox360" : "modern",
-    currentAchievements: 0,
-    totalAchievements: 0,
-    currentGamerscore: gamerscore,
-    totalGamerscore: total,
-    progressPercentage: Math.round((gamerscore / total) * 100),
-    lastPlayed: `${played}T20:00:00Z`,
-    imageUrl: undefined,
-    isMythic: name === "Halo 3",
-    devices: xbox360 ? ["Xbox360"] : ["XboxSeries"],
-  }),
-);
+export const sampleGames: Title[] = SAMPLES.map((sample) => ({
+  titleId: sample.titleId,
+  name: sample.name,
+  generation: sample.xbox360 ? "xbox360" : "modern",
+  currentAchievements: 0,
+  totalAchievements: 0,
+  currentGamerscore: sample.gamerscore,
+  totalGamerscore: sample.total,
+  progressPercentage: Math.round((sample.gamerscore / sample.total) * 100),
+  lastPlayed: `${sample.played}T20:00:00Z`,
+  imageUrl: sample.imageUrl,
+  isMythic: sample.name === "Halo 3",
+  devices: sample.xbox360 ? ["Xbox360"] : ["XboxSeries"],
+}));
 
-// Global unlock rates from Xbox, as listed by TrueAchievements on 4 December 2026.
-const rare = (name: string, titleName: string, percent: number): GameAchievement => {
+// Global unlock rates from Xbox, as listed by TrueAchievements on 4 December 2026. Xbox only
+// shares achievement pictures with a signed-in player, so each shows its game's art.
+const rare = (name: string, game: Title, percent: number): GameAchievement => {
   const achievement: Achievement = {
     id: name,
     name,
@@ -51,16 +93,17 @@ const rare = (name: string, titleName: string, percent: number): GameAchievement
     isUnlocked: true,
     unlockedAt: undefined,
     isSecret: false,
-    iconUrl: undefined,
+    iconUrl: art(game.imageUrl, 128),
     unlockedByPercent: percent,
   };
-  return { titleId: titleName, titleName, achievement };
+  return { titleId: game.titleId, titleName: game.name, achievement };
 };
 
+const [forza, haloInfinite, , gears] = sampleGames as [Title, Title, Title, Title];
 export const sampleRarest = [
-  rare("Gold Rush", "Red Dead Redemption 2", 0.07),
-  rare("Headmaster", "Halo Infinite", 0.15),
-  rare("Seriously...", "Gears of War", 1.07),
+  rare("Never Back Down", forza, 0.05),
+  rare("Headmaster", haloInfinite, 0.15),
+  rare("Seriously...", gears, 1.07),
 ];
 
 // A made-up player's gamerscore, in thousands, from 2007 to now.
@@ -152,7 +195,7 @@ function Feature({
 }) {
   return (
     <section class="landing-feature">
-      <div>
+      <div class="landing-feature-text">
         <span class="landing-feature-icon">
           <Icon name={icon} />
         </span>
@@ -179,15 +222,16 @@ export function SignInPage({
   onSignIn: () => void;
 }) {
   const disabled = busy || offline;
-  const rows = [0, 3, 6].map((start) => [...sampleGames, ...sampleGames].slice(start, start + 9));
+  const around = Array.from({ length: 12 }, (_, i) => sampleGames[i % sampleGames.length] as Title);
+  const rows = [0, 1, 2].map((start) => around.slice(start, start + 9));
   return (
     <div class="landing">
       <section class="landing-banner">
         <div class="landing-wall" inert aria-hidden="true">
           {rows.map((row, r) => (
             <ul class="landing-wall-row" key={r}>
-              {row.map((title) => (
-                <GameCard key={title.titleId} title={title} />
+              {row.map((title, i) => (
+                <GameCard key={`${title.titleId}-${i}`} title={title} />
               ))}
             </ul>
           ))}
@@ -246,6 +290,12 @@ export function SignInPage({
           <SignInButton busy={disabled} onSignIn={onSignIn} />
           <Promises />
         </section>
+        <p class="landing-notice muted">
+          Halo, Gears of War and Forza Horizon are © Microsoft Corporation. The examples on this
+          page were made under Microsoft's{" "}
+          <a href={GAME_CONTENT_RULES}>"Game Content Usage Rules"</a> using assets from Microsoft
+          games, and Achievement World is not endorsed by or affiliated with Microsoft.
+        </p>
       </div>
     </div>
   );

@@ -2,7 +2,7 @@ import { useEffect } from "preact/hooks";
 import { Icon } from "./components";
 
 const REPO = "https://github.com/chapmanj-2810/achievement-world";
-const GAME_CONTENT_RULES = "https://www.xbox.com/en-GB/developers/rules";
+export const GAME_CONTENT_RULES = "https://www.xbox.com/en-GB/developers/rules";
 
 /**
  * About, privacy and legal notices. Microsoft's API terms ask for a privacy statement, and its
