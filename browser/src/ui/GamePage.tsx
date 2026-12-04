@@ -208,7 +208,9 @@ function AchievementRow({
 function useTargetAchievement(ready: boolean): string | undefined {
   const [target] = useState(() => /^#achievement-(.+)$/.exec(location.hash)?.[1]);
   useLayoutEffect(() => {
-    if (ready && target) document.getElementById(`achievement-${target}`)?.scrollIntoView();
+    // In the middle of the screen: clear of the top bar, however tall it is (two rows on phones).
+    if (ready && target)
+      document.getElementById(`achievement-${target}`)?.scrollIntoView({ block: "center" });
   }, [ready, target]);
   return target;
 }

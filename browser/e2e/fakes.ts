@@ -167,7 +167,7 @@ const modern = (
   ...extra,
 });
 
-const MODERN_ACHIEVEMENTS = [
+export const MODERN_ACHIEVEMENTS = [
   modern("1", "First Steps", "2026-11-01T20:00:00Z", 80),
   modern("2", "Legendary", "2026-11-30T20:00:00Z", 0.5),
   modern("3", "Collector", null, 5),
