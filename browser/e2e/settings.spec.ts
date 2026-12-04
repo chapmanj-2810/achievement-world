@@ -43,6 +43,13 @@ const FROM_CURRENT_APP = {
   ],
 };
 
+test("Settings says which version of the app this is", async ({ page }) => {
+  await openSettings(page);
+  await expect(page.locator(".app-version")).toHaveText(
+    /^Version [0-9a-f]{7} · \d{1,2} \w{3} \d{4}$/,
+  );
+});
+
 test("always showing secrets", async ({ page }) => {
   const errors = collectErrors(page);
   await openSettings(page);

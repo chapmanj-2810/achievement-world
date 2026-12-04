@@ -274,6 +274,7 @@ export function SettingsPage({
         <SettingsForm key={restores} settings={settings} onSave={onSave} now={now} />
         <BackupSection onBackup={onBackup} onRestore={restore} now={now} />
       </section>
+      <p class="muted app-version">{__APP_VERSION__}</p>
     </>
   );
 }

@@ -481,6 +481,7 @@ img.is-missing { visibility: hidden; }
 .error { color: var(--error-ink); }
 
 /* Settings */
+.app-version { max-width: 640px; font-size: 0.8rem; margin: 0.75rem 0 0; padding-inline: 1.5rem; }
 .settings-card {
   max-width: 640px; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
