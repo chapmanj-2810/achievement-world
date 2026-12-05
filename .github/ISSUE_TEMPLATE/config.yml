@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/chapmanj-2810/achievement-world/security/advisories/new
+    about: Please report security problems privately, not in a public issue.
+  - name: About and privacy
+    url: https://achievementworld.app/about
+    about: What the app stores, what it sends, and who it talks to.

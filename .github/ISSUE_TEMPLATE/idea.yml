@@ -1,0 +1,20 @@
+name: Suggest an idea
+description: Something new for Achievement World, or a way to make it better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What's your idea?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help?
+      description: What it would let you do, or what's awkward today.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Optional. Examples, sketches or screenshots (please hide any personal details).

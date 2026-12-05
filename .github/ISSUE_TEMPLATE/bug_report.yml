@@ -1,0 +1,49 @@
+name: Report a problem
+description: Something in Achievement World isn't working as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. **Issues are public:** please don't include your gamertag,
+        Xbox ID, email, or anything from the sign-in. Crop or blur screenshots if needed.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What went wrong, and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it happen?
+      description: The steps that lead to the problem.
+      placeholder: |
+        1. Open a game's page
+        2. Tap ⋯ on an achievement
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown at the bottom of Settings, for example "Version 1a2b3c4 · 4 Dec 2026".
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options:
+        - iPhone or iPad
+        - Android phone or tablet
+        - Computer
+        - Other
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      description: For example Safari, Chrome, Edge or Firefox, and whether it's added to the home screen.
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Optional. Please hide any personal details first.
