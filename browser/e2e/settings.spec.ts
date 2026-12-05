@@ -161,3 +161,42 @@ test("a wrong file is explained", async ({ page }) => {
   );
   await expect(page.getByRole("combobox", { name: "Year" })).toHaveValue("");
 });
+
+test("restored tags show straight away, on newer and Xbox 360 games", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openSettings(page);
+  await page.locator('input[type="file"]').setInputFiles(
+    backupFile({
+      ...FROM_CURRENT_APP,
+      tags: {
+        "1": { "3": ["multiplayer", "dlc"] }, // Halo Infinite: Collector
+        "1161889913": { "2": ["coop"] }, // NASCAR 09 (Xbox 360): Champion
+      },
+    }),
+  );
+  await expect(
+    page.getByRole("status").filter({ hasText: "Added tags to 2 achievements." }),
+  ).toBeVisible();
+
+  // No reload: straight to the games, as you would.
+  await page.getByRole("link", { name: "Games", exact: true }).click();
+  await page.getByRole("link", { name: /Halo Infinite/ }).click();
+  await expect(page.locator(".achievement", { hasText: "Collector" }).locator(".tags")).toHaveText(
+    "Your tags: MultiplayerDLC",
+  );
+  await expect(page.locator(".list-controls .dropdown summary")).toHaveText(
+    "Filter by your tags: All tags",
+  );
+  await page.goBack();
+  await page.getByRole("link", { name: /NASCAR 09/ }).click();
+  await expect(page.locator(".achievement", { hasText: "Champion" }).locator(".tags")).toHaveText(
+    "Your tags: Offline Co-op",
+  );
+
+  // And kept.
+  await page.reload();
+  await expect(page.locator(".achievement", { hasText: "Champion" }).locator(".tags")).toHaveText(
+    "Your tags: Offline Co-op",
+  );
+  expect(errors).toEqual([]);
+});
