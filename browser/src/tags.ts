@@ -1,18 +1,19 @@
 /**
  * Your own tags on achievements: ones that need online multiplayer (whose servers may have
- * shut down), need friends on the same console, or can be missed for good. Xbox doesn't say,
+ * shut down), need friends on the same console, can be missed for good, or need DLC. Xbox doesn't say,
  * so you mark them. They're facts about games rather than about an account, so they're kept
  * for this device (whoever signs in), stay when you sign out, and go in your backups.
  */
 import type { Store } from "./storage";
 
-export const TAGS = ["multiplayer", "coop", "missable"] as const;
+export const TAGS = ["multiplayer", "coop", "missable", "dlc"] as const;
 export type Tag = (typeof TAGS)[number];
 
 export const TAG_LABELS: Record<Tag, string> = {
   multiplayer: "Multiplayer",
   coop: "Co-op",
   missable: "Missable",
+  dlc: "DLC",
 };
 
 /** What each tag means, for its button's tooltip. */
@@ -20,6 +21,7 @@ export const TAG_MEANINGS: Record<Tag, string> = {
   multiplayer: "Needs online play",
   coop: "Needs other people playing with you, offline",
   missable: "Can be missed for good in a playthrough",
+  dlc: "Needs downloadable content",
 };
 
 /** Game ID, then achievement ID, then its tags (in TAGS order). */

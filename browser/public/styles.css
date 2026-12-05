@@ -714,8 +714,8 @@ img.is-missing { visibility: hidden; }
   .list-controls-right .select { flex: 1 0 auto; }
   .list-controls-right .select + .select { flex: 1 1 9rem; min-width: 9rem; }
   .selection-bar { bottom: 0.5rem; padding: 0.6rem; }
-  .selection-tags { order: 3; flex-basis: 100%; }
-  .selection-tags button { flex: 1; justify-content: center; padding-inline: 0.4rem; }
+  .selection-tags { order: 3; flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .selection-tags button { justify-content: center; padding-inline: 0.4rem; white-space: nowrap; }
   .list-controls-right select { width: 100%; }
   .achievement { flex-wrap: wrap; }
   .achievement-meta { flex-direction: row; gap: 0.75rem; width: 100%; justify-content: space-between; }

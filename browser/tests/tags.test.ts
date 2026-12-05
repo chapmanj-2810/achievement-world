@@ -14,15 +14,17 @@ import { matchesTagFilter, summary } from "../src/ui/GamePage";
 
 it("switches tags on and off, keeping them in order", () => {
   let tags: Tags = {};
+  tags = withTag(tags, "11", "1", "dlc", true);
   tags = withTag(tags, "11", "1", "missable", true);
   tags = withTag(tags, "11", "1", "multiplayer", true);
   tags = withTag(tags, "11", "1", "multiplayer", true); // already on
-  expect(tagsOf(tags, "11", "1")).toEqual(["multiplayer", "missable"]);
+  expect(tagsOf(tags, "11", "1")).toEqual(["multiplayer", "missable", "dlc"]);
   tags = withTag(tags, "11", "2", "coop", true);
   expect(countTagged(tags)).toBe(2);
 
   tags = withTag(tags, "11", "1", "multiplayer", false);
   tags = withTag(tags, "11", "1", "missable", false);
+  tags = withTag(tags, "11", "1", "dlc", false);
   expect(tags).toEqual({ "11": { "2": ["coop"] } }); // nothing left on "1"
   tags = withTag(tags, "11", "2", "coop", false);
   expect(tags).toEqual({});

@@ -181,6 +181,7 @@ test("tagging achievements, and filtering by your tags", async ({ page }) => {
   await page.getByLabel("More options for Collector").click();
   await collector.getByRole("checkbox", { name: "Multiplayer" }).check();
   await collector.getByRole("checkbox", { name: "Missable" }).check(); // the menu stays open
+  await expect(collector.getByRole("checkbox", { name: "DLC" })).not.toBeChecked();
   await expect(collector.locator(".tags")).toHaveText("Your tags: MultiplayerMissable");
   // Only unlocked achievements can go in the hall of fame.
   await expect(collector.getByRole("button", { name: /hall of fame/ })).toHaveCount(0);
