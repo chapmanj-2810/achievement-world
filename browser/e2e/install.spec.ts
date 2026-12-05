@@ -15,6 +15,24 @@ test("can be added to a home screen", async ({ request }) => {
   }
 });
 
+// The live site lets browsers keep files for hours without asking for a newer copy, so a file
+// a new version changes must get a new name each version (Vite's /assets/), or a new page can
+// be shown with an old stylesheet.
+test("the stylesheet and Mythic pictures get a new name each version", async ({ page }) => {
+  await page.goto("/");
+  const sheets = await page
+    .locator('link[rel="stylesheet"]')
+    .evaluateAll((links) => links.map((link) => new URL((link as HTMLLinkElement).href).pathname));
+  expect(sheets.length).toBeGreaterThan(0);
+  for (const sheet of sheets) expect(sheet).toMatch(/^\/assets\//);
+  const mythic = page.locator(".mythic-emblem, .mythic-laurels");
+  await expect(mythic.first()).toBeVisible();
+  for (const src of await mythic.evaluateAll((imgs) =>
+    imgs.map((img) => new URL((img as HTMLImageElement).src).pathname),
+  ))
+    expect(src).toMatch(/^\/assets\//);
+});
+
 test.describe("offline", () => {
   test.use({ serviceWorkers: "allow" });
 

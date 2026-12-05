@@ -116,7 +116,8 @@ browser/
   src/ui/            Screens (Preact), and the icons (icons.svg, built into the page)
   functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox,
                      and to Microsoft Store and Steam searches (public JSON only)
-  public/            Styles, fonts, app icons and security headers
+  src/styles.css     The styles (bundled, so each version's has its own name)
+  public/            Fonts, app icons and security headers
   public/sw.js       The service worker: the app's files and pictures, for offline use
   public/manifest.webmanifest  Name, icon and colours for adding it to a home screen
   tests/             Unit tests (Vitest)

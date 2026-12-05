@@ -6,6 +6,8 @@ import { Library, startUp } from "./session";
 import { deviceStore } from "./storage";
 import { App, redirectUri } from "./ui/App";
 import icons from "./ui/icons.svg?raw";
+// Bundled (with a new name each version), so a new page never gets an old saved stylesheet.
+import "./styles.css";
 
 const query = new URLSearchParams(location.search);
 // Don't leave a sign-in code in the address bar (or in the browser's history).

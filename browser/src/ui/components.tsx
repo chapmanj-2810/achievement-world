@@ -5,6 +5,8 @@ import type { GameAchievement } from "../profile";
 import { TAG_LABELS, TAG_MEANINGS, TAGS, type Tag } from "../tags";
 import { formatPercent, RARITY_LABELS, type Rarity, rarity } from "../xbox/achievements";
 import { playOn, type Title } from "../xbox/titles";
+import mythicStar from "./mythic.svg";
+import mythicLaurels from "./mythic-laurels.svg";
 
 const numbers = new Intl.NumberFormat("en-GB");
 const dates = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" });
@@ -84,14 +86,14 @@ export function Completed() {
 
 /** Our own Mythic emblem: a faceted star, in the spirit of Xbox's Mythic styling. */
 export function MythicEmblem({ className = "mythic-emblem" }: { className?: string }) {
-  return <img class={className} src="/mythic.svg" alt="Mythic" width={64} height={64} />;
+  return <img class={className} src={mythicStar} alt="Mythic" width={64} height={64} />;
 }
 
 /** On a Mythic game's cover: laurels round the bottom corners, and the star between them. */
 export function MythicFrame() {
   return (
     <>
-      <img class="mythic-laurels" src="/mythic-laurels.svg" alt="" />
+      <img class="mythic-laurels" src={mythicLaurels} alt="" />
       <MythicEmblem />
     </>
   );
