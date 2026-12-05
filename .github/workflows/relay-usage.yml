@@ -34,7 +34,7 @@ jobs:
         shell: bash # stops on a failure anywhere in the pipe, not just at its end
         run: node .github/scripts/relay-usage.mjs | tee -a "$GITHUB_OUTPUT"
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }} # read-only: Account Analytics
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Summary
         run: |

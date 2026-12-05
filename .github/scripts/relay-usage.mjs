@@ -7,6 +7,7 @@
  * Cloudflare's analytics and prints "requests=N" and "percent=N" for the workflow.
  */
 const DAILY_LIMIT = 100_000;
+// The token only needs "Account Analytics: Read" (the CLOUDFLARE_ANALYTICS_TOKEN secret).
 const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account } = process.env;
 if (!token || !account) throw new Error("CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are needed.");
 
