@@ -11,6 +11,7 @@ import {
 } from "../games";
 import { art, isCompleted, TILE_ART_WIDTH, type Title } from "../xbox/titles";
 import {
+  CheckDropdown,
   Completed,
   formatMonth,
   Gamerscore,
@@ -48,29 +49,14 @@ function FilterDropdown({
       : ticked.length === 1
         ? options.find(([value]) => value === ticked[0])?.[1]
         : `${ticked.length} ${noun}`;
-  const toggle = (value: string, on: boolean) =>
-    onChange(options.map(([v]) => v).filter((v) => (v === value ? on : ticked.includes(v))));
   return (
-    <details class="menu dropdown" data-menu>
-      <summary class="dropdown-button">
-        <span class="visually-hidden">{label}: </span>
-        <span>{summary}</span>
-      </summary>
-      <fieldset class="menu-items dropdown-items">
-        <legend class="visually-hidden">{label}</legend>
-        {options.map(([value, text]) => (
-          <label class="menu-item dropdown-option" key={value}>
-            <input
-              type="checkbox"
-              value={value}
-              checked={ticked.includes(value)}
-              onChange={(event) => toggle(value, event.currentTarget.checked)}
-            />
-            {text}
-          </label>
-        ))}
-      </fieldset>
-    </details>
+    <CheckDropdown
+      label={label}
+      summary={summary ?? allText}
+      options={options}
+      ticked={ticked}
+      onChange={onChange}
+    />
   );
 }
 

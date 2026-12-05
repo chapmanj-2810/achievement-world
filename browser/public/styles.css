@@ -165,6 +165,11 @@ input[type="search"], select {
 .dropdown-items { left: 0; right: auto; margin: 0; min-width: 100%; }
 .dropdown-option { display: flex; align-items: center; gap: 0.6rem; }
 .dropdown-option input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); }
+/* Floated, so it sits inside the menu like the options rather than on its border. */
+.dropdown-heading { float: left; width: 100%; padding: 0.3rem 0.65rem 0.2rem; font-size: 0.8rem; color: var(--ink-2); white-space: nowrap; }
+.dropdown-heading + * { clear: both; }
+/* At the right-hand end of the list's controls, so it opens leftwards. */
+.list-controls-right .dropdown-items { left: auto; right: 0; }
 
 /* KPI row */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 1rem; margin-bottom: 2rem; }
@@ -711,7 +716,7 @@ img.is-missing { visibility: hidden; }
   .filters .dropdown, .filters .select { flex: 1 1 auto; }
   /* The sort keeps its full width; the tag filter (if shown) takes what's left, or wraps. */
   .list-controls-right { flex: 1 1 100%; }
-  .list-controls-right .select { flex: 1 0 auto; }
+  .list-controls-right .select, .list-controls-right .dropdown { flex: 1 0 auto; }
   .selection-bar { bottom: 0.5rem; padding: 0.6rem; }
   .selection-tags { order: 3; flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .selection-tags button { justify-content: center; padding-inline: 0.4rem; white-space: nowrap; }

@@ -173,7 +173,7 @@ test("on a phone, a long description is cut short and a long list has a way back
 test("tagging achievements, and filtering by your tags", async ({ page }) => {
   const errors = collectErrors(page);
   await openGame(page, "Halo Infinite");
-  const filter = page.getByRole("combobox", { name: "Filter by your tags" });
+  const filter = page.locator(".list-controls .dropdown");
   await expect(filter).toHaveCount(0); // nothing tagged yet
 
   // Locked achievements can be tagged too: they're the ones you still need to plan for.
@@ -193,14 +193,19 @@ test("tagging achievements, and filtering by your tags", async ({ page }) => {
   await expect(page.getByText("Learn who you really are.")).toBeHidden();
   await page.keyboard.press("Escape");
 
-  await filter.selectOption("missable");
-  expect(await rowNames(page)).toEqual(["Collector"]);
-  // Offline co-op still works with the servers switched off, so it stays in.
-  await filter.selectOption("not-multiplayer");
+  // Everything shows to start with; untick a tag to hide achievements that have it.
+  await expect(filter.locator("summary")).toHaveText("Filter by your tags: All tags");
+  await filter.locator("summary").click();
+  await expect(filter.getByRole("checkbox")).toHaveCount(3); // Missable is for planning
+  await filter.getByRole("checkbox", { name: "Multiplayer" }).uncheck();
   expect(await rowNames(page)).toEqual(["Legendary", "First Steps", "Secret achievement"]);
+  await expect(filter.locator("summary")).toContainText("Hiding Multiplayer");
+  await expect(page.locator(".list-summary")).toContainText("3 achievements, hiding Multiplayer");
+  await filter.getByRole("checkbox", { name: "Offline Co-op" }).uncheck();
+  expect(await rowNames(page)).toEqual(["Legendary", "First Steps"]);
+  await expect(filter.locator("summary")).toContainText("Hiding 2 tags");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Locked", exact: true }).click();
-  expect(await rowNames(page)).toEqual(["Secret achievement"]);
-  await filter.selectOption("dlc");
   await expect(page.getByText("No achievements match.")).toBeVisible();
 
   // Kept on this device.

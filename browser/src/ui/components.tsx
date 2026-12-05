@@ -280,6 +280,52 @@ export function AchievementMenu({
   );
 }
 
+/**
+ * A dropdown of checkboxes: the button says `summary`; `onChange` gets what's ticked, in the
+ * options' order. `heading`, if given, is shown above the options, as a reminder of what a
+ * tick means.
+ */
+export function CheckDropdown<T extends string>({
+  label,
+  summary,
+  heading,
+  options,
+  ticked,
+  onChange,
+}: {
+  label: string;
+  summary: string;
+  heading?: string;
+  options: readonly (readonly [T, string])[];
+  ticked: readonly T[];
+  onChange: (ticked: T[]) => void;
+}) {
+  const toggle = (value: T, on: boolean) =>
+    onChange(options.map(([v]) => v).filter((v) => (v === value ? on : ticked.includes(v))));
+  return (
+    <details class="menu dropdown" data-menu>
+      <summary class="dropdown-button">
+        <span class="visually-hidden">{label}: </span>
+        <span>{summary}</span>
+      </summary>
+      <fieldset class="menu-items dropdown-items">
+        <legend class={heading ? "dropdown-heading" : "visually-hidden"}>{heading ?? label}</legend>
+        {options.map(([value, text]) => (
+          <label class="menu-item dropdown-option" key={value}>
+            <input
+              type="checkbox"
+              value={value}
+              checked={ticked.includes(value)}
+              onChange={(event) => toggle(value, event.currentTarget.checked)}
+            />
+            {text}
+          </label>
+        ))}
+      </fieldset>
+    </details>
+  );
+}
+
 /** Your tags on an achievement, as ticks in its menu. They stay open, to tick more than one. */
 export function TagChoices({
   tags,
