@@ -31,13 +31,14 @@ jobs:
           sparse-checkout: .github/scripts
       - name: Ask Cloudflare how much has been used today
         id: usage
+        shell: bash # stops on a failure anywhere in the pipe, not just at its end
         run: node .github/scripts/relay-usage.mjs | tee -a "$GITHUB_OUTPUT"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Summary
         run: |
-          echo "Relay requests today (UTC): ${{ steps.usage.outputs.requests }} of 100,000 (${{ steps.usage.outputs.percent }}%)." >> "$GITHUB_STEP_SUMMARY"
+          echo "Relay requests today (UTC): ${{ steps.usage.outputs.requests }} of 100,000 (${{ steps.usage.outputs.percent }}%). Other Workers: ${{ steps.usage.outputs.workers }}." >> "$GITHUB_STEP_SUMMARY"
       - name: Open an issue (once) if it's past the warning level
         if: github.event_name != 'pull_request' && fromJSON(steps.usage.outputs.percent) >= fromJSON(env.WARN_AT_PERCENT)
         env:
