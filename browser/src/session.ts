@@ -519,7 +519,7 @@ export async function startUp({
 }: StartUp): Promise<AppState> {
   try {
     if (isSignInRedirect(query)) {
-      await library.session.microsoft.finishSignIn(query, redirectUri, sessionStorage);
+      await library.session.finishSignIn(query, redirectUri, sessionStorage);
     }
     // Your saved games show straight away, even offline; App refreshes them if they're old.
     const known = await library.session.savedXuid();

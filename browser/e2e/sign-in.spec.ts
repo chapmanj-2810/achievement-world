@@ -24,6 +24,60 @@ test("sign in, stay signed in, sign out", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("switching accounts: Microsoft asks which, and nothing of the last one shows", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  const prompts: (string | null)[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/oauth2/v2.0/authorize")) {
+      prompts.push(new URL(request.url()).searchParams.get("prompt"));
+    }
+  });
+  await fakeMicrosoftAndXbox(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Profile" })
+    .click();
+  const hall = page.locator(".hall-of-fame");
+  await hall.getByRole("button", { name: "Add an achievement" }).first().click();
+  const picker = page.getByRole("dialog", { name: "Add to hall of fame" });
+  await picker.getByRole("searchbox", { name: "Search your games" }).fill("halo");
+  await picker.getByRole("button", { name: /Halo Infinite/ }).click();
+  await picker
+    .locator(".picker-achievement", { hasText: "Legendary" })
+    .getByRole("button", { name: "Add to hall of fame" })
+    .click();
+  await picker.getByRole("button", { name: "Close" }).click();
+  await expect(hall.locator(".ach-card-hof h3")).toHaveText(["Legendary"]);
+
+  // Sign out, and in as someone else.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.route("https://xsts.auth.xboxlive.com/xsts/authorize", (route) =>
+    route.fulfill({
+      json: {
+        Token: "other-token",
+        NotAfter: new Date(Date.now() + 3_600_000).toISOString(),
+        DisplayClaims: { xui: [{ uhs: "other", xid: "9999", gtg: "Other" }] },
+      },
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Profile" })
+    .click();
+  await expect(hall.getByRole("button", { name: "Add an achievement" })).toHaveCount(4);
+  await expect(hall.locator(".ach-card-hof")).toHaveCount(0);
+
+  // Both times, Microsoft was asked to let you choose the account.
+  expect(prompts).toEqual(["select_account", "select_account"]);
+  expect(errors).toEqual([]);
+});
+
 test("before signing in, the page shows what the app does, and any of its buttons signs in", async ({
   page,
 }) => {

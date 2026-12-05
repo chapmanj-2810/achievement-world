@@ -412,16 +412,17 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
     [tagged, library, showToast],
   );
 
-  // Your hall of fame: loaded once you're signed in, and changed from any page.
-  const signedIn = state.kind === "signed-in";
+  // Your hall of fame: loaded once you're signed in (and again for whoever's signed in,
+  // should that change), and changed from any page.
   const xuid = state.kind === "signed-in" ? state.overview.xuid : undefined;
   useEffect(() => {
-    if (!signedIn) return;
+    if (!xuid) return;
+    setHallEntries(undefined);
     library
       .hallOfFame()
       .then((hall) => hall.entries())
       .then(setHallEntries, () => setHallEntries([]));
-  }, [signedIn, library]);
+  }, [xuid, library]);
   const hallSaves = useRef(Promise.resolve());
   const [hallSaving, setHallSaving] = useState(0); // moves still being saved
   const hallOfFame = useMemo<HallOfFameControls>(() => {

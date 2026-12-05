@@ -5,7 +5,7 @@
 import { SignInError, signInFailure, XboxAccountError } from "../errors";
 import { connected } from "../network";
 import type { Store } from "../storage";
-import type { MicrosoftAuth } from "./microsoft";
+import type { MicrosoftAuth, SessionStore } from "./microsoft";
 
 const USER_AUTH_URL = "https://user.auth.xboxlive.com/user/authenticate";
 const XSTS_URL = "https://xsts.auth.xboxlive.com/xsts/authorize";
@@ -101,6 +101,19 @@ export class XboxSession {
   async savedXuid(): Promise<string | undefined> {
     if (!(await this.microsoft.isSignedIn())) return undefined;
     return (await this.store.get<XboxCredentials>(XBOX_KEY))?.xuid;
+  }
+
+  /**
+   * Finishes signing in to Microsoft (see MicrosoftAuth), then forgets any Xbox pass kept
+   * from before: it may be another account's, which would otherwise be used until it ran out.
+   */
+  async finishSignIn(
+    query: URLSearchParams,
+    redirectUri: string,
+    session: SessionStore,
+  ): Promise<void> {
+    await this.microsoft.finishSignIn(query, redirectUri, session);
+    await this.store.delete(XBOX_KEY);
   }
 
   async signOut(): Promise<void> {
