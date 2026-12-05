@@ -330,13 +330,21 @@ input[type="search"], select {
 .badge-ultra-rare .icon { width: 1.25em; height: 1.25em; }
 .list-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 1rem; }
 .list-controls .segmented { margin-bottom: 0; }
-.list-controls-left, .list-controls-right { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.list-controls-right { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/* What's on show, and Select: an action on the list, apart from the filters above. */
+.list-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: -0.25rem 0 0.5rem; }
+.list-summary p { margin: 0; font-size: 0.9rem; }
+.list-action {
+  display: inline-flex; align-items: center; gap: 0.35em; padding: 0.35rem 0.5rem; margin-right: -0.5rem;
+  border: 0; border-radius: 8px; background: none; color: var(--accent); font-weight: 600; cursor: pointer;
+}
+.list-action:hover { background: var(--surface); }
+.list-action .icon { width: 1.15em; height: 1.15em; }
 /* Your tags on an achievement */
 .achievement-text .tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.4rem; }
 .badge-tag { font-size: 0.75rem; font-weight: 600; color: var(--ink); }
 .badge-tag-missable { border-style: dashed; }
 /* Selecting several achievements to tag at once */
-.select-button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .pick { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin: -0.5rem -0.6rem -0.5rem -0.4rem; flex-shrink: 0; cursor: pointer; }
 .pick input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--ink); cursor: pointer; }
 .achievement.is-picked { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }

@@ -10,7 +10,7 @@ import {
   tagsOf,
   withTag,
 } from "../src/tags";
-import { matchesTagFilter } from "../src/ui/GamePage";
+import { matchesTagFilter, summary } from "../src/ui/GamePage";
 
 it("switches tags on and off, keeping them in order", () => {
   let tags: Tags = {};
@@ -86,4 +86,13 @@ it("filters by tag, or to the ones you can get alone", () => {
   expect(matchesTagFilter(["missable"], "solo")).toBe(true);
   expect(matchesTagFilter(["multiplayer"], "solo")).toBe(false);
   expect(matchesTagFilter(["coop", "missable"], "solo")).toBe(false);
+});
+
+it("says what's on show", () => {
+  expect(summary(12, "all", "any")).toBe("12 achievements");
+  expect(summary(1, "locked", "any")).toBe("1 locked achievement");
+  expect(summary(2, "locked", "missable")).toBe("2 locked achievements tagged Missable");
+  expect(summary(5, "unlocked", "solo")).toBe(
+    "5 unlocked achievements not tagged Multiplayer or Co-op",
+  );
 });

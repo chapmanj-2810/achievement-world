@@ -36,6 +36,18 @@ export interface TagControls {
 
 export const NO_TAGS: TagControls = { of: () => [], toggle: () => {} };
 
+/** What's on show: "12 achievements", "2 locked achievements tagged Missable". */
+export function summary(count: number, show: Show, byTag: TagFilter): string {
+  const which = show === "all" ? "" : ` ${show}`;
+  const tagged =
+    byTag === "any"
+      ? ""
+      : byTag === "solo"
+        ? " not tagged Multiplayer or Co-op"
+        : ` tagged ${TAG_LABELS[byTag]}`;
+  return `${count}${which} ${count === 1 ? "achievement" : "achievements"}${tagged}`;
+}
+
 export function matchesTagFilter(tags: readonly Tag[], filter: TagFilter): boolean {
   if (filter === "any") return true;
   if (filter === "solo") return !tags.includes("multiplayer") && !tags.includes("coop");
@@ -672,30 +684,19 @@ export function GamePage({
       {rows && rows.length > 0 && (
         <>
           <div class="list-controls">
-            <div class="list-controls-left">
-              {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, as in the current app */}
-              <div class="segmented" role="group" aria-label="Show">
-                {(["all", "unlocked", "locked"] as const).map((value) => (
-                  <button
-                    type="button"
-                    key={value}
-                    aria-pressed={show === value}
-                    disabled={!list}
-                    onClick={() => setShow(value)}
-                  >
-                    {value[0]?.toUpperCase() + value.slice(1)}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                class="button-quiet select-button"
-                aria-pressed={picked !== undefined}
-                disabled={!list}
-                onClick={() => setPicked(picked ? undefined : new Set())}
-              >
-                Select
-              </button>
+            {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, as in the current app */}
+            <div class="segmented" role="group" aria-label="Show">
+              {(["all", "unlocked", "locked"] as const).map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={show === value}
+                  disabled={!list}
+                  onClick={() => setShow(value)}
+                >
+                  {value[0]?.toUpperCase() + value.slice(1)}
+                </button>
+              ))}
             </div>
             <div class="list-controls-right">
               <Select>
@@ -729,6 +730,27 @@ export function GamePage({
               )}
             </div>
           </div>
+          {list && (
+            <div class="list-summary">
+              <p class="muted" aria-live="polite">
+                {summary(shown.length, show, byTag)}
+              </p>
+              <button
+                type="button"
+                class="list-action"
+                onClick={() => setPicked(picked ? undefined : new Set())}
+              >
+                {picked ? (
+                  "Cancel"
+                ) : (
+                  <>
+                    <Icon name="select" />
+                    Select
+                  </>
+                )}
+              </button>
+            </div>
+          )}
           <ul class="achievement-list">
             {shown.map((a) => (
               <AchievementRow

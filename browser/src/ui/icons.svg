@@ -80,6 +80,11 @@
     <circle cx="9" cy="18" r="1.6" fill="currentColor" stroke="none"/>
     <circle cx="15" cy="18" r="1.6" fill="currentColor" stroke="none"/>
   </symbol>
+  <!-- Select: a tick in a box. -->
+  <symbol id="icon-select" viewBox="0 0 24 24">
+    <rect x="4" y="4" width="16" height="16" rx="3.5"/>
+    <path d="M8.5 12.2l2.5 2.5 4.6-5"/>
+  </symbol>
   <symbol id="icon-plus" viewBox="0 0 24 24">
     <path d="M12 5v14M5 12h14"/>
   </symbol>

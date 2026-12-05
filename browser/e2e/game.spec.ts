@@ -218,7 +218,9 @@ test("tagging many achievements at once", async ({ page }) => {
   await openGame(page, "Halo Infinite");
 
   // All the locked ones are multiplayer: four taps.
+  await expect(page.locator(".list-summary")).toContainText("4 achievements");
   await page.getByRole("button", { name: "Locked", exact: true }).click();
+  await expect(page.locator(".list-summary")).toContainText("2 locked achievements");
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = page.locator(".selection-bar");
   await expect(bar).toContainText("0 selected");
@@ -251,6 +253,11 @@ test("tagging many achievements at once", async ({ page }) => {
   await expect(bar).toContainText("0 selected");
 
   await bar.getByRole("button", { name: "Done" }).click();
+  await expect(bar).toHaveCount(0);
+  // Cancel, beside the count, leaves too.
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await expect(bar).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
   await expect(bar).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: /^Select / })).toHaveCount(0);
   await page.reload();
