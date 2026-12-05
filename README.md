@@ -4,7 +4,7 @@
 
 Track, explore, and have more fun with Xbox achievements.
 
-**[Open Achievement World](https://achievement-world.pages.dev)** on any phone or computer,
+**[Open Achievement World](https://achievementworld.app)** on any phone or computer,
 and sign in with your Microsoft account. It runs entirely in your browser: your sign-in and data are
 kept on your own device, and no server holds anyone's data.
 
@@ -88,6 +88,13 @@ site, the preview and `localhost:5173`, each registered as a redirect URI (singl
 application) on the Achievement World app registration in Microsoft Entra. Microsoft needs
 an exact match, including the slash at the end: `https://preview.achievement-world.pages.dev/`.
 
+**The address:** `achievementworld.app`, registered with Cloudflare (auto-renews yearly)
+and added to the Pages project as a custom domain. The site used to be at
+`achievement-world.pages.dev`, which still works: visitors with nothing saved there are sent
+to the new address, and anyone with tags, settings or a hall of fame saved there is asked to
+bring them across with a backup (see `browser/src/moved.ts`). Keep that address registered
+in Entra until the old address is retired.
+
 ### Layout
 
 ```
@@ -134,7 +141,7 @@ AGENTS.md            How we work on it, and lessons learned
 
 ## Privacy and legal notices
 
-The app's [About and privacy](https://achievement-world.pages.dev/about) page
+The app's [About and privacy](https://achievementworld.app/about) page
 (`browser/src/ui/AboutPage.tsx`, linked from every page's footer) is its privacy statement,
 which Microsoft's [API terms](https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use)
 require. It also carries the trademark notice from Microsoft's

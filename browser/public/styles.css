@@ -571,6 +571,8 @@ img.is-missing { visibility: hidden; }
   background: var(--page); border-bottom: 1px solid var(--border); color: var(--ink-2);
 }
 .offline-note .icon { flex-shrink: 0; }
+/* On the old address only (see src/moved.ts): text with links in it, so not a flex row. */
+.moved-note { display: block; color: var(--ink); }
 
 /* Toast: confirms hall of fame changes. */
 .toast {

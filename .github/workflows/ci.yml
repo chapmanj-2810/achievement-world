@@ -68,7 +68,7 @@ jobs:
     concurrency: deploy
     environment:
       name: production
-      url: https://achievement-world.pages.dev
+      url: https://achievementworld.app
     defaults:
       run:
         working-directory: browser
