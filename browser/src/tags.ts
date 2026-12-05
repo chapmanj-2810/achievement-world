@@ -11,12 +11,15 @@ export type Tag = (typeof TAGS)[number];
 
 export const TAG_LABELS: Record<Tag, string> = {
   multiplayer: "Multiplayer",
-  coop: "Co-op",
+  coop: "Offline Co-op",
   missable: "Missable",
   dlc: "DLC",
 };
 
 /** What each tag means, for its button's tooltip. */
+/** The tags you can hide achievements by. Missable is for planning, not for hiding. */
+export const HIDEABLE_TAGS: readonly Tag[] = ["multiplayer", "coop", "dlc"];
+
 export const TAG_MEANINGS: Record<Tag, string> = {
   multiplayer: "Needs online play",
   coop: "Needs other people playing with you, offline",

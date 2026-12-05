@@ -2,11 +2,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { OfflineError } from "../errors";
 import type { GameDetails } from "../session";
-import { TAG_LABELS, TAGS, type Tag } from "../tags";
+import { HIDEABLE_TAGS, TAG_LABELS, TAGS, type Tag } from "../tags";
 import { type Achievement, formatPercent, rarity, sortForDisplay } from "../xbox/achievements";
 import { art, playOn, type Title } from "../xbox/titles";
 import {
   AchievementMenu,
+  CheckDropdown,
   Completed,
   formatDate,
   formatNumber,
@@ -24,8 +25,6 @@ import type { HallOfFameControls } from "./ProfilePage";
 export const GAME_ART_WIDTH = 800; // px: about twice the size shown
 
 type Show = "all" | "unlocked" | "locked";
-/** "any", one tag, or "solo": none tagged Multiplayer or Co-op, so you can get them alone. */
-type TagFilter = "any" | Tag | "solo";
 
 /** Your tags, and switching them on and off (see tags.ts). */
 export interface TagControls {
@@ -36,22 +35,24 @@ export interface TagControls {
 
 export const NO_TAGS: TagControls = { of: () => [], toggle: () => {} };
 
-/** What's on show: "12 achievements", "2 locked achievements tagged Missable". */
-export function summary(count: number, show: Show, byTag: TagFilter): string {
-  const which = show === "all" ? "" : ` ${show}`;
-  const tagged =
-    byTag === "any"
-      ? ""
-      : byTag === "solo"
-        ? " not tagged Multiplayer or Co-op"
-        : ` tagged ${TAG_LABELS[byTag]}`;
-  return `${count}${which} ${count === 1 ? "achievement" : "achievements"}${tagged}`;
+/** "Multiplayer", "Multiplayer and DLC", "Multiplayer, Offline Co-op and DLC". */
+function listOf(tags: readonly Tag[]): string {
+  const labels = tags.map((tag) => TAG_LABELS[tag]);
+  return labels.length < 2
+    ? labels.join("")
+    : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
 }
 
-export function matchesTagFilter(tags: readonly Tag[], filter: TagFilter): boolean {
-  if (filter === "any") return true;
-  if (filter === "solo") return !tags.includes("multiplayer") && !tags.includes("coop");
-  return tags.includes(filter);
+/** What's on show: "12 achievements", "2 locked achievements, hiding Multiplayer and DLC". */
+export function summary(count: number, show: Show, hidden: readonly Tag[]): string {
+  const which = show === "all" ? "" : ` ${show}`;
+  const hiding = hidden.length > 0 ? `, hiding ${listOf(hidden)}` : "";
+  return `${count}${which} ${count === 1 ? "achievement" : "achievements"}${hiding}`;
+}
+
+/** Shown unless it has a tag you've chosen to hide. */
+export function matchesTagFilter(tags: readonly Tag[], hidden: readonly Tag[]): boolean {
+  return !tags.some((tag) => hidden.includes(tag));
 }
 type AchievementSort = "default" | "rarest" | "common";
 
@@ -590,7 +591,8 @@ export function GamePage({
   const [details, setDetails] = useState<GameDetails>();
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<AchievementSort>("default");
-  const [tagFilter, setTagFilter] = useState<TagFilter>("any");
+  // Tags whose achievements are hidden (see HIDEABLE_TAGS).
+  const [hiddenTags, setHiddenTags] = useState<readonly Tag[]>([]);
   // Selecting several achievements to tag at once (undefined: not selecting).
   const [picked, setPicked] = useState<ReadonlySet<string>>();
   const target = useTargetAchievement(achievements.kind === "ready" || early !== undefined);
@@ -647,12 +649,12 @@ export function GamePage({
   const partial = !list && achievements.kind === "loading" ? early : undefined;
   // The tag filter only shows once something in this game is tagged.
   const tagged = title && list?.some((a) => tags.of(title.titleId, a.id).length > 0);
-  const byTag = tagged ? tagFilter : "any";
+  const hidden = tagged ? hiddenTags : [];
   const shown = list
     ? sortAchievements(list, sort).filter(
         (a) =>
           (show === "all" || (show === "unlocked") === a.isUnlocked) &&
-          matchesTagFilter(tags.of(title.titleId, a.id), byTag),
+          matchesTagFilter(tags.of(title.titleId, a.id), hidden),
       )
     : partial
       ? sortForDisplay(partial)
@@ -712,28 +714,29 @@ export function GamePage({
                 </select>
               </Select>
               {tagged && (
-                <Select>
-                  <select
-                    aria-label="Filter by your tags"
-                    value={byTag}
-                    onChange={(event) => setTagFilter(event.currentTarget.value as TagFilter)}
-                  >
-                    <option value="any">Any tags</option>
-                    {TAGS.map((tag) => (
-                      <option value={tag} key={tag}>
-                        {TAG_LABELS[tag]}
-                      </option>
-                    ))}
-                    <option value="solo">Not multiplayer or co-op</option>
-                  </select>
-                </Select>
+                <CheckDropdown
+                  label="Filter by your tags"
+                  heading="Show achievements tagged"
+                  summary={
+                    hidden.length === 0
+                      ? "All tags"
+                      : hidden.length === 1
+                        ? `Hiding ${TAG_LABELS[hidden[0] as Tag]}`
+                        : `Hiding ${hidden.length} tags`
+                  }
+                  options={HIDEABLE_TAGS.map((tag) => [tag, TAG_LABELS[tag]] as const)}
+                  ticked={HIDEABLE_TAGS.filter((tag) => !hidden.includes(tag))}
+                  onChange={(shown) =>
+                    setHiddenTags(HIDEABLE_TAGS.filter((tag) => !shown.includes(tag)))
+                  }
+                />
               )}
             </div>
           </div>
           {/* In place (but waiting) while arriving at an achievement, so nothing moves. */}
           <div class="list-summary">
             <p class="muted" aria-live="polite">
-              {list ? summary(shown.length, show, byTag) : "\u00a0"}
+              {list ? summary(shown.length, show, hidden) : "\u00a0"}
             </p>
             <button
               type="button"
