@@ -45,6 +45,7 @@ describe("beginSignIn", () => {
       redirect_uri: REDIRECT,
       scope: "XboxLive.signin offline_access",
       code_challenge_method: "S256",
+      prompt: "select_account", // so you can switch accounts
     });
     const pending = JSON.parse(session.getItem("achievement-world:sign-in") ?? "{}");
     expect(url.searchParams.get("code_challenge")).toBe(await codeChallenge(pending.verifier));

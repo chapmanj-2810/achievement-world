@@ -13,7 +13,7 @@ import { SignInError, signInFailure } from "../errors";
 import { connected } from "../network";
 import type { Store } from "../storage";
 
-type SessionStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+export type SessionStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 interface PendingSignIn {
   verifier: string;
@@ -64,6 +64,9 @@ export async function beginSignIn(redirectUri: string, session: SessionStore): P
     code_challenge: await codeChallenge(pending.verifier),
     code_challenge_method: "S256",
     state: pending.state,
+    // Always ask which account: otherwise Microsoft quietly reuses the last one, and you
+    // can't switch accounts after signing out.
+    prompt: "select_account",
   });
   return `${AUTHORITY}/authorize?${params}`;
 }

@@ -88,6 +88,22 @@ describe("startUp", () => {
     }
   });
 
+  it("signing in as someone else doesn't keep the last account's Xbox pass", async () => {
+    const { store, start } = setUp({});
+    await store.set(XBOX_KEY, {
+      authorization: "XBL3.0 x=old;old-token",
+      xuid: "1111",
+      gamertag: "Someone else",
+      expiresAt: NOW + 3_600_000, // still good for an hour
+    });
+    const sessionStorage = fakeSessionStorage();
+    const state = new URL(await beginSignIn(`${SITE}/`, sessionStorage)).searchParams.get("state");
+    const query = new URLSearchParams({ code: "c", state: state ?? "" });
+
+    expect(overviewOf(await start(query, sessionStorage)).xuid).toBe("2535");
+    expect(await store.get(XBOX_KEY)).toMatchObject({ xuid: "2535" });
+  });
+
   it("opens with your saved games without asking Xbox", async () => {
     const { store, fetcher, start, later } = setUp({});
     await signedIn(store);
