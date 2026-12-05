@@ -21,6 +21,7 @@ const savedAt = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
 });
 
+import { atNewAddress, isOldAddress } from "../moved";
 import { GamePage, type TagControls } from "./GamePage";
 import { GamesPage } from "./GamesPage";
 import { type HallOfFameControls, ProfilePage } from "./ProfilePage";
@@ -538,6 +539,13 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
         onSignOut={signOut}
         onSignIn={state.kind === "signed-out" ? signIn : undefined}
       />
+      {isOldAddress(location.hostname) && (
+        <p class="offline-note moved-note" role="status">
+          Achievement World has moved to <a href={atNewAddress(location)}>achievementworld.app</a>.
+          To bring your tags, settings and hall of fame, make a backup in{" "}
+          <a href="/settings">Settings</a> here, then restore it there.
+        </p>
+      )}
       {offline && state.kind === "signed-in" && (
         <p class="offline-note" role="status">
           <Icon name="offline" />
