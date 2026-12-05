@@ -2,6 +2,7 @@
 import type { ComponentChildren } from "preact";
 import { useCallback, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { GameAchievement } from "../profile";
+import { TAG_LABELS, TAG_MEANINGS, TAGS, type Tag } from "../tags";
 import { formatPercent, RARITY_LABELS, type Rarity, rarity } from "../xbox/achievements";
 import { playOn, type Title } from "../xbox/titles";
 
@@ -251,16 +252,19 @@ export function MenuRow({ label, children }: { label: string; children: Componen
   );
 }
 
-/** The three-dots menu on an achievement. `children` are more items, above the add / remove. */
+/**
+ * The three-dots menu on an achievement. `children` are more items, above the hall of fame
+ * add / remove (left out without `onToggle`: only unlocked achievements can go in).
+ */
 export function AchievementMenu({
   name,
-  inHall,
+  inHall = false,
   onToggle,
   children,
 }: {
   name: string;
-  inHall: boolean;
-  onToggle: () => Promise<void>;
+  inHall?: boolean;
+  onToggle?: (() => Promise<void>) | undefined;
   children?: ComponentChildren;
 }) {
   return (
@@ -270,9 +274,49 @@ export function AchievementMenu({
       </summary>
       <div class="menu-items">
         {children}
-        <HallOfFameButton inHall={inHall} onToggle={onToggle} />
+        {onToggle && <HallOfFameButton inHall={inHall} onToggle={onToggle} />}
       </div>
     </details>
+  );
+}
+
+/** Your tags on an achievement, as ticks in its menu. They stay open, to tick more than one. */
+export function TagChoices({
+  tags,
+  onToggle,
+}: {
+  tags: readonly Tag[];
+  onToggle: (tag: Tag, on: boolean) => void;
+}) {
+  return (
+    <fieldset class="menu-tags">
+      <legend>Tags</legend>
+      {TAGS.map((tag) => (
+        <label class="menu-item menu-check" title={TAG_MEANINGS[tag]} key={tag}>
+          <input
+            type="checkbox"
+            checked={tags.includes(tag)}
+            onChange={(event) => onToggle(tag, event.currentTarget.checked)}
+          />
+          {TAG_LABELS[tag]}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Your tags on an achievement, as badges. */
+export function TagBadges({ tags }: { tags: readonly Tag[] }) {
+  if (tags.length === 0) return null;
+  return (
+    <p class="tags">
+      <span class="visually-hidden">Your tags: </span>
+      {tags.map((tag) => (
+        <span class={`badge badge-tag badge-tag-${tag}`} title={TAG_MEANINGS[tag]} key={tag}>
+          {TAG_LABELS[tag]}
+        </span>
+      ))}
+    </p>
   );
 }
 

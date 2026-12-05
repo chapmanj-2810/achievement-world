@@ -330,6 +330,11 @@ input[type="search"], select {
 .badge-ultra-rare .icon { width: 1.25em; height: 1.25em; }
 .list-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 1rem; }
 .list-controls .segmented { margin-bottom: 0; }
+.list-controls-right { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/* Your tags on an achievement */
+.achievement-text .tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.4rem; }
+.badge-tag { font-size: 0.75rem; font-weight: 600; color: var(--ink); }
+.badge-tag-missable { border-style: dashed; }
 
 /* Dashboard achievement rows: "Your rarest achievements" and the hall of fame. Each is one
    row of cards (four on a wide screen) that the arrows, or a swipe, scroll through. */
@@ -492,6 +497,12 @@ input[type="search"], select {
 .menu-icon-item:hover { background: var(--page); }
 .menu-icon-item:disabled { opacity: 0.35; cursor: default; background: none; }
 .menu-item > span, .button-quiet > span[data-when] { display: inline-flex; align-items: center; gap: 0.5em; }
+/* Your tags, as ticks at the top of an achievement's menu */
+.menu-tags { border: 0; margin: 0; padding: 0; }
+.menu-tags:not(:last-child) { border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; margin-bottom: 0.3rem; }
+.menu-tags legend { padding: 0.3rem 0.65rem 0.2rem; font-size: 0.8rem; color: var(--ink-2); }
+.menu-check { display: flex; align-items: center; gap: 0.6em; }
+.menu-check input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--ink); cursor: pointer; }
 
 /* Hall of fame picker */
 .picker {
@@ -671,12 +682,17 @@ img.is-missing { visibility: hidden; }
   .gamertag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .profile { margin-right: 0.25rem; }
   .filters .dropdown, .filters .select { flex: 1 1 auto; }
+  /* The sort keeps its full width; the tag filter (if shown) takes what's left, or wraps. */
+  .list-controls-right { flex: 1 1 100%; }
+  .list-controls-right .select { flex: 1 0 auto; }
+  .list-controls-right .select + .select { flex: 1 1 9rem; min-width: 9rem; }
+  .list-controls-right select { width: 100%; }
   .achievement { flex-wrap: wrap; }
   .achievement-meta { flex-direction: row; gap: 0.75rem; width: 100%; justify-content: space-between; }
   /* The menu sits in the corner, as on hall of fame cards, rather than on a row of its own. */
-  .achievement:has(> .menu) { position: relative; }
-  .achievement > .menu { position: absolute; top: 0.4rem; right: 0.4rem; }
-  .achievement:has(> .menu) .achievement-text { padding-right: 2rem; }
+  .achievement:has(> .menu, > .menu-holder) { position: relative; }
+  .achievement > .menu, .achievement > .menu-holder { position: absolute; top: 0.4rem; right: 0.4rem; }
+  .achievement:has(> .menu, > .menu-holder) .achievement-text { padding-right: 2rem; }
   /* A long description would fill the screen: show four lines, with "Show more". */
   .game-description.is-clamped {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden;

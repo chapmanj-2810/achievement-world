@@ -11,17 +11,19 @@ kept on your own device, and no server holds anyone's data.
 ## Using it
 
 - **Games** (the start page): every game you've played, with search, filters and sorting.
-  Open a game for its achievements, rarity, description and banner art.
+  Open a game for its achievements, rarity, description and banner art. Tag achievements
+  **Multiplayer**, **Co-op** or **Missable** from their ⋯ menu (Xbox doesn't say which they
+  are), then filter a game's list by your tags, or to the ones you can get on your own.
 - **Profile** (or click your gamertag): your stats, your latest unlocks, your rarest
   achievements, your hall of fame (the achievements you're proudest of), and a chart of your
   progress over time (the past month, year, 5 years or all time).
 - **Settings:** always show secret achievements (otherwise a locked secret is hidden until
   you click it), and when you got your first Xbox (for the progress chart).
 
-Settings and the hall of fame are kept on each device, separately for each Xbox account,
-and kept when you sign out. **Download a backup** in Settings saves them to a file, and
-**Restore from a backup** brings them back (settings replaced, hall of fame added to), on
-the same device or another. It also reads backups made by the old Python app.
+Settings, tags and the hall of fame are kept on each device (the hall of fame separately for
+each Xbox account), and kept when you sign out. **Download a backup** in Settings saves them
+to a file, and **Restore from a backup** brings them back (settings replaced, hall of fame and
+tags added to), on the same device or another. It also reads backups made by the old Python app.
 
 Your games are kept on the device, so the app opens instantly; a copy over five minutes old
 is shown while a new one loads, and **Refresh** fetches one straight away. Each game's
@@ -98,7 +100,8 @@ browser/
   src/profile.ts     Profile stats, rarest achievements, and the hall of fame
   src/timeline.ts    Your progress over time, including unlocks Xbox has no date for
   src/settings.ts    Your settings, kept on the device
-  src/backup.ts      Backup files of your settings and hall of fame
+  src/tags.ts        Your achievement tags (Multiplayer, Co-op, Missable), kept on the device
+  src/backup.ts      Backup files of your settings, hall of fame and tags
   src/ui/            Screens (Preact), and the icons (icons.svg, built into the page)
   functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox,
                      and to Microsoft Store and Steam searches (public JSON only)

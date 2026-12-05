@@ -19,6 +19,7 @@ import {
 } from "./profile";
 import { loadSettings, parseMonth, type Settings, saveSettings } from "./settings";
 import type { Store } from "./storage";
+import { loadTags, mergeTags, saveTags, type Tags } from "./tags";
 import {
   buildTimeline,
   buildTimelineSince,
@@ -84,6 +85,8 @@ export interface Restored {
   hallOfFame: GameAchievement[];
   added: number; // hall of fame entries added (the rest were already in)
   left: number; // left out because the hall of fame was full
+  tags: Tags;
+  tagged: number; // achievements that gained a tag
 }
 
 /** Your profile and games, as saved on this device. */
@@ -288,16 +291,33 @@ export class Library {
     return saveSettings(this.store, settings);
   }
 
-  /** Your settings and hall of fame, to save as a file. */
+  /** Your achievement tags. Like your settings, they're this device's. */
+  tags(): Promise<Tags> {
+    return loadTags(this.store);
+  }
+
+  saveTags(tags: Tags): Promise<Tags> {
+    return saveTags(this.store, tags);
+  }
+
+  /** Your settings, hall of fame and tags, to save as a file. */
   async backup(): Promise<Backup> {
     const xuid = await this.xuid();
     const gamertag = (await this.saved(xuid))?.profile.gamertag ?? "";
     const hall = new HallOfFame(this.store, xuid);
-    return makeBackup(xuid, gamertag, await this.settings(), await hall.entries(), this.now());
+    return makeBackup(
+      xuid,
+      gamertag,
+      await this.settings(),
+      await hall.entries(),
+      await this.tags(),
+      this.now(),
+    );
   }
 
   /**
-   * Restores a backup: its settings replace yours, and its hall of fame is added to yours.
+   * Restores a backup: its settings replace yours, and its hall of fame and tags are added to
+   * yours.
    * A hall of fame belongs to one Xbox account, so a backup only restores to that account.
    */
   async restore(backup: Backup): Promise<Restored> {
@@ -312,7 +332,9 @@ export class Library {
     const { entries, added, left } = await new HallOfFame(this.store, xuid).restore(
       backup.hallOfFame,
     );
-    return { settings, hallOfFame: entries, added, left };
+    const merged = mergeTags(await this.tags(), backup.tags);
+    const tags = merged.added ? await this.saveTags(merged.tags) : merged.tags;
+    return { settings, hallOfFame: entries, added, left, tags, tagged: merged.added };
   }
 
   /** Your hall of fame. */

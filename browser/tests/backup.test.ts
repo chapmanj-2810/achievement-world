@@ -7,6 +7,7 @@ import {
   readBackup,
 } from "../src/backup";
 import type { GameAchievement } from "../src/profile";
+import type { Tags } from "../src/tags";
 import { restoredMessage } from "../src/ui/SettingsPage";
 
 const NOW = Date.parse("2026-12-04T09:30:00Z");
@@ -26,9 +27,10 @@ const ENTRY: GameAchievement = {
   },
 };
 const SETTINGS = { alwaysShowSecrets: true, firstXbox: "2007-10" };
+const TAGS: Tags = { "11": { "1": ["multiplayer"], "2": ["coop", "missable"] } };
 
 it("reads back what it writes", () => {
-  const backup = makeBackup("2535", "Tester", SETTINGS, [ENTRY], NOW);
+  const backup = makeBackup("2535", "Tester", SETTINGS, [ENTRY], TAGS, NOW);
   expect(readBackup(JSON.stringify(backup))).toEqual({ backup, skipped: 0 });
   expect(backup.exportedAt).toBe("2026-12-04T09:30:00.000Z");
 });
@@ -61,6 +63,7 @@ it("reads the retired Python app's backups", () => {
   const { backup, skipped } = readBackup(JSON.stringify(fromCurrentApp));
   expect(skipped).toBe(0);
   expect(backup.settings).toEqual({ alwaysShowSecrets: false, firstXbox: "2007-10" });
+  expect(backup.tags).toEqual({}); // from before tags
   expect(backup.hallOfFame[1]?.achievement).toEqual({
     id: "2",
     name: "Rookie",
@@ -75,7 +78,7 @@ it("reads the retired Python app's backups", () => {
 });
 
 describe("a file that isn't a good backup", () => {
-  const backup = makeBackup("2535", "Tester", SETTINGS, [ENTRY], NOW);
+  const backup = makeBackup("2535", "Tester", SETTINGS, [ENTRY], TAGS, NOW);
 
   it("is turned away, plainly", () => {
     for (const text of ["not json", "[]", "null", '{"format":"something-else","xuid":"1"}'])
@@ -91,8 +94,10 @@ describe("a file that isn't a good backup", () => {
       ...backup,
       settings: { alwaysShowSecrets: "yes" },
       hallOfFame: [ENTRY, { titleId: 11 }, null, "nonsense"],
+      tags: { "11": { "1": ["multiplayer", "speedrun", 7], "2": "coop", "3": [] }, "12": null },
     };
     const { backup: read, skipped } = readBackup(JSON.stringify(mangled));
+    expect(read.tags).toEqual({ "11": { "1": ["multiplayer"] } });
     expect(read.hallOfFame).toEqual([ENTRY]);
     expect(skipped).toBe(3);
     expect(read.settings).toEqual({ alwaysShowSecrets: false, firstXbox: "" });
@@ -134,11 +139,13 @@ it("names the file after you and the day", () => {
 });
 
 it("says what restoring did", () => {
-  const restored = (added: number, left = 0) => ({
+  const restored = (added: number, left = 0, tagged = 0) => ({
     settings: SETTINGS,
     hallOfFame: [],
     added,
     left,
+    tags: {},
+    tagged,
   });
   expect(restoredMessage(restored(8), 8, 0)).toBe(
     "Restored your settings and added 8 achievements to your hall of fame.",
@@ -147,6 +154,9 @@ it("says what restoring did", () => {
     "Restored your settings. Your hall of fame already had everything in the backup.",
   );
   expect(restoredMessage(restored(0), 0, 0)).toBe("Restored your settings.");
+  expect(restoredMessage(restored(0, 0, 3), 0, 0)).toBe(
+    "Restored your settings. Added tags to 3 achievements.",
+  );
   expect(restoredMessage(restored(1, 2), 3, 1)).toBe(
     "Restored your settings and added 1 achievement to your hall of fame. 2 achievements didn't fit: your hall of fame is full. 1 achievement in the file couldn't be read, so was left out.",
   );

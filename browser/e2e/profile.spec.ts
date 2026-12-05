@@ -131,10 +131,12 @@ test("adding to the hall of fame, and removing from a game's page", async ({ pag
   await first.getByLabel("More options for First Steps").click();
   await first.getByRole("button", { name: "Add to hall of fame" }).click();
   await expect(first.locator(".badge-hall-of-fame")).toBeVisible();
-  // Locked achievements can't go in.
-  await expect(
-    page.locator(".achievement", { hasText: "Collector" }).getByLabel(/More options/),
-  ).toHaveCount(0);
+  // Locked achievements can't go in (their menu only has your tags).
+  const collector = page.locator(".achievement", { hasText: "Collector" });
+  await collector.getByLabel("More options for Collector").click();
+  await expect(collector.getByRole("checkbox", { name: "Missable" })).toBeVisible();
+  await expect(collector.getByRole("button", { name: /hall of fame/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await page.getByRole("link", { name: "Profile" }).first().click();
   await expect(hallOfFame(page).locator(".ach-card-hof h3")).toHaveText(["First Steps"]);
