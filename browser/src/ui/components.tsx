@@ -82,9 +82,19 @@ export function Completed() {
   );
 }
 
-/** Our own emblem (a star in a laurel), in the spirit of Xbox's Mythic styling. */
+/** Our own Mythic emblem: a faceted star, in the spirit of Xbox's Mythic styling. */
 export function MythicEmblem({ className = "mythic-emblem" }: { className?: string }) {
   return <img class={className} src="/mythic.svg" alt="Mythic" width={64} height={64} />;
+}
+
+/** On a Mythic game's cover: laurels round the bottom corners, and the star between them. */
+export function MythicFrame() {
+  return (
+    <>
+      <img class="mythic-laurels" src="/mythic-laurels.svg" alt="" />
+      <MythicEmblem />
+    </>
+  );
 }
 
 /** A native select with our own chevron, set in from the border. */
