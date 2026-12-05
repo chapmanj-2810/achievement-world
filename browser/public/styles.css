@@ -330,6 +330,38 @@ input[type="search"], select {
 .badge-ultra-rare .icon { width: 1.25em; height: 1.25em; }
 .list-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 1rem; }
 .list-controls .segmented { margin-bottom: 0; }
+.list-controls-right { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/* What's on show, and Select: an action on the list, apart from the filters above. */
+.list-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: -0.25rem 0 0.5rem; }
+.list-summary p { margin: 0; font-size: 0.9rem; }
+.list-action {
+  display: inline-flex; align-items: center; gap: 0.35em; padding: 0.35rem 0.5rem; margin-right: -0.5rem;
+  border: 0; border-radius: 8px; background: none; color: var(--accent); font-weight: 600; cursor: pointer;
+}
+.list-action:hover:not(:disabled) { background: var(--surface); }
+.list-action:disabled { color: var(--ink-2); opacity: 0.6; cursor: default; }
+.list-action .icon { width: 1.15em; height: 1.15em; }
+/* Your tags on an achievement */
+.achievement-text .tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.4rem; }
+.badge-tag { font-size: 0.75rem; font-weight: 600; color: var(--ink); }
+.badge-tag-missable { border-style: dashed; }
+/* Selecting several achievements to tag at once */
+.pick { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin: -0.5rem -0.6rem -0.5rem -0.4rem; flex-shrink: 0; cursor: pointer; }
+.pick input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--ink); cursor: pointer; }
+.achievement.is-picked { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.selection-bar {
+  position: sticky; bottom: 0.75rem; z-index: 6; margin-top: 1rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.6rem 0.75rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.selection-count { display: flex; align-items: baseline; gap: 0.75rem; font-weight: 600; white-space: nowrap; }
+.selection-count .text-button { font-weight: 400; }
+.selection-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; flex: 1; }
+.selection-tags button { display: inline-flex; align-items: center; gap: 0.35em; font-size: 0.9rem; padding: 0.35rem 0.7rem; }
+.selection-tags button:disabled { opacity: 0.45; cursor: default; border-color: var(--border); }
+.selection-tags button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.selection-done { margin-left: auto; }
 
 /* Dashboard achievement rows: "Your rarest achievements" and the hall of fame. Each is one
    row of cards (four on a wide screen) that the arrows, or a swipe, scroll through. */
@@ -492,6 +524,12 @@ input[type="search"], select {
 .menu-icon-item:hover { background: var(--page); }
 .menu-icon-item:disabled { opacity: 0.35; cursor: default; background: none; }
 .menu-item > span, .button-quiet > span[data-when] { display: inline-flex; align-items: center; gap: 0.5em; }
+/* Your tags, as ticks at the top of an achievement's menu */
+.menu-tags { border: 0; margin: 0; padding: 0; }
+.menu-tags:not(:last-child) { border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; margin-bottom: 0.3rem; }
+.menu-tags legend { padding: 0.3rem 0.65rem 0.2rem; font-size: 0.8rem; color: var(--ink-2); }
+.menu-check { display: flex; align-items: center; gap: 0.6em; }
+.menu-check input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--ink); cursor: pointer; }
 
 /* Hall of fame picker */
 .picker {
@@ -671,12 +709,20 @@ img.is-missing { visibility: hidden; }
   .gamertag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .profile { margin-right: 0.25rem; }
   .filters .dropdown, .filters .select { flex: 1 1 auto; }
+  /* The sort keeps its full width; the tag filter (if shown) takes what's left, or wraps. */
+  .list-controls-right { flex: 1 1 100%; }
+  .list-controls-right .select { flex: 1 0 auto; }
+  .list-controls-right .select + .select { flex: 1 1 9rem; min-width: 9rem; }
+  .selection-bar { bottom: 0.5rem; padding: 0.6rem; }
+  .selection-tags { order: 3; flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .selection-tags button { justify-content: center; padding-inline: 0.4rem; white-space: nowrap; }
+  .list-controls-right select { width: 100%; }
   .achievement { flex-wrap: wrap; }
   .achievement-meta { flex-direction: row; gap: 0.75rem; width: 100%; justify-content: space-between; }
   /* The menu sits in the corner, as on hall of fame cards, rather than on a row of its own. */
-  .achievement:has(> .menu) { position: relative; }
-  .achievement > .menu { position: absolute; top: 0.4rem; right: 0.4rem; }
-  .achievement:has(> .menu) .achievement-text { padding-right: 2rem; }
+  .achievement:has(> .menu, > .menu-holder) { position: relative; }
+  .achievement > .menu, .achievement > .menu-holder { position: absolute; top: 0.4rem; right: 0.4rem; }
+  .achievement:has(> .menu, > .menu-holder) .achievement-text { padding-right: 2rem; }
   /* A long description would fill the screen: show four lines, with "Show more". */
   .game-description.is-clamped {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden;

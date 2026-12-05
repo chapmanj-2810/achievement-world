@@ -7,6 +7,7 @@ import { type GameFilters, NO_FILTERS } from "../games";
 import { type GameAchievement, noteOrder } from "../profile";
 import { type AppState, EXPIRED_MESSAGE, explain, type Library, type Overview } from "../session";
 import { DEFAULT_SETTINGS, type Settings } from "../settings";
+import { type Tags, tagsOf, withTag } from "../tags";
 import type { Achievement } from "../xbox/achievements";
 import type { Profile } from "../xbox/api";
 import type { Title } from "../xbox/titles";
@@ -20,7 +21,7 @@ const savedAt = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
 });
 
-import { GamePage } from "./GamePage";
+import { GamePage, type TagControls } from "./GamePage";
 import { GamesPage } from "./GamesPage";
 import { type HallOfFameControls, ProfilePage } from "./ProfilePage";
 import { SettingsPage } from "./SettingsPage";
@@ -218,6 +219,7 @@ function Page({
   filters,
   onFilters,
   hallOfFame,
+  tags,
   settings,
   onSaveSettings,
   onRestore,
@@ -228,6 +230,7 @@ function Page({
   filters: GameFilters;
   onFilters: (filters: GameFilters) => void;
   hallOfFame: HallOfFameControls;
+  tags: TagControls;
   settings: Settings;
   onSaveSettings: (settings: Settings) => Promise<void>;
   onRestore: SettingsPageProps["onRestore"];
@@ -265,6 +268,7 @@ function Page({
         loadKeptUnlocked={loadKeptUnlocked}
         loadDetails={loadDetails}
         hallOfFame={hallOfFame}
+        tags={tags}
         showSecrets={settings.alwaysShowSecrets}
       />
     );
@@ -301,6 +305,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
   const [filters, setFilters] = useState<GameFilters>(NO_FILTERS);
   const [hallEntries, setHallEntries] = useState<GameAchievement[]>();
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [tagged, setTagged] = useState<Tags>({});
   const path = usePath();
   const [offline, wentOffline] = useOffline();
   useMenusClose();
@@ -372,9 +377,39 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
       const restored = await library.restore(backup);
       setSettings(restored.settings);
       setHallEntries(restored.hallOfFame);
+      setTagged(restored.tags);
       return restored;
     },
     [library],
+  );
+
+  // Your tags: this device's, like your settings. Each change shows at once and is saved
+  // behind it, one save after another so quick changes can't overwrite each other.
+  useEffect(() => {
+    library.tags().then(setTagged, () => {});
+  }, [library]);
+  const tagSaves = useRef(Promise.resolve());
+  const tags = useMemo<TagControls>(
+    () => ({
+      of: (titleId, achievementId) => tagsOf(tagged, titleId, achievementId),
+      toggle: (titleId, achievementIds, tag, on) => {
+        const updated = achievementIds.reduce(
+          (all, achievementId) => withTag(all, titleId, achievementId, tag, on),
+          tagged,
+        );
+        setTagged(updated);
+        tagSaves.current = tagSaves.current
+          .then(() => library.saveTags(updated))
+          .then(
+            () => {},
+            () => {
+              setTagged(tagged);
+              showToast("Couldn't save your tags. Try again.");
+            },
+          );
+      },
+    }),
+    [tagged, library, showToast],
   );
 
   // Your hall of fame: loaded once you're signed in, and changed from any page.
@@ -484,6 +519,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
         filters={filters}
         onFilters={setFilters}
         hallOfFame={hallOfFame}
+        tags={tags}
         settings={settings}
         onSaveSettings={saveSettings}
         onRestore={restore}

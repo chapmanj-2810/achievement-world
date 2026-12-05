@@ -34,7 +34,7 @@ export function AboutPage() {
         </p>
         <p>
           <strong>Your data stays on your device.</strong> Your sign-in, games, achievements,
-          settings and hall of fame are kept in this browser only. There are no accounts, no
+          settings, tags and hall of fame are kept in this browser only. There are no accounts, no
           database, no analytics, no ads and no cookies. Your data is only used to show it to you,
           and is never sold or shared.
         </p>
@@ -49,9 +49,9 @@ export function AboutPage() {
         </p>
         <p>
           <strong>Deleting your data:</strong> signing out deletes your sign-in, games and pictures
-          from this device. Your settings and hall of fame stay, ready for next time: to remove them
-          too, clear this site's data in your browser's settings. To withdraw Achievement World's
-          access to your Microsoft account, go to{" "}
+          from this device. Your settings, tags and hall of fame stay, ready for next time: to
+          remove them too, clear this site's data in your browser's settings. To withdraw
+          Achievement World's access to your Microsoft account, go to{" "}
           <a href="https://account.live.com/consent/Manage">Microsoft's apps and services page</a>.
         </p>
         <p>
@@ -75,7 +75,7 @@ export function AboutPage() {
           on <a href={REPO}>GitHub</a>. Fonts: Space Grotesk and Manrope, under the SIL Open Font
           License.
         </p>
-        <p class="muted">Last updated 4 December 2026.</p>
+        <p class="muted">Last updated 5 December 2026.</p>
       </article>
     </>
   );

@@ -1,10 +1,11 @@
 /**
- * A backup file of your settings and hall of fame. They're kept only on each device, so a
+ * A backup file of your settings, hall of fame and achievement tags. They're kept only on each device, so a
  * backup keeps them safe if the browser's data is cleared, and moves them to another device.
  * The retired Python app wrote the same file (its `export-backup` command), to move across.
  */
 import type { GameAchievement } from "./profile";
 import { cleanSettings, type Settings } from "./settings";
+import { cleanTags, type Tags } from "./tags";
 import type { Achievement } from "./xbox/achievements";
 
 export const BACKUP_FORMAT = "achievement-world-backup";
@@ -18,6 +19,9 @@ export interface Backup {
   gamertag: string;
   settings: Settings;
   hallOfFame: GameAchievement[];
+  /** Added later, without a new version: older backups have none, and older versions of the
+   * app ignore them. */
+  tags: Tags;
 }
 
 /** Something wrong with a backup file, said plainly. */
@@ -30,6 +34,7 @@ export function makeBackup(
   gamertag: string,
   settings: Settings,
   hallOfFame: GameAchievement[],
+  tags: Tags,
   now: number,
 ): Backup {
   return {
@@ -40,6 +45,7 @@ export function makeBackup(
     gamertag,
     settings,
     hallOfFame,
+    tags,
   };
 }
 
@@ -76,6 +82,7 @@ export function readBackup(text: string): { backup: Backup; skipped: number } {
       gamertag: typeof data.gamertag === "string" ? data.gamertag : "",
       settings: cleanSettings(data.settings),
       hallOfFame,
+      tags: cleanTags(data.tags),
     },
     skipped: given.length - hallOfFame.length,
   };

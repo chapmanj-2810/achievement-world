@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { OfflineError } from "../errors";
 import type { GameDetails } from "../session";
+import { TAG_LABELS, TAGS, type Tag } from "../tags";
 import { type Achievement, formatPercent, rarity, sortForDisplay } from "../xbox/achievements";
 import { art, playOn, type Title } from "../xbox/titles";
 import {
@@ -15,12 +16,43 @@ import {
   MythicEmblem,
   RarityBadge,
   Select,
+  TagBadges,
+  TagChoices,
 } from "./components";
 import type { HallOfFameControls } from "./ProfilePage";
 
 export const GAME_ART_WIDTH = 800; // px: about twice the size shown
 
 type Show = "all" | "unlocked" | "locked";
+/** "any", one tag, or "solo": none tagged Multiplayer or Co-op, so you can get them alone. */
+type TagFilter = "any" | Tag | "solo";
+
+/** Your tags, and switching them on and off (see tags.ts). */
+export interface TagControls {
+  of: (titleId: string, achievementId: string) => Tag[];
+  /** Switches a tag on or off for one or more of a game's achievements at once. */
+  toggle: (titleId: string, achievementIds: readonly string[], tag: Tag, on: boolean) => void;
+}
+
+export const NO_TAGS: TagControls = { of: () => [], toggle: () => {} };
+
+/** What's on show: "12 achievements", "2 locked achievements tagged Missable". */
+export function summary(count: number, show: Show, byTag: TagFilter): string {
+  const which = show === "all" ? "" : ` ${show}`;
+  const tagged =
+    byTag === "any"
+      ? ""
+      : byTag === "solo"
+        ? " not tagged Multiplayer or Co-op"
+        : ` tagged ${TAG_LABELS[byTag]}`;
+  return `${count}${which} ${count === 1 ? "achievement" : "achievements"}${tagged}`;
+}
+
+export function matchesTagFilter(tags: readonly Tag[], filter: TagFilter): boolean {
+  if (filter === "any") return true;
+  if (filter === "solo") return !tags.includes("multiplayer") && !tags.includes("coop");
+  return tags.includes(filter);
+}
 type AchievementSort = "default" | "rarest" | "common";
 
 /** Recently unlocked (the default), or by how many gamers unlocked each; those without go last. */
@@ -88,8 +120,80 @@ function Status({ achievement }: { achievement: Achievement }) {
   );
 }
 
+/** While selecting several achievements to tag at once: whether this one is picked. */
+interface Picking {
+  picked: boolean;
+  onPick: (picked: boolean) => void;
+}
+
+function PickBox({ name, picking }: { name: string; picking: Picking }) {
+  return (
+    // Clicks here aren't clicks on the row (which reveals a secret).
+    // biome-ignore lint/a11y/useKeyWithClickEvents: only stops the row's click
+    <label class="pick" onClick={(event) => event.stopPropagation()}>
+      <input
+        type="checkbox"
+        checked={picking.picked}
+        onChange={(event) => picking.onPick(event.currentTarget.checked)}
+      />
+      <span class="visually-hidden">Select {name}</span>
+    </label>
+  );
+}
+
+/** The three-dots menu: your tags, and (once unlocked) the hall of fame. */
+function RowMenu({
+  title,
+  achievement,
+  hallOfFame,
+  tags,
+}: {
+  title: Title;
+  achievement: Achievement;
+  hallOfFame: HallOfFameControls;
+  tags: TagControls;
+}) {
+  const inHall = hallOfFame.has(title.titleId, achievement.id);
+  return (
+    <AchievementMenu
+      name={
+        achievement.isSecret && !achievement.isUnlocked
+          ? "this secret achievement"
+          : achievement.name
+      }
+      inHall={inHall}
+      // Only unlocked achievements can go in the hall of fame.
+      onToggle={
+        achievement.isUnlocked
+          ? () =>
+              inHall
+                ? hallOfFame.remove(title.titleId, achievement.id)
+                : hallOfFame.add(title, achievement)
+          : undefined
+      }
+    >
+      <TagChoices
+        tags={tags.of(title.titleId, achievement.id)}
+        onToggle={(tag, on) => tags.toggle(title.titleId, [achievement.id], tag, on)}
+      />
+    </AchievementMenu>
+  );
+}
+
 /** A locked secret: spoiler-free until clicked. Rarity isn't a spoiler, so it always shows. */
-function SecretRow({ achievement }: { achievement: Achievement }) {
+function SecretRow({
+  title,
+  achievement,
+  hallOfFame,
+  tags,
+  picking,
+}: {
+  title: Title;
+  achievement: Achievement;
+  hallOfFame: HallOfFameControls;
+  tags: TagControls;
+  picking: Picking | undefined;
+}) {
   const [revealed, setRevealed] = useState(false);
   const toggle = () => setRevealed(!revealed);
   return (
@@ -98,11 +202,14 @@ function SecretRow({ achievement }: { achievement: Achievement }) {
     // biome-ignore lint/a11y/useKeyWithClickEvents: the Reveal button is the keyboard route
     <li
       id={`achievement-${achievement.id}`}
-      class={`achievement is-locked is-hidden-secret${revealed ? " is-revealed" : ""}`}
+      class={`achievement is-locked is-hidden-secret${revealed ? " is-revealed" : ""}${picking?.picked ? " is-picked" : ""}`}
       onClick={() => {
         if (!window.getSelection()?.toString()) toggle();
       }}
     >
+      {picking && (
+        <PickBox name={revealed ? achievement.name : "this secret achievement"} picking={picking} />
+      )}
       {revealed ? (
         <AchievementIcon url={achievement.iconUrl} lazy={false} />
       ) : (
@@ -125,6 +232,7 @@ function SecretRow({ achievement }: { achievement: Achievement }) {
           </div>
         )}
         <RarityLine achievement={achievement} />
+        <TagBadges tags={tags.of(title.titleId, achievement.id)} />
       </div>
       <button
         class="button-quiet secret-toggle"
@@ -142,6 +250,12 @@ function SecretRow({ achievement }: { achievement: Achievement }) {
         </span>
       </button>
       <Status achievement={achievement} />
+      {/* Clicks in the menu aren't clicks on the row. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only stops the row's click */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above */}
+      <div class="menu-holder" onClick={(event) => event.stopPropagation()}>
+        <RowMenu title={title} achievement={achievement} hallOfFame={hallOfFame} tags={tags} />
+      </div>
     </li>
   );
 }
@@ -150,23 +264,36 @@ function AchievementRow({
   title,
   achievement,
   hallOfFame,
+  tags,
+  picking,
   isTarget,
   showSecrets,
 }: {
   title: Title;
   achievement: Achievement;
   hallOfFame: HallOfFameControls;
+  tags: TagControls;
+  picking: Picking | undefined;
   isTarget: boolean;
   showSecrets: boolean; // your setting: locked secrets show like the rest
 }) {
   if (achievement.isSecret && !achievement.isUnlocked && !showSecrets)
-    return <SecretRow achievement={achievement} />;
+    return (
+      <SecretRow
+        title={title}
+        achievement={achievement}
+        hallOfFame={hallOfFame}
+        tags={tags}
+        picking={picking}
+      />
+    );
   const inHall = hallOfFame.has(title.titleId, achievement.id);
   return (
     <li
       id={`achievement-${achievement.id}`}
-      class={`achievement${achievement.isUnlocked ? "" : " is-locked"}${isTarget ? " is-target" : ""}`}
+      class={`achievement${achievement.isUnlocked ? "" : " is-locked"}${isTarget ? " is-target" : ""}${picking?.picked ? " is-picked" : ""}`}
     >
+      {picking && <PickBox name={achievement.name} picking={picking} />}
       <AchievementIcon url={achievement.iconUrl} />
       <div class="achievement-text">
         <h3>
@@ -186,21 +313,73 @@ function AchievementRow({
         </h3>
         <p class="muted">{achievement.description}</p>
         <RarityLine achievement={achievement} />
+        <TagBadges tags={tags.of(title.titleId, achievement.id)} />
       </div>
       <Status achievement={achievement} />
-      {/* Only unlocked achievements can go in the hall of fame. */}
-      {achievement.isUnlocked && (
-        <AchievementMenu
-          name={achievement.name}
-          inHall={inHall}
-          onToggle={() =>
-            inHall
-              ? hallOfFame.remove(title.titleId, achievement.id)
-              : hallOfFame.add(title, achievement)
-          }
-        />
-      )}
+      <RowMenu title={title} achievement={achievement} hallOfFame={hallOfFame} tags={tags} />
     </li>
+  );
+}
+
+/**
+ * While selecting: how many are picked, and buttons to tag them all at once. A tag every
+ * picked achievement already has shows ticked, and takes it off them all.
+ */
+function SelectionBar({
+  picked,
+  shown,
+  tagsOfPicked,
+  onAll,
+  onNone,
+  onTag,
+  onDone,
+}: {
+  picked: number;
+  shown: number;
+  tagsOfPicked: readonly (readonly Tag[])[];
+  onAll: () => void;
+  onNone: () => void;
+  onTag: (tag: Tag, on: boolean) => void;
+  onDone: () => void;
+}) {
+  return (
+    <div class="selection-bar">
+      <div class="selection-count">
+        <span aria-live="polite">{picked} selected</span>
+        {picked < shown ? (
+          <button type="button" class="text-button" onClick={onAll}>
+            Select all {shown}
+          </button>
+        ) : (
+          <button type="button" class="text-button" onClick={onNone}>
+            Clear
+          </button>
+        )}
+      </div>
+      {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, as elsewhere */}
+      <div class="selection-tags" role="group" aria-label="Tag the selected achievements">
+        {TAGS.map((tag) => {
+          const all = picked > 0 && tagsOfPicked.every((t) => t.includes(tag));
+          return (
+            <button
+              type="button"
+              key={tag}
+              class="button-quiet"
+              aria-pressed={all}
+              disabled={picked === 0}
+              title={all ? `Take ${TAG_LABELS[tag]} off these` : `Tag these ${TAG_LABELS[tag]}`}
+              onClick={() => onTag(tag, !all)}
+            >
+              <Icon name={all ? "check" : "plus"} />
+              {TAG_LABELS[tag]}
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" class="button-quiet selection-done" onClick={onDone}>
+        Done
+      </button>
+    </div>
   );
 }
 
@@ -391,6 +570,7 @@ export function GamePage({
   loadKeptUnlocked,
   loadDetails,
   hallOfFame,
+  tags = NO_TAGS,
   showSecrets = false,
 }: {
   title: Title | undefined;
@@ -399,6 +579,7 @@ export function GamePage({
   loadKeptUnlocked?: (title: Title) => Promise<Achievement[] | undefined>;
   loadDetails: (title: Title) => Promise<GameDetails>;
   hallOfFame: HallOfFameControls;
+  tags?: TagControls;
   showSecrets?: boolean;
 }) {
   const [achievements, setAchievements] = useState<Loaded<Achievement[]>>({ kind: "loading" });
@@ -409,6 +590,9 @@ export function GamePage({
   const [details, setDetails] = useState<GameDetails>();
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<AchievementSort>("default");
+  const [tagFilter, setTagFilter] = useState<TagFilter>("any");
+  // Selecting several achievements to tag at once (undefined: not selecting).
+  const [picked, setPicked] = useState<ReadonlySet<string>>();
   const target = useTargetAchievement(achievements.kind === "ready" || early !== undefined);
 
   useEffect(() => {
@@ -417,6 +601,7 @@ export function GamePage({
     setAchievements({ kind: "loading" });
     setEarly(undefined);
     setDetails(undefined);
+    setPicked(undefined);
     if (target && loadKeptUnlocked) {
       loadKeptUnlocked(title).then(
         (value) => current && value?.some((a) => a.id === target) && setEarly(value),
@@ -460,14 +645,27 @@ export function GamePage({
   // Only the early ones, until the full list is here: shown as they come, with the controls
   // waiting (but in place, so nothing moves when they're ready).
   const partial = !list && achievements.kind === "loading" ? early : undefined;
+  // The tag filter only shows once something in this game is tagged.
+  const tagged = title && list?.some((a) => tags.of(title.titleId, a.id).length > 0);
+  const byTag = tagged ? tagFilter : "any";
   const shown = list
     ? sortAchievements(list, sort).filter(
-        (a) => show === "all" || (show === "unlocked") === a.isUnlocked,
+        (a) =>
+          (show === "all" || (show === "unlocked") === a.isUnlocked) &&
+          matchesTagFilter(tags.of(title.titleId, a.id), byTag),
       )
     : partial
       ? sortForDisplay(partial)
       : [];
   const rows = list ?? partial;
+  // Only the ones on show count: changing the filters leaves the hidden ones out.
+  const pickedShown = picked && list ? shown.filter((a) => picked.has(a.id)) : [];
+  const pick = (ids: readonly string[], on: boolean) =>
+    setPicked((before) => {
+      const after = new Set(before);
+      for (const id of ids) on ? after.add(id) : after.delete(id);
+      return after;
+    });
   return (
     <>
       {back}
@@ -500,18 +698,58 @@ export function GamePage({
                 </button>
               ))}
             </div>
-            <Select>
-              <select
-                aria-label="Sort achievements"
-                disabled={!list}
-                value={sort}
-                onChange={(event) => setSort(event.currentTarget.value as AchievementSort)}
-              >
-                <option value="default">Recently unlocked</option>
-                <option value="rarest">Rarest first</option>
-                <option value="common">Most common first</option>
-              </select>
-            </Select>
+            <div class="list-controls-right">
+              <Select>
+                <select
+                  aria-label="Sort achievements"
+                  disabled={!list}
+                  value={sort}
+                  onChange={(event) => setSort(event.currentTarget.value as AchievementSort)}
+                >
+                  <option value="default">Recently unlocked</option>
+                  <option value="rarest">Rarest first</option>
+                  <option value="common">Most common first</option>
+                </select>
+              </Select>
+              {tagged && (
+                <Select>
+                  <select
+                    aria-label="Filter by your tags"
+                    value={byTag}
+                    onChange={(event) => setTagFilter(event.currentTarget.value as TagFilter)}
+                  >
+                    <option value="any">Any tags</option>
+                    {TAGS.map((tag) => (
+                      <option value={tag} key={tag}>
+                        {TAG_LABELS[tag]}
+                      </option>
+                    ))}
+                    <option value="solo">Not multiplayer or co-op</option>
+                  </select>
+                </Select>
+              )}
+            </div>
+          </div>
+          {/* In place (but waiting) while arriving at an achievement, so nothing moves. */}
+          <div class="list-summary">
+            <p class="muted" aria-live="polite">
+              {list ? summary(shown.length, show, byTag) : "\u00a0"}
+            </p>
+            <button
+              type="button"
+              class="list-action"
+              disabled={!list}
+              onClick={() => setPicked(picked ? undefined : new Set())}
+            >
+              {picked ? (
+                "Cancel"
+              ) : (
+                <>
+                  <Icon name="select" />
+                  Select
+                </>
+              )}
+            </button>
           </div>
           <ul class="achievement-list">
             {shown.map((a) => (
@@ -519,18 +757,48 @@ export function GamePage({
                 title={title}
                 achievement={a}
                 hallOfFame={hallOfFame}
+                tags={tags}
+                picking={
+                  picked && list
+                    ? { picked: picked.has(a.id), onPick: (on) => pick([a.id], on) }
+                    : undefined
+                }
                 isTarget={a.id === target}
                 showSecrets={showSecrets}
                 key={a.id}
               />
             ))}
           </ul>
+          {list && shown.length === 0 && <p class="empty">No achievements match.</p>}
           {partial && (
             <p class="muted" aria-live="polite">
               Loading the rest of the achievements…
             </p>
           )}
-          <BackToTop />
+          {picked && list && (
+            <SelectionBar
+              picked={pickedShown.length}
+              shown={shown.length}
+              tagsOfPicked={pickedShown.map((a) => tags.of(title.titleId, a.id))}
+              onAll={() =>
+                pick(
+                  shown.map((a) => a.id),
+                  true,
+                )
+              }
+              onNone={() => setPicked(new Set())}
+              onTag={(tag, on) =>
+                tags.toggle(
+                  title.titleId,
+                  pickedShown.map((a) => a.id),
+                  tag,
+                  on,
+                )
+              }
+              onDone={() => setPicked(undefined)}
+            />
+          )}
+          {!picked && <BackToTop />}
         </>
       )}
     </>

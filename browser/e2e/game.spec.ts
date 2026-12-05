@@ -169,3 +169,100 @@ test("on a phone, a long description is cut short and a long list has a way back
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await expect(backToTop).toBeHidden();
 });
+
+test("tagging achievements, and filtering by your tags", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openGame(page, "Halo Infinite");
+  const filter = page.getByRole("combobox", { name: "Filter by your tags" });
+  await expect(filter).toHaveCount(0); // nothing tagged yet
+
+  // Locked achievements can be tagged too: they're the ones you still need to plan for.
+  const collector = page.locator(".achievement", { hasText: "Collector" });
+  await page.getByLabel("More options for Collector").click();
+  await collector.getByRole("checkbox", { name: "Multiplayer" }).check();
+  await collector.getByRole("checkbox", { name: "Missable" }).check(); // the menu stays open
+  await expect(collector.getByRole("checkbox", { name: "DLC" })).not.toBeChecked();
+  await expect(collector.locator(".tags")).toHaveText("Your tags: MultiplayerMissable");
+  // Only unlocked achievements can go in the hall of fame.
+  await expect(collector.getByRole("button", { name: /hall of fame/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // A hidden secret can be tagged without revealing it.
+  await page.getByLabel("More options for this secret achievement").click();
+  await page.locator(".is-hidden-secret").getByRole("checkbox", { name: "Co-op" }).check();
+  await expect(page.getByText("Learn who you really are.")).toBeHidden();
+  await page.keyboard.press("Escape");
+
+  await filter.selectOption("missable");
+  expect(await rowNames(page)).toEqual(["Collector"]);
+  await filter.selectOption("solo");
+  expect(await rowNames(page)).toEqual(["Legendary", "First Steps"]);
+  await page.getByRole("button", { name: "Locked", exact: true }).click();
+  await expect(page.getByText("No achievements match.")).toBeVisible();
+
+  // Kept on this device.
+  await page.reload();
+  await expect(page.locator(".achievement", { hasText: "Collector" }).locator(".tags")).toHaveText(
+    "Your tags: MultiplayerMissable",
+  );
+  await page.getByLabel("More options for Collector").click();
+  await page.getByRole("checkbox", { name: "Multiplayer" }).uncheck();
+  await page.getByRole("checkbox", { name: "Missable" }).uncheck();
+  await expect(page.locator(".achievement", { hasText: "Collector" }).locator(".tags")).toHaveCount(
+    0,
+  );
+  expect(errors).toEqual([]);
+});
+
+test("tagging many achievements at once", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openGame(page, "Halo Infinite");
+
+  // All the locked ones are multiplayer: four taps.
+  await expect(page.locator(".list-summary")).toContainText("4 achievements");
+  await page.getByRole("button", { name: "Locked", exact: true }).click();
+  await expect(page.locator(".list-summary")).toContainText("2 locked achievements");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const bar = page.locator(".selection-bar");
+  await expect(bar).toContainText("0 selected");
+  await expect(bar.getByRole("button", { name: "Multiplayer" })).toBeDisabled();
+  await bar.getByRole("button", { name: "Select all 2" }).click();
+  await expect(bar).toContainText("2 selected");
+  await bar.getByRole("button", { name: "Multiplayer" }).click();
+  await expect(bar.getByRole("button", { name: "Multiplayer" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator(".achievement .tags")).toHaveText([
+    "Your tags: Multiplayer",
+    "Your tags: Multiplayer",
+  ]);
+  // The secret stayed hidden.
+  await expect(page.getByText("Learn who you really are.")).toBeHidden();
+
+  // Picking one by one; a tag they all have comes off them all.
+  await bar.getByRole("button", { name: "Clear" }).click();
+  await page.getByRole("checkbox", { name: "Select Collector" }).check();
+  await expect(bar).toContainText("1 selected");
+  await bar.getByRole("button", { name: "Multiplayer" }).click();
+  await expect(page.locator(".achievement", { hasText: "Collector" }).locator(".tags")).toHaveCount(
+    0,
+  );
+
+  // Changing the filter leaves hidden ones out of the count.
+  await page.getByRole("button", { name: "Unlocked", exact: true }).click();
+  await expect(bar).toContainText("0 selected");
+
+  await bar.getByRole("button", { name: "Done" }).click();
+  await expect(bar).toHaveCount(0);
+  // Cancel, beside the count, leaves too.
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await expect(bar).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: /^Select / })).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Locked", exact: true }).click();
+  await expect(page.locator(".achievement .tags")).toHaveText(["Your tags: Multiplayer"]);
+  expect(errors).toEqual([]);
+});
