@@ -14,7 +14,7 @@ import {
   HallOfFameBadge,
   Icon,
   Meter,
-  MythicEmblem,
+  MythicFrame,
   RarityBadge,
   Select,
   TagBadges,
@@ -493,7 +493,7 @@ function Hero({
       {boxArt && (
         <div class="art">
           <img class="art-image" src={boxArt} alt="" />
-          {title.isMythic && <MythicEmblem />}
+          {title.isMythic && <MythicFrame />}
         </div>
       )}
       <div class="game-hero-info">

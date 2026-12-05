@@ -17,7 +17,7 @@ import {
   Gamerscore,
   Icon,
   Meter,
-  MythicEmblem,
+  MythicFrame,
   PlatformBadge,
   Select,
 } from "./components";
@@ -74,7 +74,7 @@ export function GameCard({ title }: { title: Title }) {
               <Icon name="gamepad" />
             </div>
           )}
-          {title.isMythic && <MythicEmblem />}
+          {title.isMythic && <MythicFrame />}
         </div>
         {/* Each part has its own row, shared with the tiles beside it (see styles.css), so
             the same thing is always in the same place. Mythic shows on the art, and

@@ -248,10 +248,13 @@ input[type="search"], select {
 .empty { color: var(--ink-2); text-align: center; padding: 3rem 0; }
 
 /* Mythic: green "heroic" frame on the art, star-in-laurel emblem, plus a text label */
+/* Mythic: the star sits at the bottom of the cover, between laurels that hug its bottom
+   corners, so the cover itself stays clear (see MythicFrame). */
 .mythic-emblem {
-  position: absolute; top: 8px; right: 8px; width: 44px; height: 44px;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+  position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); width: 40px; height: 40px;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6));
 }
+.mythic-laurels { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .is-mythic .art::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   box-shadow: inset 0 0 0 3px var(--mythic), inset 0 0 18px var(--mythic-glow);
@@ -259,7 +262,7 @@ input[type="search"], select {
 .game-card.is-mythic a { border-color: var(--mythic); box-shadow: 0 0 12px var(--mythic-glow); }
 .game-card.is-mythic a:hover { border-color: var(--mythic); }
 .game-hero.is-mythic { border-color: var(--mythic); box-shadow: 0 0 16px var(--mythic-glow); }
-.game-hero .mythic-emblem { width: 40px; height: 40px; top: 6px; right: 6px; }
+.game-hero .mythic-emblem { width: 34px; height: 34px; }
 .badge-mythic { color: var(--mythic-ink); border-color: var(--mythic); font-weight: 600; }
 .tile-mythic { border-color: var(--mythic); }
 .tile-mythic .tile-value { display: flex; align-items: center; gap: 0.5rem; }
