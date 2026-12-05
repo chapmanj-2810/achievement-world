@@ -197,3 +197,28 @@ test("tiles line up, however long a game's name", async ({ page }) => {
   }
   expect(errors).toEqual([]);
 });
+
+test("a game you've tagged shows how many on its card", async ({ page }) => {
+  const errors = collectErrors(page);
+  await signIn(page);
+  await expect(page.locator(".tagged-count")).toHaveCount(0);
+
+  await page.getByRole("link", { name: /Halo Infinite/ }).click();
+  for (const name of ["Collector", "First Steps"]) {
+    await page.getByLabel(`More options for ${name}`).click();
+    await page
+      .locator(".achievement", { hasText: name })
+      .getByRole("checkbox", { name: "DLC" })
+      .check();
+    await page.keyboard.press("Escape");
+  }
+  await page.getByRole("link", { name: "Games", exact: true }).click();
+
+  const halo = page.locator(".game-card", { hasText: "Halo Infinite" });
+  // A number to see, and the whole phrase for screen readers and on hover.
+  await expect(halo.locator(".tagged-count > span[aria-hidden]")).toHaveText("2");
+  await expect(halo.locator(".tagged-count")).toHaveAttribute("title", "2 tagged achievements");
+  await expect(halo.locator(".tagged-count .visually-hidden")).toHaveText("2 tagged achievements");
+  await expect(page.locator(".tagged-count")).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

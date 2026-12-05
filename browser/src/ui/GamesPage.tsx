@@ -21,6 +21,7 @@ import {
   PlatformBadge,
   Select,
 } from "./components";
+import type { TagControls } from "./GamePage";
 
 type FilterKey = keyof typeof FILTER_OPTIONS;
 
@@ -60,7 +61,19 @@ function FilterDropdown({
   );
 }
 
-export function GameCard({ title }: { title: Title }) {
+/** How many of a game's achievements you've tagged, on the corner of its art. */
+function TaggedCount({ count }: { count: number }) {
+  const text = `${count} tagged ${count === 1 ? "achievement" : "achievements"}`;
+  return (
+    <span class="tagged-count" title={text}>
+      <Icon name="tag" />
+      <span aria-hidden="true">{count}</span>
+      <span class="visually-hidden">{text}</span>
+    </span>
+  );
+}
+
+export function GameCard({ title, tagged = 0 }: { title: Title; tagged?: number }) {
   const done = isCompleted(title);
   const image = art(title.imageUrl, TILE_ART_WIDTH);
   return (
@@ -75,6 +88,7 @@ export function GameCard({ title }: { title: Title }) {
             </div>
           )}
           {title.isMythic && <MythicEmblem />}
+          {tagged > 0 && <TaggedCount count={tagged} />}
         </div>
         {/* Each part has its own row, shared with the tiles beside it (see styles.css), so
             the same thing is always in the same place. Mythic shows on the art, and
@@ -104,10 +118,12 @@ export function GamesPage({
   titles,
   filters,
   onFilters,
+  tags,
 }: {
   titles: readonly Title[];
   filters: GameFilters;
   onFilters: (filters: GameFilters) => void;
+  tags?: TagControls;
 }) {
   const shown = showGames(titles, filters);
   const set = <K extends keyof GameFilters>(key: K, value: GameFilters[K]) =>
@@ -176,7 +192,11 @@ export function GamesPage({
       ) : (
         <ul class="game-grid">
           {shown.map((title) => (
-            <GameCard title={title} key={title.titleId} />
+            <GameCard
+              title={title}
+              tagged={tags?.countIn(title.titleId) ?? 0}
+              key={title.titleId}
+            />
           ))}
         </ul>
       )}

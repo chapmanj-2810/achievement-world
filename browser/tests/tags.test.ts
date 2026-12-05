@@ -3,6 +3,7 @@ import { MemoryStore } from "../src/storage";
 import {
   cleanTags,
   countTagged,
+  countTaggedIn,
   loadTags,
   mergeTags,
   saveTags,
@@ -21,6 +22,9 @@ it("switches tags on and off, keeping them in order", () => {
   expect(tagsOf(tags, "11", "1")).toEqual(["multiplayer", "missable", "dlc"]);
   tags = withTag(tags, "11", "2", "coop", true);
   expect(countTagged(tags)).toBe(2);
+  // Per game, for its card: achievements with any tag, however many tags each has.
+  expect(countTaggedIn(tags, "11")).toBe(2);
+  expect(countTaggedIn(tags, "12")).toBe(0);
 
   tags = withTag(tags, "11", "1", "multiplayer", false);
   tags = withTag(tags, "11", "1", "missable", false);

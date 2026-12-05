@@ -7,7 +7,7 @@ import { type GameFilters, NO_FILTERS } from "../games";
 import { type GameAchievement, noteOrder } from "../profile";
 import { type AppState, EXPIRED_MESSAGE, explain, type Library, type Overview } from "../session";
 import { DEFAULT_SETTINGS, type Settings } from "../settings";
-import { type Tags, tagsOf, withTag } from "../tags";
+import { countTaggedIn, type Tags, tagsOf, withTag } from "../tags";
 import type { Achievement } from "../xbox/achievements";
 import type { Profile } from "../xbox/api";
 import type { Title } from "../xbox/titles";
@@ -296,7 +296,7 @@ function Page({
       />
     );
   }
-  return <GamesPage titles={overview.titles} filters={filters} onFilters={onFilters} />;
+  return <GamesPage titles={overview.titles} filters={filters} onFilters={onFilters} tags={tags} />;
 }
 
 export function App({ library, initial }: { library: Library; initial: Promise<AppState> }) {
@@ -393,6 +393,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
   const tags = useMemo<TagControls>(
     () => ({
       of: (titleId, achievementId) => tagsOf(tagged, titleId, achievementId),
+      countIn: (titleId) => countTaggedIn(tagged, titleId),
       toggle: (titleId, achievementIds, tag, on) => {
         const updated = achievementIds.reduce(
           (all, achievementId) => withTag(all, titleId, achievementId, tag, on),

@@ -89,6 +89,11 @@ export function withTag(
   return result;
 }
 
+/** How many of a game's achievements have at least one tag. */
+export function countTaggedIn(tags: Tags, titleId: string): number {
+  return Object.keys(tags[titleId] ?? {}).length;
+}
+
 /** How many achievements have at least one tag. */
 export function countTagged(tags: Tags): number {
   return Object.values(tags).reduce((sum, game) => sum + Object.keys(game).length, 0);

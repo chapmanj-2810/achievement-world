@@ -29,11 +29,13 @@ type Show = "all" | "unlocked" | "locked";
 /** Your tags, and switching them on and off (see tags.ts). */
 export interface TagControls {
   of: (titleId: string, achievementId: string) => Tag[];
+  /** How many of a game's achievements you've tagged. */
+  countIn: (titleId: string) => number;
   /** Switches a tag on or off for one or more of a game's achievements at once. */
   toggle: (titleId: string, achievementIds: readonly string[], tag: Tag, on: boolean) => void;
 }
 
-export const NO_TAGS: TagControls = { of: () => [], toggle: () => {} };
+export const NO_TAGS: TagControls = { of: () => [], countIn: () => 0, toggle: () => {} };
 
 /** "Multiplayer", "Multiplayer and DLC", "Multiplayer, Offline Co-op and DLC". */
 function listOf(tags: readonly Tag[]): string {
