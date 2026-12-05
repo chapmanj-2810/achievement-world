@@ -1,0 +1,63 @@
+name: Relay usage
+
+# Checks every hour how much of Cloudflare's free daily allowance (100,000 requests, reset at
+# midnight UTC) the relay has used, and opens an issue past 60% so GitHub emails a warning
+# before the relay stops working. Also runs when this check itself changes, to try it.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/relay-usage.yml
+      - .github/scripts/relay-usage.mjs
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  WARN_AT_PERCENT: 60
+  TITLE: "Warning: the relay is close to Cloudflare's free daily limit"
+
+jobs:
+  check:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+      - name: Ask Cloudflare how much has been used today
+        id: usage
+        shell: bash # stops on a failure anywhere in the pipe, not just at its end
+        run: node .github/scripts/relay-usage.mjs | tee -a "$GITHUB_OUTPUT"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }} # read-only: Account Analytics
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Summary
+        run: |
+          echo "Relay requests today (UTC): ${{ steps.usage.outputs.requests }} of 100,000 (${{ steps.usage.outputs.percent }}%). Other Workers: ${{ steps.usage.outputs.workers }}." >> "$GITHUB_STEP_SUMMARY"
+      - name: Open an issue (once) if it's past the warning level
+        if: github.event_name != 'pull_request' && fromJSON(steps.usage.outputs.percent) >= fromJSON(env.WARN_AT_PERCENT)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTS: ${{ steps.usage.outputs.requests }}
+          PERCENT: ${{ steps.usage.outputs.percent }}
+        run: |
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json number --jq length)
+          if [ "$open" != "0" ]; then
+            echo "There's already an open warning."
+            exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$(cat <<EOF
+          The relay has used **$PERCENT%** of today's free allowance: $REQUESTS of 100,000 requests since midnight UTC.
+
+          At 100% the relay stops until midnight UTC: the site still loads and shows saved data, but syncing with Xbox and some cover art fail.
+
+          **What to do:** if this keeps happening, move the Cloudflare account to the Workers Paid plan (\$5 a month, 10 million requests a month included) in the Cloudflare dashboard under Workers & Pages > Plans. Close this issue once it's dealt with; another opens if it happens again.
+
+          Checked by the [Relay usage workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/relay-usage.yml).
+          EOF
+          )"
