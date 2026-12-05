@@ -25,6 +25,7 @@ export default defineConfig({
   plugins: [preact()],
   define: { __APP_VERSION__: JSON.stringify(version()) },
   server: { port: 5173, strictPort: true },
-  build: { target: "es2022" },
+  // Never inline pictures as data: addresses, which the content security policy blocks.
+  build: { target: "es2022", assetsInlineLimit: 0 },
   test: { include: ["tests/**/*.test.ts"], environment: "node" },
 });

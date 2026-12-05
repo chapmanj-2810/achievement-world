@@ -43,7 +43,10 @@ and what we've learned the hard way.
 - **The service worker can serve old files after an update.** Files in `public/` keep the
   same name across versions, and on a slow connection the offline copy wins. Anything a new
   version depends on should be bundled through Vite (hashed names), not fetched from
-  `public/`. This is why the icons are built into the page (`src/ui/icons.svg`).
+  `public/`. This is why the icons are built into the page (`src/ui/icons.svg`), and why the
+  styles and the Mythic pictures are imported through Vite. The live address also lets
+  browsers keep `public/` files for 4 hours without checking (Cloudflare's browser cache
+  setting), so a changed `public/` file can be paired with a new page.
 - **Sign-in redirect URIs must match exactly,** including the slash at the end. Each address
   sign-in works on (live, preview, `localhost:5173`) is registered in Microsoft Entra.
 - **The content security policy** (`public/_headers`) allows no inline styles or scripts and

@@ -14,9 +14,7 @@ const PICTURES = "pictures"; // forgotten when you sign out (see App.tsx)
 const MAX_PICTURES = 2000; // about 60 MB at the usual 30 KB each
 const SLOW_NETWORK_MS = 4000;
 const FILES = [
-  "/styles.css",
   "/favicon.svg",
-  "/mythic.svg",
   "/chevron-down.svg",
   "/fonts/manrope-latin.woff2",
   "/fonts/space-grotesk-latin.woff2",
