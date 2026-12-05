@@ -13,7 +13,8 @@ kept on your own device, and no server holds anyone's data.
 - **Games** (the start page): every game you've played, with search, filters and sorting.
   Open a game for its achievements, rarity, description and banner art. Tag achievements
   **Multiplayer**, **Co-op** or **Missable** from their ⋯ menu (Xbox doesn't say which they
-  are), then filter a game's list by your tags, or to the ones you can get on your own.
+  are), or tap **Select** to tag many at once (for example, Locked, Select all, Multiplayer).
+  Then filter a game's list by your tags, or to the ones you can get on your own.
 - **Profile** (or click your gamertag): your stats, your latest unlocks, your rarest
   achievements, your hall of fame (the achievements you're proudest of), and a chart of your
   progress over time (the past month, year, 5 years or all time).

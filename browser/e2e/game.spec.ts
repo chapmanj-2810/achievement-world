@@ -212,3 +212,49 @@ test("tagging achievements, and filtering by your tags", async ({ page }) => {
   );
   expect(errors).toEqual([]);
 });
+
+test("tagging many achievements at once", async ({ page }) => {
+  const errors = collectErrors(page);
+  await openGame(page, "Halo Infinite");
+
+  // All the locked ones are multiplayer: four taps.
+  await page.getByRole("button", { name: "Locked", exact: true }).click();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const bar = page.locator(".selection-bar");
+  await expect(bar).toContainText("0 selected");
+  await expect(bar.getByRole("button", { name: "Multiplayer" })).toBeDisabled();
+  await bar.getByRole("button", { name: "Select all 2" }).click();
+  await expect(bar).toContainText("2 selected");
+  await bar.getByRole("button", { name: "Multiplayer" }).click();
+  await expect(bar.getByRole("button", { name: "Multiplayer" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator(".achievement .tags")).toHaveText([
+    "Your tags: Multiplayer",
+    "Your tags: Multiplayer",
+  ]);
+  // The secret stayed hidden.
+  await expect(page.getByText("Learn who you really are.")).toBeHidden();
+
+  // Picking one by one; a tag they all have comes off them all.
+  await bar.getByRole("button", { name: "Clear" }).click();
+  await page.getByRole("checkbox", { name: "Select Collector" }).check();
+  await expect(bar).toContainText("1 selected");
+  await bar.getByRole("button", { name: "Multiplayer" }).click();
+  await expect(page.locator(".achievement", { hasText: "Collector" }).locator(".tags")).toHaveCount(
+    0,
+  );
+
+  // Changing the filter leaves hidden ones out of the count.
+  await page.getByRole("button", { name: "Unlocked", exact: true }).click();
+  await expect(bar).toContainText("0 selected");
+
+  await bar.getByRole("button", { name: "Done" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: /^Select / })).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Locked", exact: true }).click();
+  await expect(page.locator(".achievement .tags")).toHaveText(["Your tags: Multiplayer"]);
+  expect(errors).toEqual([]);
+});

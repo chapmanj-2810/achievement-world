@@ -392,8 +392,11 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
   const tags = useMemo<TagControls>(
     () => ({
       of: (titleId, achievementId) => tagsOf(tagged, titleId, achievementId),
-      toggle: (titleId, achievementId, tag, on) => {
-        const updated = withTag(tagged, titleId, achievementId, tag, on);
+      toggle: (titleId, achievementIds, tag, on) => {
+        const updated = achievementIds.reduce(
+          (all, achievementId) => withTag(all, titleId, achievementId, tag, on),
+          tagged,
+        );
         setTagged(updated);
         tagSaves.current = tagSaves.current
           .then(() => library.saveTags(updated))
@@ -401,7 +404,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
             () => {},
             () => {
               setTagged(tagged);
-              showToast("Couldn't save your tag. Try again.");
+              showToast("Couldn't save your tags. Try again.");
             },
           );
       },

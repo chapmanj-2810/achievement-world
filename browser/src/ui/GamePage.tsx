@@ -30,7 +30,8 @@ type TagFilter = "any" | Tag | "solo";
 /** Your tags, and switching them on and off (see tags.ts). */
 export interface TagControls {
   of: (titleId: string, achievementId: string) => Tag[];
-  toggle: (titleId: string, achievementId: string, tag: Tag, on: boolean) => void;
+  /** Switches a tag on or off for one or more of a game's achievements at once. */
+  toggle: (titleId: string, achievementIds: readonly string[], tag: Tag, on: boolean) => void;
 }
 
 export const NO_TAGS: TagControls = { of: () => [], toggle: () => {} };
@@ -107,6 +108,27 @@ function Status({ achievement }: { achievement: Achievement }) {
   );
 }
 
+/** While selecting several achievements to tag at once: whether this one is picked. */
+interface Picking {
+  picked: boolean;
+  onPick: (picked: boolean) => void;
+}
+
+function PickBox({ name, picking }: { name: string; picking: Picking }) {
+  return (
+    // Clicks here aren't clicks on the row (which reveals a secret).
+    // biome-ignore lint/a11y/useKeyWithClickEvents: only stops the row's click
+    <label class="pick" onClick={(event) => event.stopPropagation()}>
+      <input
+        type="checkbox"
+        checked={picking.picked}
+        onChange={(event) => picking.onPick(event.currentTarget.checked)}
+      />
+      <span class="visually-hidden">Select {name}</span>
+    </label>
+  );
+}
+
 /** The three-dots menu: your tags, and (once unlocked) the hall of fame. */
 function RowMenu({
   title,
@@ -140,7 +162,7 @@ function RowMenu({
     >
       <TagChoices
         tags={tags.of(title.titleId, achievement.id)}
-        onToggle={(tag, on) => tags.toggle(title.titleId, achievement.id, tag, on)}
+        onToggle={(tag, on) => tags.toggle(title.titleId, [achievement.id], tag, on)}
       />
     </AchievementMenu>
   );
@@ -152,11 +174,13 @@ function SecretRow({
   achievement,
   hallOfFame,
   tags,
+  picking,
 }: {
   title: Title;
   achievement: Achievement;
   hallOfFame: HallOfFameControls;
   tags: TagControls;
+  picking: Picking | undefined;
 }) {
   const [revealed, setRevealed] = useState(false);
   const toggle = () => setRevealed(!revealed);
@@ -166,11 +190,14 @@ function SecretRow({
     // biome-ignore lint/a11y/useKeyWithClickEvents: the Reveal button is the keyboard route
     <li
       id={`achievement-${achievement.id}`}
-      class={`achievement is-locked is-hidden-secret${revealed ? " is-revealed" : ""}`}
+      class={`achievement is-locked is-hidden-secret${revealed ? " is-revealed" : ""}${picking?.picked ? " is-picked" : ""}`}
       onClick={() => {
         if (!window.getSelection()?.toString()) toggle();
       }}
     >
+      {picking && (
+        <PickBox name={revealed ? achievement.name : "this secret achievement"} picking={picking} />
+      )}
       {revealed ? (
         <AchievementIcon url={achievement.iconUrl} lazy={false} />
       ) : (
@@ -226,6 +253,7 @@ function AchievementRow({
   achievement,
   hallOfFame,
   tags,
+  picking,
   isTarget,
   showSecrets,
 }: {
@@ -233,19 +261,27 @@ function AchievementRow({
   achievement: Achievement;
   hallOfFame: HallOfFameControls;
   tags: TagControls;
+  picking: Picking | undefined;
   isTarget: boolean;
   showSecrets: boolean; // your setting: locked secrets show like the rest
 }) {
   if (achievement.isSecret && !achievement.isUnlocked && !showSecrets)
     return (
-      <SecretRow title={title} achievement={achievement} hallOfFame={hallOfFame} tags={tags} />
+      <SecretRow
+        title={title}
+        achievement={achievement}
+        hallOfFame={hallOfFame}
+        tags={tags}
+        picking={picking}
+      />
     );
   const inHall = hallOfFame.has(title.titleId, achievement.id);
   return (
     <li
       id={`achievement-${achievement.id}`}
-      class={`achievement${achievement.isUnlocked ? "" : " is-locked"}${isTarget ? " is-target" : ""}`}
+      class={`achievement${achievement.isUnlocked ? "" : " is-locked"}${isTarget ? " is-target" : ""}${picking?.picked ? " is-picked" : ""}`}
     >
+      {picking && <PickBox name={achievement.name} picking={picking} />}
       <AchievementIcon url={achievement.iconUrl} />
       <div class="achievement-text">
         <h3>
@@ -270,6 +306,68 @@ function AchievementRow({
       <Status achievement={achievement} />
       <RowMenu title={title} achievement={achievement} hallOfFame={hallOfFame} tags={tags} />
     </li>
+  );
+}
+
+/**
+ * While selecting: how many are picked, and buttons to tag them all at once. A tag every
+ * picked achievement already has shows ticked, and takes it off them all.
+ */
+function SelectionBar({
+  picked,
+  shown,
+  tagsOfPicked,
+  onAll,
+  onNone,
+  onTag,
+  onDone,
+}: {
+  picked: number;
+  shown: number;
+  tagsOfPicked: readonly (readonly Tag[])[];
+  onAll: () => void;
+  onNone: () => void;
+  onTag: (tag: Tag, on: boolean) => void;
+  onDone: () => void;
+}) {
+  return (
+    <div class="selection-bar">
+      <div class="selection-count">
+        <span aria-live="polite">{picked} selected</span>
+        {picked < shown ? (
+          <button type="button" class="text-button" onClick={onAll}>
+            Select all {shown}
+          </button>
+        ) : (
+          <button type="button" class="text-button" onClick={onNone}>
+            Clear
+          </button>
+        )}
+      </div>
+      {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, as elsewhere */}
+      <div class="selection-tags" role="group" aria-label="Tag the selected achievements">
+        {TAGS.map((tag) => {
+          const all = picked > 0 && tagsOfPicked.every((t) => t.includes(tag));
+          return (
+            <button
+              type="button"
+              key={tag}
+              class="button-quiet"
+              aria-pressed={all}
+              disabled={picked === 0}
+              title={all ? `Take ${TAG_LABELS[tag]} off these` : `Tag these ${TAG_LABELS[tag]}`}
+              onClick={() => onTag(tag, !all)}
+            >
+              <Icon name={all ? "check" : "plus"} />
+              {TAG_LABELS[tag]}
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" class="button-quiet selection-done" onClick={onDone}>
+        Done
+      </button>
+    </div>
   );
 }
 
@@ -481,6 +579,8 @@ export function GamePage({
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<AchievementSort>("default");
   const [tagFilter, setTagFilter] = useState<TagFilter>("any");
+  // Selecting several achievements to tag at once (undefined: not selecting).
+  const [picked, setPicked] = useState<ReadonlySet<string>>();
   const target = useTargetAchievement(achievements.kind === "ready" || early !== undefined);
 
   useEffect(() => {
@@ -489,6 +589,7 @@ export function GamePage({
     setAchievements({ kind: "loading" });
     setEarly(undefined);
     setDetails(undefined);
+    setPicked(undefined);
     if (target && loadKeptUnlocked) {
       loadKeptUnlocked(title).then(
         (value) => current && value?.some((a) => a.id === target) && setEarly(value),
@@ -545,6 +646,14 @@ export function GamePage({
       ? sortForDisplay(partial)
       : [];
   const rows = list ?? partial;
+  // Only the ones on show count: changing the filters leaves the hidden ones out.
+  const pickedShown = picked && list ? shown.filter((a) => picked.has(a.id)) : [];
+  const pick = (ids: readonly string[], on: boolean) =>
+    setPicked((before) => {
+      const after = new Set(before);
+      for (const id of ids) on ? after.add(id) : after.delete(id);
+      return after;
+    });
   return (
     <>
       {back}
@@ -563,19 +672,30 @@ export function GamePage({
       {rows && rows.length > 0 && (
         <>
           <div class="list-controls">
-            {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, as in the current app */}
-            <div class="segmented" role="group" aria-label="Show">
-              {(["all", "unlocked", "locked"] as const).map((value) => (
-                <button
-                  type="button"
-                  key={value}
-                  aria-pressed={show === value}
-                  disabled={!list}
-                  onClick={() => setShow(value)}
-                >
-                  {value[0]?.toUpperCase() + value.slice(1)}
-                </button>
-              ))}
+            <div class="list-controls-left">
+              {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, as in the current app */}
+              <div class="segmented" role="group" aria-label="Show">
+                {(["all", "unlocked", "locked"] as const).map((value) => (
+                  <button
+                    type="button"
+                    key={value}
+                    aria-pressed={show === value}
+                    disabled={!list}
+                    onClick={() => setShow(value)}
+                  >
+                    {value[0]?.toUpperCase() + value.slice(1)}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                class="button-quiet select-button"
+                aria-pressed={picked !== undefined}
+                disabled={!list}
+                onClick={() => setPicked(picked ? undefined : new Set())}
+              >
+                Select
+              </button>
             </div>
             <div class="list-controls-right">
               <Select>
@@ -616,6 +736,11 @@ export function GamePage({
                 achievement={a}
                 hallOfFame={hallOfFame}
                 tags={tags}
+                picking={
+                  picked && list
+                    ? { picked: picked.has(a.id), onPick: (on) => pick([a.id], on) }
+                    : undefined
+                }
                 isTarget={a.id === target}
                 showSecrets={showSecrets}
                 key={a.id}
@@ -628,7 +753,30 @@ export function GamePage({
               Loading the rest of the achievements…
             </p>
           )}
-          <BackToTop />
+          {picked && list && (
+            <SelectionBar
+              picked={pickedShown.length}
+              shown={shown.length}
+              tagsOfPicked={pickedShown.map((a) => tags.of(title.titleId, a.id))}
+              onAll={() =>
+                pick(
+                  shown.map((a) => a.id),
+                  true,
+                )
+              }
+              onNone={() => setPicked(new Set())}
+              onTag={(tag, on) =>
+                tags.toggle(
+                  title.titleId,
+                  pickedShown.map((a) => a.id),
+                  tag,
+                  on,
+                )
+              }
+              onDone={() => setPicked(undefined)}
+            />
+          )}
+          {!picked && <BackToTop />}
         </>
       )}
     </>
