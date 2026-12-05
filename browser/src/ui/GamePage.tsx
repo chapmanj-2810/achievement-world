@@ -730,27 +730,27 @@ export function GamePage({
               )}
             </div>
           </div>
-          {list && (
-            <div class="list-summary">
-              <p class="muted" aria-live="polite">
-                {summary(shown.length, show, byTag)}
-              </p>
-              <button
-                type="button"
-                class="list-action"
-                onClick={() => setPicked(picked ? undefined : new Set())}
-              >
-                {picked ? (
-                  "Cancel"
-                ) : (
-                  <>
-                    <Icon name="select" />
-                    Select
-                  </>
-                )}
-              </button>
-            </div>
-          )}
+          {/* In place (but waiting) while arriving at an achievement, so nothing moves. */}
+          <div class="list-summary">
+            <p class="muted" aria-live="polite">
+              {list ? summary(shown.length, show, byTag) : "\u00a0"}
+            </p>
+            <button
+              type="button"
+              class="list-action"
+              disabled={!list}
+              onClick={() => setPicked(picked ? undefined : new Set())}
+            >
+              {picked ? (
+                "Cancel"
+              ) : (
+                <>
+                  <Icon name="select" />
+                  Select
+                </>
+              )}
+            </button>
+          </div>
           <ul class="achievement-list">
             {shown.map((a) => (
               <AchievementRow

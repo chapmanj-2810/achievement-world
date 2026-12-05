@@ -338,7 +338,8 @@ input[type="search"], select {
   display: inline-flex; align-items: center; gap: 0.35em; padding: 0.35rem 0.5rem; margin-right: -0.5rem;
   border: 0; border-radius: 8px; background: none; color: var(--accent); font-weight: 600; cursor: pointer;
 }
-.list-action:hover { background: var(--surface); }
+.list-action:hover:not(:disabled) { background: var(--surface); }
+.list-action:disabled { color: var(--ink-2); opacity: 0.6; cursor: default; }
 .list-action .icon { width: 1.15em; height: 1.15em; }
 /* Your tags on an achievement */
 .achievement-text .tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.4rem; }
