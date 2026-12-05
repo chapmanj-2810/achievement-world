@@ -11,7 +11,7 @@ export type Tag = (typeof TAGS)[number];
 
 export const TAG_LABELS: Record<Tag, string> = {
   multiplayer: "Multiplayer",
-  coop: "Co-op",
+  coop: "Offline Co-op",
   missable: "Missable",
   dlc: "DLC",
 };

@@ -84,17 +84,18 @@ it("filters by tag, or to the ones you can get alone", () => {
   expect(matchesTagFilter([], "any")).toBe(true);
   expect(matchesTagFilter(["missable"], "missable")).toBe(true);
   expect(matchesTagFilter(["coop"], "missable")).toBe(false);
-  expect(matchesTagFilter([], "solo")).toBe(true);
-  expect(matchesTagFilter(["missable"], "solo")).toBe(true);
-  expect(matchesTagFilter(["multiplayer"], "solo")).toBe(false);
-  expect(matchesTagFilter(["coop", "missable"], "solo")).toBe(false);
+  expect(matchesTagFilter([], "not-multiplayer")).toBe(true);
+  expect(matchesTagFilter(["missable"], "not-multiplayer")).toBe(true);
+  expect(matchesTagFilter(["multiplayer"], "not-multiplayer")).toBe(false);
+  // Offline co-op still works with the servers switched off.
+  expect(matchesTagFilter(["coop", "missable"], "not-multiplayer")).toBe(true);
 });
 
 it("says what's on show", () => {
   expect(summary(12, "all", "any")).toBe("12 achievements");
   expect(summary(1, "locked", "any")).toBe("1 locked achievement");
   expect(summary(2, "locked", "missable")).toBe("2 locked achievements tagged Missable");
-  expect(summary(5, "unlocked", "solo")).toBe(
-    "5 unlocked achievements not tagged Multiplayer or Co-op",
+  expect(summary(5, "unlocked", "not-multiplayer")).toBe(
+    "5 unlocked achievements not tagged Multiplayer",
   );
 });

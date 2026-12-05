@@ -712,7 +712,6 @@ img.is-missing { visibility: hidden; }
   /* The sort keeps its full width; the tag filter (if shown) takes what's left, or wraps. */
   .list-controls-right { flex: 1 1 100%; }
   .list-controls-right .select { flex: 1 0 auto; }
-  .list-controls-right .select + .select { flex: 1 1 9rem; min-width: 9rem; }
   .selection-bar { bottom: 0.5rem; padding: 0.6rem; }
   .selection-tags { order: 3; flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .selection-tags button { justify-content: center; padding-inline: 0.4rem; white-space: nowrap; }

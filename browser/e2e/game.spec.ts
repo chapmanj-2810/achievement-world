@@ -189,15 +189,18 @@ test("tagging achievements, and filtering by your tags", async ({ page }) => {
 
   // A hidden secret can be tagged without revealing it.
   await page.getByLabel("More options for this secret achievement").click();
-  await page.locator(".is-hidden-secret").getByRole("checkbox", { name: "Co-op" }).check();
+  await page.locator(".is-hidden-secret").getByRole("checkbox", { name: "Offline Co-op" }).check();
   await expect(page.getByText("Learn who you really are.")).toBeHidden();
   await page.keyboard.press("Escape");
 
   await filter.selectOption("missable");
   expect(await rowNames(page)).toEqual(["Collector"]);
-  await filter.selectOption("solo");
-  expect(await rowNames(page)).toEqual(["Legendary", "First Steps"]);
+  // Offline co-op still works with the servers switched off, so it stays in.
+  await filter.selectOption("not-multiplayer");
+  expect(await rowNames(page)).toEqual(["Legendary", "First Steps", "Secret achievement"]);
   await page.getByRole("button", { name: "Locked", exact: true }).click();
+  expect(await rowNames(page)).toEqual(["Secret achievement"]);
+  await filter.selectOption("dlc");
   await expect(page.getByText("No achievements match.")).toBeVisible();
 
   // Kept on this device.

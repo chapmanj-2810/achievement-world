@@ -24,8 +24,8 @@ import type { HallOfFameControls } from "./ProfilePage";
 export const GAME_ART_WIDTH = 800; // px: about twice the size shown
 
 type Show = "all" | "unlocked" | "locked";
-/** "any", one tag, or "solo": none tagged Multiplayer or Co-op, so you can get them alone. */
-type TagFilter = "any" | Tag | "solo";
+/** "any", one tag, or "not-multiplayer": still possible with the game's servers switched off. */
+type TagFilter = "any" | Tag | "not-multiplayer";
 
 /** Your tags, and switching them on and off (see tags.ts). */
 export interface TagControls {
@@ -42,15 +42,15 @@ export function summary(count: number, show: Show, byTag: TagFilter): string {
   const tagged =
     byTag === "any"
       ? ""
-      : byTag === "solo"
-        ? " not tagged Multiplayer or Co-op"
+      : byTag === "not-multiplayer"
+        ? " not tagged Multiplayer"
         : ` tagged ${TAG_LABELS[byTag]}`;
   return `${count}${which} ${count === 1 ? "achievement" : "achievements"}${tagged}`;
 }
 
 export function matchesTagFilter(tags: readonly Tag[], filter: TagFilter): boolean {
   if (filter === "any") return true;
-  if (filter === "solo") return !tags.includes("multiplayer") && !tags.includes("coop");
+  if (filter === "not-multiplayer") return !tags.includes("multiplayer");
   return tags.includes(filter);
 }
 type AchievementSort = "default" | "rarest" | "common";
@@ -724,7 +724,7 @@ export function GamePage({
                         {TAG_LABELS[tag]}
                       </option>
                     ))}
-                    <option value="solo">Not multiplayer or co-op</option>
+                    <option value="not-multiplayer">Not Multiplayer</option>
                   </select>
                 </Select>
               )}
