@@ -20,10 +20,12 @@ import {
   Completed,
   formatDate,
   formatNumber,
+  Gamerscore,
   HallOfFameBadge,
   Icon,
   Meter,
   MythicFrame,
+  PlatformBadge,
   RarityBadge,
   Segmented,
   Select,
@@ -115,10 +117,7 @@ function RarityLine({ achievement }: { achievement: Achievement }) {
 function Status({ achievement }: { achievement: Achievement }) {
   return (
     <div class="achievement-meta">
-      <span class="gs gs-strong">
-        <Icon name="gamerscore" label="Gamerscore" className="icon-gs" />
-        {formatNumber(achievement.gamerscore)}
-      </span>
+      <Gamerscore value={achievement.gamerscore} className="gs gs-strong" />
       <span class="muted">
         {achievement.isUnlocked ? (
           <span class="status status-unlocked">
@@ -551,27 +550,24 @@ function Hero({
 
 /** The platform badge, and whether an Xbox 360 game plays on current consoles. */
 function Platform({ title }: { title: Title }) {
-  const where = playOn(title);
-  if (title.generation === "xbox360") {
-    return (
-      <>
-        <span class="badge">Xbox 360</span>
-        {where === "series" && (
-          <span class="badge badge-bc" title="Plays on Xbox Series X|S and Xbox One">
-            <Icon name="check" />
-            Backward compatible
-          </span>
-        )}
-        {where === "xbox360" && (
-          <span class="badge badge-360-only" title="Needs an Xbox 360">
-            <Icon name="cross" />
-            Not backward compatible
-          </span>
-        )}
-      </>
-    );
-  }
-  return <span class="badge">{where === "pc" ? "PC" : "Xbox"}</span>;
+  const where = title.generation === "xbox360" && playOn(title);
+  return (
+    <>
+      <PlatformBadge title={title} />
+      {where === "series" && (
+        <span class="badge badge-bc" title="Plays on Xbox Series X|S and Xbox One">
+          <Icon name="check" />
+          Backward compatible
+        </span>
+      )}
+      {where === "xbox360" && (
+        <span class="badge badge-360-only" title="Needs an Xbox 360">
+          <Icon name="cross" />
+          Not backward compatible
+        </span>
+      )}
+    </>
+  );
 }
 
 export type Loaded<T> =
