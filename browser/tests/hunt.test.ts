@@ -1,0 +1,180 @@
+import { expect, it } from "vitest";
+import {
+  type AchievementGoal,
+  achievementGoal,
+  cleanGoals,
+  type Goal,
+  gameGoal,
+  goalKey,
+  HUNT_SIZE,
+  Hunt,
+  HuntFullError,
+  moved,
+  placeAmong,
+  progressOf,
+} from "../src/hunt";
+import { MemoryStore } from "../src/storage";
+import type { Achievement } from "../src/xbox/achievements";
+import type { Title } from "../src/xbox/titles";
+
+const NOW = Date.parse("2026-12-06T09:00:00Z");
+
+const title = (titleId: string, name: string, current: number, total = 1000): Title => ({
+  titleId,
+  name,
+  generation: "modern",
+  currentAchievements: 0,
+  totalAchievements: 0,
+  currentGamerscore: current,
+  totalGamerscore: total,
+  progressPercentage: (100 * current) / total,
+  lastPlayed: undefined,
+  imageUrl: `https://store-images.s-microsoft.com/image/${titleId}`,
+  isMythic: false,
+  devices: [],
+});
+
+const achievement = (id: string, unlocked = false): Achievement => ({
+  id,
+  name: `Achievement ${id}`,
+  description: "Do the thing",
+  gamerscore: 50,
+  isUnlocked: unlocked,
+  unlockedAt: unlocked ? "2026-12-05T20:00:00Z" : undefined,
+  isSecret: false,
+  iconUrl: undefined,
+  unlockedByPercent: 3.2,
+});
+
+const HALO = title("11", "Halo 3", 250);
+const GEARS = title("12", "Gears of War", 1000);
+const NASCAR = title("13", "NASCAR 09", 40);
+
+it("keeps your goals in order, once each", async () => {
+  const hunt = new Hunt(new MemoryStore(), "2535");
+  expect(await hunt.goals()).toEqual([]);
+  await hunt.add(gameGoal(HALO, NOW));
+  await hunt.add(achievementGoal(NASCAR, achievement("3"), NOW));
+  const goals = await hunt.add(gameGoal(HALO, NOW + 1)); // already in
+  expect(goals.map(goalKey)).toEqual(["game/11", "achievement/13/3"]);
+  expect(goals[0]).toEqual({
+    kind: "game",
+    titleId: "11",
+    name: "Halo 3",
+    imageUrl: "https://store-images.s-microsoft.com/image/11",
+    addedAt: "2026-12-06T09:00:00.000Z",
+  });
+
+  expect((await hunt.move("achievement/13/3", 0)).map(goalKey)).toEqual([
+    "achievement/13/3",
+    "game/11",
+  ]);
+  expect((await hunt.remove("game/11")).map(goalKey)).toEqual(["achievement/13/3"]);
+  expect((await hunt.goals()).map(goalKey)).toEqual(["achievement/13/3"]);
+});
+
+it("is kept for each Xbox account", async () => {
+  const store = new MemoryStore();
+  await new Hunt(store, "2535").add(gameGoal(HALO, NOW));
+  expect(await new Hunt(store, "9999").goals()).toEqual([]);
+});
+
+it("has a limit", async () => {
+  const store = new MemoryStore();
+  const hunt = new Hunt(store, "2535");
+  const full = Array.from({ length: HUNT_SIZE }, (_, i) =>
+    gameGoal(title(String(100 + i), "G", 0), NOW),
+  );
+  await store.set("hunt:2535", full);
+  await expect(hunt.add(gameGoal(HALO, NOW))).rejects.toThrow(HuntFullError);
+  await expect(hunt.add(gameGoal(HALO, NOW))).rejects.toThrow("Your hunt is full (100 goals).");
+});
+
+it("adds a backup's goals after yours, skipping ones it has", async () => {
+  const hunt = new Hunt(new MemoryStore(), "2535");
+  await hunt.add(gameGoal(HALO, NOW));
+  const { goals, added, left } = await hunt.restore([gameGoal(NASCAR, NOW), gameGoal(HALO, NOW)]);
+  expect(goals.map(goalKey)).toEqual(["game/11", "game/13"]);
+  expect([added, left]).toEqual([1, 0]);
+});
+
+it("moves a goal anywhere, and leaves the list alone if it isn't there", () => {
+  const goals = [gameGoal(HALO, NOW), gameGoal(GEARS, NOW), gameGoal(NASCAR, NOW)];
+  expect(moved(goals, "game/11", 2).map(goalKey)).toEqual(["game/12", "game/13", "game/11"]);
+  expect(moved(goals, "game/13", -4).map(goalKey)).toEqual(["game/13", "game/11", "game/12"]);
+  expect(moved(goals, "game/99", 0)).toBe(goals);
+});
+
+it("finds where to move a goal among the ones still being hunted", () => {
+  // Gears of War is finished, so it's not among them.
+  const goals = [gameGoal(HALO, NOW), gameGoal(GEARS, NOW), gameGoal(NASCAR, NOW)];
+  const active = ["game/11", "game/13"];
+  const to = placeAmong(goals, active, 0);
+  expect(to).toBe(0);
+  expect(moved(goals, "game/13", to as number).map(goalKey)).toEqual([
+    "game/13",
+    "game/11",
+    "game/12",
+  ]);
+  expect(placeAmong(goals, active, 1)).toBe(2);
+  expect(placeAmong(goals, active, 2)).toBeUndefined();
+});
+
+it("works out progress from your latest Xbox data, not from ticks", () => {
+  const goals: Goal[] = [
+    gameGoal(HALO, NOW),
+    gameGoal(GEARS, NOW),
+    achievementGoal(NASCAR, achievement("1"), NOW),
+    achievementGoal(NASCAR, achievement("2"), NOW),
+    achievementGoal(GEARS, achievement("5"), NOW),
+    gameGoal(title("99", "Starfield", 0), NOW),
+  ];
+  // NASCAR's list says 1 is now unlocked; 2 still isn't. Gears's isn't loaded, but the game is complete.
+  const lists = new Map([["13", [achievement("1", true), achievement("2")]]]);
+  const progress = progressOf(goals, [HALO, GEARS, NASCAR], lists);
+  expect(progress.map((p) => [p.key, p.done])).toEqual([
+    ["game/11", false],
+    ["game/12", true],
+    ["achievement/13/1", true],
+    ["achievement/13/2", false],
+    ["achievement/12/5", true],
+    ["game/99", false], // not in your history: not started
+  ]);
+  const unlocked = progress[2] as Extract<(typeof progress)[number], { kind: "achievement" }>;
+  expect(unlocked.achievement.unlockedAt).toBe("2026-12-05T20:00:00Z");
+  expect(progress[5]?.title).toBeUndefined();
+  // Without NASCAR's list, the copy kept with the goal is used.
+  expect(progressOf(goals, [HALO, GEARS, NASCAR], new Map())[2]?.done).toBe(false);
+});
+
+it("cleans up a mangled or doctored copy", () => {
+  const good = achievementGoal(NASCAR, achievement("1"), NOW);
+  expect(cleanGoals(null)).toEqual([]);
+  expect(cleanGoals({ kind: "game" })).toEqual([]);
+  const cleaned = cleanGoals([
+    good,
+    good, // twice
+    { kind: "game", titleId: "__proto__", name: "x" },
+    { kind: "game", titleId: "11" }, // no name
+    {
+      kind: "game",
+      titleId: "11",
+      name: "Halo 3",
+      imageUrl: "javascript:alert(1)",
+      addedAt: "soon",
+    },
+    { kind: "achievement", titleId: "13", titleName: "NASCAR 09", achievement: { id: 4 } },
+    { kind: "boss", titleId: "11" },
+  ]);
+  expect(cleaned).toEqual([
+    good,
+    {
+      kind: "game",
+      titleId: "11",
+      name: "Halo 3",
+      imageUrl: undefined,
+      addedAt: "1970-01-01T00:00:00.000Z",
+    },
+  ]);
+  expect((cleaned[0] as AchievementGoal).achievement).toEqual(achievement("1"));
+});

@@ -13,13 +13,15 @@ at level AA. That's an aim, not a promise: the app hasn't been independently aud
 What that means in practice:
 
 - **Everything works from a keyboard.** That includes reordering your hall of fame (the
-  arrow keys, or Move left and Move right in a card's ⋯ menu) and reading the progress
-  chart's totals (focus the chart, then use the left and right arrow keys). You can always
-  see where you are on the page: there's a green outline around whatever has focus.
+  arrow keys, or Move left and Move right in a card's ⋯ menu), reordering your hunt (the up
+  and down arrow keys, or Move up, Move down and Hunt this now in a goal's ⋯ menu), and
+  reading the progress chart's totals (focus the chart, then use the left and right arrow
+  keys). You can always see where you are on the page: there's a green outline around
+  whatever has focus.
 - **Screen readers get the same information.** Buttons and fields are named, icon-only
-  buttons have a spoken label, and changes such as a new hall of fame order are announced.
-  Game art and achievement pictures are skipped, because the text next to them already
-  says what they are.
+  buttons have a spoken label, and changes such as a new hall of fame or hunt order are
+  announced. Game art and achievement pictures are skipped, because the text next to them
+  already says what they are.
 - **Text is easy to read.** Text and buttons meet the 4.5:1 contrast standard in light and
   dark mode. The app follows your device's light or dark setting.
 - **Colour is never the only clue.** Rarity, Mythic and tags also have words or icons.

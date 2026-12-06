@@ -4,6 +4,7 @@ import { beginSignIn } from "../auth/microsoft";
 import type { Backup } from "../backup";
 import { OfflineError } from "../errors";
 import { type GameFilters, NO_FILTERS } from "../games";
+import { type Goal, goalKey, moved } from "../hunt";
 import { atNewAddress, isOldAddress } from "../moved";
 import { type GameAchievement, noteOrder } from "../profile";
 import { type AppState, EXPIRED_MESSAGE, explain, type Library, type Overview } from "../session";
@@ -16,6 +17,7 @@ import { AboutPage } from "./AboutPage";
 import { Icon } from "./components";
 import { GamePage, type TagControls } from "./GamePage";
 import { GamesPage } from "./GamesPage";
+import { type HuntControls, HuntPage } from "./HuntPage";
 import { type HallOfFameControls, ProfilePage } from "./ProfilePage";
 import { SettingsPage } from "./SettingsPage";
 import { SignInPage } from "./SignInPage";
@@ -64,6 +66,9 @@ function TopBar({
             aria-current={path === "/" || path.startsWith("/games/") ? "page" : undefined}
           >
             Games
+          </a>
+          <a href="/hunt" aria-current={path === "/hunt" ? "page" : undefined}>
+            Hunt
           </a>
         </nav>
       )}
@@ -219,6 +224,7 @@ function Page({
   filters,
   onFilters,
   hallOfFame,
+  hunt,
   tags,
   settings,
   onSaveSettings,
@@ -230,6 +236,7 @@ function Page({
   filters: GameFilters;
   onFilters: (filters: GameFilters) => void;
   hallOfFame: HallOfFameControls;
+  hunt: HuntControls;
   tags: TagControls;
   settings: Settings;
   onSaveSettings: (settings: Settings) => Promise<void>;
@@ -239,13 +246,16 @@ function Page({
   const title = gameId ? overview.titles.find((t) => t.titleId === gameId) : undefined;
   const isProfile = path === "/profile";
   const isSettings = path === "/settings";
+  const isHunt = path === "/hunt";
   const heading = gameId
     ? (title?.name ?? "Game")
     : isProfile
       ? overview.profile.gamertag
       : isSettings
         ? "Settings"
-        : "Games";
+        : isHunt
+          ? "Hunt"
+          : "Games";
   useEffect(() => {
     document.title = `${heading} · Achievement World`;
   }, [heading]);
@@ -255,7 +265,18 @@ function Page({
         title={title}
         library={library}
         hallOfFame={hallOfFame}
+        hunt={hunt}
         tags={tags}
+        showSecrets={settings.alwaysShowSecrets}
+      />
+    );
+  }
+  if (isHunt) {
+    return (
+      <HuntPage
+        overview={overview}
+        library={library}
+        hunt={hunt}
         showSecrets={settings.alwaysShowSecrets}
       />
     );
@@ -284,6 +305,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
   const [hallEntries, setHallEntries] = useState<GameAchievement[]>();
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [tagged, setTagged] = useState<Tags>({});
+  const [goals, setGoals] = useState<Goal[]>();
   const path = usePath();
   const [offline, wentOffline] = useOffline();
   useMenusClose();
@@ -356,6 +378,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
       setSettings(restored.settings);
       setHallEntries(restored.hallOfFame);
       setTagged(restored.tags);
+      setGoals(restored.hunt);
       return restored;
     },
     [library],
@@ -459,6 +482,61 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
     };
   }, [hallEntries, hallSaving, library, showToast, xuid]);
 
+  // Your hunt: like your hall of fame, loaded for whoever's signed in and changed from any page.
+  useEffect(() => {
+    if (!xuid) return;
+    setGoals(undefined);
+    library
+      .hunt()
+      .then((hunt) => hunt.goals())
+      .then(setGoals, () => setGoals([]));
+  }, [xuid, library]);
+  const huntSaves = useRef(Promise.resolve());
+  const [huntSaving, setHuntSaving] = useState(0); // moves still being saved
+  const hunt = useMemo<HuntControls>(() => {
+    const change = async (work: () => Promise<Goal[]>, message: string) => {
+      try {
+        setGoals(await work());
+        showToast(message);
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : "Something went wrong. Try again.");
+      }
+    };
+    return {
+      goals,
+      saving: huntSaving > 0,
+      has: (key) => goals?.some((g) => goalKey(g) === key) ?? false,
+      add: (goal) =>
+        change(
+          async () => (await library.hunt()).add(goal),
+          `Added “${goal.kind === "game" ? goal.name : goal.achievement.name}” to your hunt.`,
+        ),
+      // Shown in its new place straight away, then saved; put back if saving fails.
+      move: async (key, to) => {
+        const before = goals;
+        if (!before) return;
+        setGoals(moved(before, key, to));
+        // Saved one after another, so quick moves can't overwrite each other.
+        const save = huntSaves.current.then(async () => (await library.hunt()).move(key, to));
+        huntSaves.current = save.then(
+          () => {},
+          () => {},
+        );
+        setHuntSaving((n) => n + 1);
+        try {
+          await save;
+        } catch {
+          setGoals(before);
+          showToast("Couldn't save the new order. Try again.");
+        } finally {
+          setHuntSaving((n) => n - 1);
+        }
+      },
+      remove: (key) =>
+        change(async () => (await library.hunt()).remove(key), "Removed from your hunt."),
+    };
+  }, [goals, huntSaving, library, showToast]);
+
   const [signingIn, setSigningIn] = useState(false);
   const signIn = async () => {
     setSigningIn(true);
@@ -472,6 +550,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
     await globalThis.caches?.delete("pictures").catch(() => {});
     setFilters(NO_FILTERS);
     setHallEntries(undefined);
+    setGoals(undefined);
     setState({ kind: "signed-out" });
   };
 
@@ -498,6 +577,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
         filters={filters}
         onFilters={setFilters}
         hallOfFame={hallOfFame}
+        hunt={hunt}
         tags={tags}
         settings={settings}
         onSaveSettings={saveSettings}
@@ -519,7 +599,7 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
       {isOldAddress(location.hostname) && (
         <p class="offline-note moved-note" role="status">
           Achievement World has moved to <a href={atNewAddress(location)}>achievementworld.app</a>.
-          To bring your tags, settings and hall of fame, make a backup in{" "}
+          To bring your tags, settings, hall of fame and hunt, make a backup in{" "}
           <a href="/settings">Settings</a> here, then restore it there.
         </p>
       )}

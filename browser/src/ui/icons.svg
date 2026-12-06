@@ -67,6 +67,13 @@
   <symbol id="icon-chevron-right" viewBox="0 0 24 24">
     <path d="M9.5 5.5 16 12l-6.5 6.5"/>
   </symbol>
+  <!-- The same chevron, turned: for moving things up and down a list. -->
+  <symbol id="icon-chevron-up" viewBox="0 0 24 24">
+    <path d="M5.5 14.5 12 8l6.5 6.5"/>
+  </symbol>
+  <symbol id="icon-chevron-down" viewBox="0 0 24 24">
+    <path d="M5.5 9.5 12 16l6.5-6.5"/>
+  </symbol>
   <symbol id="icon-more" viewBox="0 0 24 24">
     <circle cx="5.5" cy="12" r="1.8" fill="currentColor" stroke="none"/>
     <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>
@@ -108,5 +115,11 @@
       <path d="M15.6 8.5A5 5 0 1 0 17 12H12.4" fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
     </mask>
     <circle cx="12" cy="12" r="11" fill="currentColor" stroke="none" mask="url(#gamerscore-cut)"/>
+  </symbol>
+  <!-- Hunt: a target, with a dot at its centre. -->
+  <symbol id="icon-target" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.5"/>
+    <circle cx="12" cy="12" r="4.5"/>
+    <circle cx="12" cy="12" r="1" fill="currentColor"/>
   </symbol>
 </svg>

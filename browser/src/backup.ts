@@ -1,12 +1,13 @@
 /**
- * A backup file of your settings, hall of fame and achievement tags. They're kept only on each device, so a
+ * A backup file of your settings, hall of fame, achievement tags and hunt. They're kept only on each device, so a
  * backup keeps them safe if the browser's data is cleared, and moves them to another device.
  * The retired Python app wrote the same file (its `export-backup` command), to move across.
  */
+import { cleanGoals, type Goal } from "./hunt";
 import type { GameAchievement } from "./profile";
 import { cleanSettings, type Settings } from "./settings";
 import { cleanTags, type Tags } from "./tags";
-import type { Achievement } from "./xbox/achievements";
+import { cleanAchievement } from "./xbox/achievements";
 
 export const BACKUP_FORMAT = "achievement-world-backup";
 export const BACKUP_VERSION = 1;
@@ -22,6 +23,8 @@ export interface Backup {
   /** Added later, without a new version: older backups have none, and older versions of the
    * app ignore them. */
   tags: Tags;
+  /** Added later, the same way. */
+  hunt: Goal[];
 }
 
 /** Something wrong with a backup file, said plainly. */
@@ -35,6 +38,7 @@ export function makeBackup(
   settings: Settings,
   hallOfFame: GameAchievement[],
   tags: Tags,
+  hunt: Goal[],
   now: number,
 ): Backup {
   return {
@@ -46,6 +50,7 @@ export function makeBackup(
     settings,
     hallOfFame,
     tags,
+    hunt,
   };
 }
 
@@ -83,37 +88,21 @@ export function readBackup(text: string): { backup: Backup; skipped: number } {
       settings: cleanSettings(data.settings),
       hallOfFame,
       tags: cleanTags(data.tags),
+      hunt: cleanGoals(data.hunt),
     },
     skipped: given.length - hallOfFame.length,
   };
 }
 
-const text = (value: unknown, fallback = "") => (typeof value === "string" ? value : fallback);
-
 function toEntry(value: unknown): GameAchievement | undefined {
   const entry = value as { titleId?: unknown; titleName?: unknown; achievement?: unknown } | null;
-  const a = entry?.achievement as Record<string, unknown> | null | undefined;
-  if (
-    typeof entry?.titleId !== "string" ||
-    typeof entry.titleName !== "string" ||
-    typeof a?.id !== "string" ||
-    typeof a.name !== "string"
-  )
+  const achievement = cleanAchievement(entry?.achievement);
+  if (typeof entry?.titleId !== "string" || typeof entry.titleName !== "string" || !achievement)
     return undefined;
-  const unlockedAt = text(a.unlockedAt);
-  const percent = a.unlockedByPercent;
-  const iconUrl = text(a.iconUrl);
-  const achievement: Achievement = {
-    id: a.id,
-    name: a.name,
-    description: text(a.description),
-    gamerscore: typeof a.gamerscore === "number" && a.gamerscore >= 0 ? a.gamerscore : 0,
-    isUnlocked: true, // only unlocked achievements go in
-    unlockedAt: Number.isFinite(Date.parse(unlockedAt)) ? unlockedAt : undefined,
-    isSecret: a.isSecret === true,
-    iconUrl: iconUrl.startsWith("https://") ? iconUrl : undefined,
-    unlockedByPercent:
-      typeof percent === "number" && Number.isFinite(percent) ? percent : undefined,
+  // Only unlocked achievements go in.
+  return {
+    titleId: entry.titleId,
+    titleName: entry.titleName,
+    achievement: { ...achievement, isUnlocked: true },
   };
-  return { titleId: entry.titleId, titleName: entry.titleName, achievement };
 }
