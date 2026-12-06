@@ -5,7 +5,7 @@
  * your hall of fame, and it goes in your backups.
  */
 import type { Store } from "./storage";
-import { isProductId, type StoreGame } from "./storeGames";
+import { isProductId, type StoreGame, sameName } from "./storeGames";
 import { type Achievement, cleanAchievement } from "./xbox/achievements";
 import { isCompleted, type Title } from "./xbox/titles";
 
@@ -247,6 +247,19 @@ export type GoalProgress =
     };
 
 /**
+ * Finds a goal's game in your history. A game added from the Store is looked for by name too:
+ * the Store may only have one version of it (the PC one, say), with its own title ID, and you
+ * might play another.
+ */
+export function titleFinder(titles: readonly Title[]): (goal: Goal) => Title | undefined {
+  const byId = new Map(titles.map((t) => [t.titleId, t]));
+  const byName = new Map(titles.map((t) => [sameName(t.name), t]));
+  return (goal) =>
+    byId.get(goal.titleId) ??
+    (goal.kind === "game" && goal.productId ? byName.get(sameName(goal.name)) : undefined);
+}
+
+/**
  * Each goal's progress. `achievements` holds games' latest achievement lists, where loaded:
  * until one is, an achievement goal counts as done only if its whole game is.
  */
@@ -255,9 +268,9 @@ export function progressOf(
   titles: readonly Title[],
   achievements: ReadonlyMap<string, readonly Achievement[]>,
 ): GoalProgress[] {
-  const byId = new Map(titles.map((t) => [t.titleId, t]));
+  const find = titleFinder(titles);
   return goals.map((goal) => {
-    const title = byId.get(goal.titleId);
+    const title = find(goal);
     const key = goalKey(goal);
     if (goal.kind === "game")
       return { kind: "game", goal, key, title, done: title !== undefined && isCompleted(title) };

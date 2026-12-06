@@ -14,6 +14,7 @@ import {
   placeAmong,
   progressOf,
   storeGameGoal,
+  titleFinder,
   unplayedTitle,
 } from "../hunt";
 import type { Library, Overview } from "../session";
@@ -115,7 +116,7 @@ const nameOf = (p: GoalProgress) => (p.kind === "game" ? p.goal.name : p.achieve
 const hrefOf = (p: GoalProgress) => {
   if (p.kind === "achievement") return achievementHref(p.goal.titleId, p.achievement.id);
   if (!p.title && p.goal.productId) return storePage(p.goal.productId);
-  return `/games/${p.goal.titleId}`;
+  return `/games/${p.title?.titleId ?? p.goal.titleId}`;
 };
 
 /** A locked secret you've not asked to see: its name and description stay hidden. */
@@ -992,19 +993,21 @@ function AddToHunt({
  */
 function useAchievementLists(
   library: Library,
-  wanted: readonly Title[],
+  wanted: ReadonlyMap<string, Title>, // by goal title ID
 ): ReadonlyMap<string, readonly Achievement[]> {
   const [lists, setLists] = useState<ReadonlyMap<string, readonly Achievement[]>>(new Map());
   // Each game's progress is in the key, so a new unlock loads its list again.
-  const wantedKey = wanted.map((t) => `${t.titleId}:${t.currentGamerscore}`).join(",");
+  const wantedKey = [...wanted]
+    .map(([id, t]) => `${id}:${t.titleId}:${t.currentGamerscore}`)
+    .join(",");
   useEffect(() => {
     let current = true;
     (async () => {
-      for (const title of wanted) {
+      for (const [id, title] of wanted) {
         try {
           const list = await library.achievements(title);
           if (!current) return;
-          setLists((before) => new Map(before).set(title.titleId, list));
+          setLists((before) => new Map(before).set(id, list));
         } catch {
           // Offline, say, or a game Xbox won't list before it's played: the copy kept with
           // the goal will do for now.
@@ -1032,27 +1035,22 @@ export function HuntPage({
   const [picking, setPicking] = useState(false);
   const goals = hunt.goals ?? [];
   const titles = overview.titles;
-  const byId = new Map(titles.map((t) => [t.titleId, t]));
+  const find = titleFinder(titles);
   // The game you're hunting now is the first unfinished game goal, unless an achievement
   // goal comes first: its list only matters if it's current, but finding out needs it.
   const firstGame = goals.find((g): g is GameGoal => {
-    const title = byId.get(g.titleId);
+    const title = find(g);
     return g.kind === "game" && !(title && isCompleted(title));
   });
+  // Lists are kept under each goal's own title ID, whichever version of the game they're for.
   const wanted = new Map<string, Title>();
   for (const g of goals) {
-    const title = byId.get(g.titleId);
-    if (g.kind === "achievement" && title) wanted.set(g.titleId, title);
+    const title = find(g);
+    if (title && (g.kind === "achievement" || g === firstGame)) wanted.set(g.titleId, title);
+    // Games you've not played yet aren't in your history: their lists say what's in them.
+    if (!title && g.kind === "game") wanted.set(g.titleId, unplayedTitle(g));
   }
-  if (firstGame) {
-    const title = byId.get(firstGame.titleId);
-    if (title) wanted.set(firstGame.titleId, title);
-  }
-  // Games you've not played yet aren't in your history: their lists say what's in them.
-  for (const g of goals) {
-    if (g.kind === "game" && !byId.has(g.titleId)) wanted.set(g.titleId, unplayedTitle(g));
-  }
-  const lists = useAchievementLists(library, [...wanted.values()]);
+  const lists = useAchievementLists(library, wanted);
   const progress = progressOf(goals, titles, lists);
   const active = progress.filter((p) => !p.done);
   const finished = progress.filter((p) => p.done);

@@ -12,6 +12,7 @@ import {
   moved,
   placeAmong,
   progressOf,
+  storeGameGoal,
 } from "../src/hunt";
 import { MemoryStore } from "../src/storage";
 import type { Achievement } from "../src/xbox/achievements";
@@ -177,4 +178,20 @@ it("cleans up a mangled or doctored copy", () => {
     },
   ]);
   expect((cleaned[0] as AchievementGoal).achievement).toEqual(achievement("1"));
+});
+
+it("finds a Store game you've played under another version's title ID, by its name", () => {
+  // Added from the Store's PC listing; played on a console, which has its own title ID.
+  const store = storeGameGoal(
+    "500",
+    { productId: "9AAAAAAAAAA1", name: "FAR CRY 4", imageUrl: undefined },
+    NOW,
+  );
+  const played = title("12", "Far Cry® 4", 1000);
+  const [progress] = progressOf([store], [played], new Map());
+  expect(progress?.title).toBe(played);
+  expect(progress?.done).toBe(true);
+  // Games added from your history are only ever matched by their own title ID.
+  const yours = { ...gameGoal(title("501", "Far Cry 4", 0), NOW) };
+  expect(progressOf([yours], [played], new Map())[0]?.title).toBeUndefined();
 });
