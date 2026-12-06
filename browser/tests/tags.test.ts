@@ -4,13 +4,14 @@ import {
   cleanTags,
   countTagged,
   loadTags,
+  matchesTagFilter,
   mergeTags,
   saveTags,
   type Tags,
   tagsOf,
   withTag,
 } from "../src/tags";
-import { matchesTagFilter, summary } from "../src/ui/GamePage";
+import { summary, tagFilterSummary } from "../src/ui/GamePage";
 
 it("switches tags on and off, keeping them in order", () => {
   let tags: Tags = {};
@@ -89,10 +90,34 @@ it("hides achievements with any tag you've chosen to hide", () => {
   expect(matchesTagFilter(["missable", "dlc"], ["multiplayer", "dlc"])).toBe(false);
 });
 
+it("counts achievements tagged neither Multiplayer nor Offline Co-op as single player", () => {
+  const onlyMultiplayer = ["single", "coop", "dlc"] as const;
+  expect(matchesTagFilter(["multiplayer"], onlyMultiplayer)).toBe(true);
+  expect(matchesTagFilter([], onlyMultiplayer)).toBe(false);
+  expect(matchesTagFilter(["missable"], onlyMultiplayer)).toBe(false);
+  expect(matchesTagFilter(["coop"], onlyMultiplayer)).toBe(false);
+  expect(matchesTagFilter(["multiplayer", "dlc"], onlyMultiplayer)).toBe(false);
+  // DLC can be single player too.
+  expect(matchesTagFilter(["dlc"], ["single"])).toBe(false);
+  expect(matchesTagFilter(["dlc"], ["multiplayer"])).toBe(true);
+  expect(matchesTagFilter(["multiplayer", "coop"], ["single"])).toBe(true);
+});
+
+it("names the tag filter's choice", () => {
+  expect(tagFilterSummary([])).toBe("All tags");
+  expect(tagFilterSummary(["dlc"])).toBe("Hiding DLC");
+  expect(tagFilterSummary(["single"])).toBe("Hiding Single player");
+  expect(tagFilterSummary(["coop", "dlc"])).toBe("Hiding 2 tags");
+  expect(tagFilterSummary(["single", "coop", "dlc"])).toBe("Only Multiplayer");
+  expect(tagFilterSummary(["multiplayer", "coop", "dlc"])).toBe("Only Single player");
+  expect(tagFilterSummary(["single", "multiplayer", "coop", "dlc"])).toBe("Hiding 4 tags");
+});
+
 it("says what's on show", () => {
   expect(summary(12, "all", [])).toBe("12 achievements");
   expect(summary(1, "locked", [])).toBe("1 locked achievement");
   expect(summary(2, "locked", ["dlc"])).toBe("2 locked achievements, hiding DLC");
+  expect(summary(1, "all", ["single"])).toBe("1 achievement, hiding Single player");
   expect(summary(5, "unlocked", ["multiplayer", "dlc"])).toBe(
     "5 unlocked achievements, hiding Multiplayer and DLC",
   );

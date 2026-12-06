@@ -2,7 +2,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { OfflineError } from "../errors";
 import type { GameDetails } from "../session";
-import { HIDEABLE_TAGS, TAG_LABELS, TAGS, type Tag } from "../tags";
+import {
+  matchesTagFilter,
+  TAG_FILTER_LABELS,
+  TAG_FILTERS,
+  TAG_LABELS,
+  TAGS,
+  type Tag,
+  type TagFilter,
+} from "../tags";
 import { type Achievement, formatPercent, rarity, sortForDisplay } from "../xbox/achievements";
 import { art, playOn, type Title } from "../xbox/titles";
 import {
@@ -36,23 +44,27 @@ export interface TagControls {
 export const NO_TAGS: TagControls = { of: () => [], toggle: () => {} };
 
 /** "Multiplayer", "Multiplayer and DLC", "Multiplayer, Offline Co-op and DLC". */
-function listOf(tags: readonly Tag[]): string {
-  const labels = tags.map((tag) => TAG_LABELS[tag]);
+function listOf(filters: readonly TagFilter[]): string {
+  const labels = filters.map((filter) => TAG_FILTER_LABELS[filter]);
   return labels.length < 2
     ? labels.join("")
     : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
 }
 
 /** What's on show: "12 achievements", "2 locked achievements, hiding Multiplayer and DLC". */
-export function summary(count: number, show: Show, hidden: readonly Tag[]): string {
+export function summary(count: number, show: Show, hidden: readonly TagFilter[]): string {
   const which = show === "all" ? "" : ` ${show}`;
   const hiding = hidden.length > 0 ? `, hiding ${listOf(hidden)}` : "";
   return `${count}${which} ${count === 1 ? "achievement" : "achievements"}${hiding}`;
 }
 
-/** Shown unless it has a tag you've chosen to hide. */
-export function matchesTagFilter(tags: readonly Tag[], hidden: readonly Tag[]): boolean {
-  return !tags.some((tag) => hidden.includes(tag));
+/** The tag filter's button: "All tags", "Only Multiplayer", "Hiding DLC", "Hiding 2 tags". */
+export function tagFilterSummary(hidden: readonly TagFilter[]): string {
+  const ticked = TAG_FILTERS.filter((filter) => !hidden.includes(filter));
+  if (hidden.length === 0) return "All tags";
+  if (ticked.length === 1) return `Only ${TAG_FILTER_LABELS[ticked[0] as TagFilter]}`;
+  if (hidden.length === 1) return `Hiding ${TAG_FILTER_LABELS[hidden[0] as TagFilter]}`;
+  return `Hiding ${hidden.length} tags`;
 }
 type AchievementSort = "default" | "rarest" | "common";
 
@@ -591,8 +603,8 @@ export function GamePage({
   const [details, setDetails] = useState<GameDetails>();
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<AchievementSort>("default");
-  // Tags whose achievements are hidden (see HIDEABLE_TAGS).
-  const [hiddenTags, setHiddenTags] = useState<readonly Tag[]>([]);
+  // What's hidden by the tag filter (see TAG_FILTERS).
+  const [hiddenTags, setHiddenTags] = useState<readonly TagFilter[]>([]);
   // Selecting several achievements to tag at once (undefined: not selecting).
   const [picked, setPicked] = useState<ReadonlySet<string>>();
   const target = useTargetAchievement(achievements.kind === "ready" || early !== undefined);
@@ -716,18 +728,14 @@ export function GamePage({
               {tagged && (
                 <CheckDropdown
                   label="Filter by your tags"
-                  heading="Show achievements tagged"
-                  summary={
-                    hidden.length === 0
-                      ? "All tags"
-                      : hidden.length === 1
-                        ? `Hiding ${TAG_LABELS[hidden[0] as Tag]}`
-                        : `Hiding ${hidden.length} tags`
-                  }
-                  options={HIDEABLE_TAGS.map((tag) => [tag, TAG_LABELS[tag]] as const)}
-                  ticked={HIDEABLE_TAGS.filter((tag) => !hidden.includes(tag))}
+                  heading="Show achievements that are"
+                  summary={tagFilterSummary(hidden)}
+                  options={TAG_FILTERS.map(
+                    (filter) => [filter, TAG_FILTER_LABELS[filter]] as const,
+                  )}
+                  ticked={TAG_FILTERS.filter((filter) => !hidden.includes(filter))}
                   onChange={(shown) =>
-                    setHiddenTags(HIDEABLE_TAGS.filter((tag) => !shown.includes(tag)))
+                    setHiddenTags(TAG_FILTERS.filter((filter) => !shown.includes(filter)))
                   }
                 />
               )}

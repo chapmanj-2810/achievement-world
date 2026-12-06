@@ -14,8 +14,10 @@ kept on your own device, and no server holds anyone's data.
   Open a game for its achievements, rarity, description and banner art. Tag achievements
   **Multiplayer**, **Offline Co-op**, **Missable** or **DLC** from their ⋯ menu (Xbox doesn't say
   which they are), or tap **Select** (above the list) to tag many at once (for example,
-  Locked, Select all, Multiplayer). Then hide achievements tagged Multiplayer, Offline Co-op
-  or DLC from a game's list, to see what you can still get.
+  Locked, Select all, Multiplayer). Then filter a game's list by your tags: hide
+  achievements tagged Multiplayer, Offline Co-op or DLC to see what you can still get, or
+  hide Single player (those tagged neither Multiplayer nor Offline Co-op) to see only the
+  multiplayer ones.
 - **Profile** (or click your gamertag): your stats, your latest unlocks, your rarest
   achievements, your hall of fame (the achievements you're proudest of), and a chart of your
   progress over time (the past month, year, 5 years or all time).

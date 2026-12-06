@@ -17,8 +17,29 @@ export const TAG_LABELS: Record<Tag, string> = {
 };
 
 /** What each tag means, for its button's tooltip. */
-/** The tags you can hide achievements by. Missable is for planning, not for hiding. */
-export const HIDEABLE_TAGS: readonly Tag[] = ["multiplayer", "coop", "dlc"];
+/**
+ * What a game's achievements can be filtered by: the tags you can hide them by (Missable is
+ * for planning, not for hiding), and Single player, the ones tagged neither Multiplayer nor
+ * Offline Co-op. Single player isn't a tag itself: untagged achievements count as single player.
+ */
+export const TAG_FILTERS = ["single", "multiplayer", "coop", "dlc"] as const;
+export type TagFilter = (typeof TAG_FILTERS)[number];
+
+export const TAG_FILTER_LABELS: Record<TagFilter, string> = {
+  single: "Single player",
+  multiplayer: TAG_LABELS.multiplayer,
+  coop: TAG_LABELS.coop,
+  dlc: TAG_LABELS.dlc,
+};
+
+/** Shown unless it has a tag you've chosen to hide, or is single player and you've hidden that. */
+export function matchesTagFilter(tags: readonly Tag[], hidden: readonly TagFilter[]): boolean {
+  const single = !tags.includes("multiplayer") && !tags.includes("coop");
+  return (
+    !tags.some((tag) => (hidden as readonly string[]).includes(tag)) &&
+    !(single && hidden.includes("single"))
+  );
+}
 
 export const TAG_MEANINGS: Record<Tag, string> = {
   multiplayer: "Needs online play",
