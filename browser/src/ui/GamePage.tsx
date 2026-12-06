@@ -1,7 +1,7 @@
 /** A game's page: its banner and progress, then every achievement. */
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { OfflineError } from "../errors";
-import type { GameDetails } from "../session";
+import type { GameDetails, Library } from "../session";
 import {
   matchesTagFilter,
   TAG_FILTER_LABELS,
@@ -25,6 +25,7 @@ import {
   Meter,
   MythicFrame,
   RarityBadge,
+  Segmented,
   Select,
   scrolling,
   TagBadges,
@@ -35,6 +36,11 @@ import type { HallOfFameControls } from "./ProfilePage";
 export const GAME_ART_WIDTH = 800; // px: about twice the size shown
 
 type Show = "all" | "unlocked" | "locked";
+const SHOW_OPTIONS = [
+  ["all", "All"],
+  ["unlocked", "Unlocked"],
+  ["locked", "Locked"],
+] as const;
 
 /** Your tags, and switching them on and off (see tags.ts). */
 export interface TagControls {
@@ -69,6 +75,11 @@ export function tagFilterSummary(hidden: readonly TagFilter[]): string {
   return `Hiding ${hidden.length} tags`;
 }
 type AchievementSort = "default" | "rarest" | "common";
+const SORT_OPTIONS = [
+  ["default", "Recently unlocked"],
+  ["rarest", "Rarest first"],
+  ["common", "Most common first"],
+] as const;
 
 /** Recently unlocked (the default), or by how many gamers unlocked each; those without go last. */
 export function sortAchievements(
@@ -570,18 +581,13 @@ export type Loaded<T> =
 
 export function GamePage({
   title,
-  loadAchievements,
-  loadKeptUnlocked,
-  loadDetails,
+  library,
   hallOfFame,
   tags = NO_TAGS,
   showSecrets = false,
 }: {
   title: Title | undefined;
-  loadAchievements: (title: Title) => Promise<Achievement[]>;
-  /** What's already on this device, to show while arriving at an achievement (see below). */
-  loadKeptUnlocked?: (title: Title) => Promise<Achievement[] | undefined>;
-  loadDetails: (title: Title) => Promise<GameDetails>;
+  library: Library;
   hallOfFame: HallOfFameControls;
   tags?: TagControls;
   showSecrets?: boolean;
@@ -607,13 +613,13 @@ export function GamePage({
     setEarly(undefined);
     setDetails(undefined);
     setPicked(undefined);
-    if (target && loadKeptUnlocked) {
-      loadKeptUnlocked(title).then(
+    if (target) {
+      library.keptUnlocked(title).then(
         (value) => current && value?.some((a) => a.id === target) && setEarly(value),
         () => {}, // just a head start: the full list follows anyway
       );
     }
-    loadAchievements(title).then(
+    library.achievements(title).then(
       (value) => current && setAchievements({ kind: "ready", value }),
       (error: unknown) =>
         current &&
@@ -625,11 +631,11 @@ export function GamePage({
               : `Couldn't load this game's achievements: ${error instanceof Error ? error.message : String(error)} Try Refresh.`,
         }),
     );
-    loadDetails(title).then((value) => current && setDetails(value));
+    library.details(title).then((value) => current && setDetails(value));
     return () => {
       current = false;
     };
-  }, [title, target, loadAchievements, loadKeptUnlocked, loadDetails]);
+  }, [title, target, library]);
 
   const back = (
     <a class="back" href="/">
@@ -689,33 +695,21 @@ export function GamePage({
       {rows && rows.length > 0 && (
         <>
           <div class="list-controls">
-            {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, as in the current app */}
-            <div class="segmented" role="group" aria-label="Show">
-              {(["all", "unlocked", "locked"] as const).map((value) => (
-                <button
-                  type="button"
-                  key={value}
-                  aria-pressed={show === value}
-                  disabled={!list}
-                  onClick={() => setShow(value)}
-                >
-                  {value[0]?.toUpperCase() + value.slice(1)}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Show"
+              value={show}
+              options={SHOW_OPTIONS}
+              onChange={setShow}
+              disabled={!list}
+            />
             <div class="list-controls-right">
-              <Select>
-                <select
-                  aria-label="Sort achievements"
-                  disabled={!list}
-                  value={sort}
-                  onChange={(event) => setSort(event.currentTarget.value as AchievementSort)}
-                >
-                  <option value="default">Recently unlocked</option>
-                  <option value="rarest">Rarest first</option>
-                  <option value="common">Most common first</option>
-                </select>
-              </Select>
+              <Select
+                label="Sort achievements"
+                value={sort}
+                options={SORT_OPTIONS}
+                onChange={setSort}
+                disabled={!list}
+              />
               {tagged && (
                 <CheckDropdown
                   label="Filter by your tags"

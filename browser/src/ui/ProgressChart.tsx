@@ -14,18 +14,19 @@ import {
   FIRST_RANGE,
   isEmpty,
   MEASURE_LABELS,
-  MEASURES,
   type Measure,
   RANGE_BUTTONS,
   RANGE_LABELS,
-  RANGES,
   type Range,
   rangeStart,
   totalNow,
   undatedSince,
 } from "../timeline";
-import { formatNumber, Icon, Select } from "./components";
+import { formatNumber, Icon, Segmented, Select } from "./components";
 import type { Loaded } from "./GamePage";
+
+const MEASURE_OPTIONS = Object.entries(MEASURE_LABELS) as [Measure, string][];
+const RANGE_OPTIONS = Object.entries(RANGE_BUTTONS) as [Range, string][];
 
 export const CHART_HEIGHT = 240; // includes the x-axis band, so the card never scrolls
 const MARGIN = { top: 12, right: 16, bottom: 28, left: 52 };
@@ -377,6 +378,12 @@ export function ProgressSection({
   const shown = [full, quick].find((p) => covers(p, from));
   const progress = shown?.kind === "ready" ? shown.value : undefined;
   const label = MEASURE_LABELS[measure];
+  const measures = {
+    label: "Show over time",
+    value: measure,
+    options: MEASURE_OPTIONS,
+    onChange: setMeasure,
+  };
   const start = progress && Math.max(from ?? progress.timeline.start, progress.timeline.start);
   const series =
     progress && start !== undefined
@@ -396,34 +403,9 @@ export function ProgressSection({
   } else {
     body = (
       <>
-        {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, as in the current app */}
-        <div class="segmented timeline-picker" role="group" aria-label="Show over time">
-          {MEASURES.map((m) => (
-            <button
-              type="button"
-              key={m}
-              aria-pressed={m === measure}
-              onClick={() => setMeasure(m)}
-            >
-              {MEASURE_LABELS[m]}
-            </button>
-          ))}
-        </div>
+        <Segmented {...measures} className="timeline-picker" />
         {/* On a phone the buttons would wrap onto three rows: a dropdown instead (see styles.css). */}
-        <Select>
-          <select
-            class="timeline-select"
-            aria-label="Show over time"
-            value={measure}
-            onChange={(event) => setMeasure(event.currentTarget.value as Measure)}
-          >
-            {MEASURES.map((m) => (
-              <option value={m} key={m}>
-                {MEASURE_LABELS[m]}
-              </option>
-            ))}
-          </select>
-        </Select>
+        <Select {...measures} className="timeline-select" />
         <figure class="chart">
           <div class="chart-head">
             <figcaption class="chart-title">
@@ -439,19 +421,13 @@ export function ProgressSection({
                 </span>
               )}
             </figcaption>
-            {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, as in the current app */}
-            <div class="segmented range-picker" role="group" aria-label="Time range">
-              {RANGES.map((r) => (
-                <button
-                  type="button"
-                  key={r}
-                  aria-pressed={r === range}
-                  onClick={() => setRange(r)}
-                >
-                  {RANGE_BUTTONS[r]}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Time range"
+              value={range}
+              options={RANGE_OPTIONS}
+              onChange={setRange}
+              className="range-picker"
+            />
           </div>
           {!progress ? (
             <div class="chart-plot chart-waiting">

@@ -91,34 +91,21 @@ function SettingsForm({
             </span>
           </span>
           <div class="month-picker">
-            <Select>
-              <select
-                aria-label="Month"
-                value={month}
-                onChange={(event) => changed(() => setMonth(event.currentTarget.value))}
-              >
-                <option value="">Month</option>
-                {MONTH_NAMES.map((name, i) => (
-                  <option value={String(i + 1)} key={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </Select>
-            <Select>
-              <select
-                aria-label="Year"
-                value={year}
-                onChange={(event) => changed(() => setYear(event.currentTarget.value))}
-              >
-                <option value="">Year</option>
-                {firstXboxYears(now).map((value) => (
-                  <option value={String(value)} key={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </Select>
+            <Select
+              label="Month"
+              value={month}
+              options={[
+                ["", "Month"],
+                ...MONTH_NAMES.map((name, i) => [`${i + 1}`, name] as const),
+              ]}
+              onChange={(value) => changed(() => setMonth(value))}
+            />
+            <Select
+              label="Year"
+              value={year}
+              options={[["", "Year"], ...firstXboxYears(now).map((y) => [`${y}`, `${y}`] as const)]}
+              onChange={(value) => changed(() => setYear(value))}
+            />
           </div>
           {problem && (
             <p class="error" role="alert">

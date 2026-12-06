@@ -249,24 +249,11 @@ function Page({
   useEffect(() => {
     document.title = `${heading} · Achievement World`;
   }, [heading]);
-  const loadAchievements = useCallback((t: Title) => library.achievements(t), [library]);
-  const loadKeptUnlocked = useCallback((t: Title) => library.keptUnlocked(t), [library]);
-  const loadDetails = useCallback((t: Title) => library.details(t), [library]);
-  const loadUnlocked = useCallback((t: Title) => library.unlocked(t), [library]);
-  const loadRecent = useCallback((ts: readonly Title[]) => library.recent(ts), [library]);
-  const loadRarest = useCallback((ts: readonly Title[]) => library.rarest(ts), [library]);
-  const loadProgress = useCallback(
-    (ts: readonly Title[], since?: number) => library.progress(ts, since),
-    [library],
-  );
-  const backup = useCallback(() => library.backup(), [library]);
   if (gameId) {
     return (
       <GamePage
         title={title}
-        loadAchievements={loadAchievements}
-        loadKeptUnlocked={loadKeptUnlocked}
-        loadDetails={loadDetails}
+        library={library}
         hallOfFame={hallOfFame}
         tags={tags}
         showSecrets={settings.alwaysShowSecrets}
@@ -278,22 +265,13 @@ function Page({
       <SettingsPage
         settings={settings}
         onSave={onSaveSettings}
-        onBackup={backup}
+        onBackup={() => library.backup()}
         onRestore={onRestore}
       />
     );
   }
   if (isProfile) {
-    return (
-      <ProfilePage
-        overview={overview}
-        loadRecent={loadRecent}
-        loadRarest={loadRarest}
-        loadProgress={loadProgress}
-        loadUnlocked={loadUnlocked}
-        hallOfFame={hallOfFame}
-      />
-    );
+    return <ProfilePage overview={overview} library={library} hallOfFame={hallOfFame} />;
   }
   return <GamesPage titles={overview.titles} filters={filters} onFilters={onFilters} />;
 }
