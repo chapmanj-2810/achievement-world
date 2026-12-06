@@ -59,6 +59,18 @@ export function AboutPage() {
           <a href={`${REPO}/issues`}>GitHub</a>.
         </p>
 
+        <h2>Accessibility</h2>
+        <p>
+          Achievement World should work for everyone, including with a screen reader, a keyboard,
+          zoom or reduced motion. Read our{" "}
+          <a href={`${REPO}/blob/main/ACCESSIBILITY.md`}>accessibility statement</a> for what we aim
+          for and what we know isn't right yet. If something gets in your way,{" "}
+          <a href={`${REPO}/issues/new?template=accessibility.yml`}>
+            report an accessibility problem
+          </a>
+          .
+        </p>
+
         <h2>The small print</h2>
         <p>
           Microsoft, Xbox, Xbox 360, Xbox One and Xbox Series X|S are trademarks of the Microsoft
@@ -75,7 +87,7 @@ export function AboutPage() {
           on <a href={REPO}>GitHub</a>. Fonts: Space Grotesk and Manrope, under the SIL Open Font
           License.
         </p>
-        <p class="muted">Last updated 5 December 2026.</p>
+        <p class="muted">Last updated 6 December 2026.</p>
       </article>
     </>
   );

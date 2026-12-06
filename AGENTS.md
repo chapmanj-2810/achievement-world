@@ -27,6 +27,24 @@ and what we've learned the hard way.
   affects what the app stores, sends or contacts, update that page and its "Last updated"
   date in the same PR. Never use Microsoft or Xbox logos, or imply Microsoft endorses the app.
 
+## Accessibility
+
+[ACCESSIBILITY.md](ACCESSIBILITY.md) is our public promise: WCAG 2.2 AA as the aim. Keep it
+true, and update its known limitations when you fix or find one.
+
+- **Every control works from the keyboard,** with the visible focus outline. Drag, swipe and
+  hover need a keyboard or menu alternative (as the hall of fame's ⋯ menu does).
+- **Name things for screen readers.** Use real buttons, links, headings and labels. An
+  icon-only button gets an `aria-label`; pictures whose text is next to them get `alt=""`.
+  Announce changes that happen out of sight (see `say()` in `ProfilePage.tsx`).
+- **Contrast is 4.5:1 for text,** light and dark. Use `--accent-ink` for green text and
+  `--accent-fill` behind white text, not `--accent`, which is for shapes and lines.
+- **Never colour alone:** pair it with words or an icon.
+- **Respect "reduce motion":** check `prefers-reduced-motion` for any animation or smooth
+  scroll.
+- `e2e/accessibility.spec.ts` scans every page with axe. A new page or screen gets added to
+  its list. Tests find things by role and name (`getByRole`), which checks the names too.
+
 ## Checking changes
 
 - `npm run check` (format, lint, types, unit tests) runs before every commit via

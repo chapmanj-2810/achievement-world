@@ -6,7 +6,7 @@ Thanks for your interest in Achievement World. Taking part means following the
 ## Reporting a problem or suggesting an idea
 
 [Open an issue](https://github.com/chapmanj-2810/achievement-world/issues/new/choose) and pick
-**Report a problem** or **Suggest an idea**. Before you do, check the existing issues in case
+**Report a problem**, **Report an accessibility problem** or **Suggest an idea**. Before you do, check the existing issues in case
 it's already there.
 
 - **Keep your details private.** Issues are public. Don't include your gamertag, Xbox ID,
@@ -37,6 +37,8 @@ A few rules matter more than most:
 - **Keep the About and privacy page true.** If a change affects what the app stores, sends or
   contacts, update that page in the same pull request.
 - **No Microsoft or Xbox logos,** and nothing that suggests Microsoft endorses the app.
+- **Keep it accessible.** Everything must work with a keyboard and a screen reader, with
+  readable contrast in light and dark mode: see [ACCESSIBILITY.md](ACCESSIBILITY.md).
 - **Write for players:** plain British English, no jargon.
 
 By contributing, you agree your work is shared under the project's [MIT licence](LICENSE).
