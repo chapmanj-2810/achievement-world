@@ -365,26 +365,17 @@ export class Library {
     try {
       const { api } = await this.api();
       const value = await fetch(api);
-      await this.keepAchievements(key, title, xuid, value);
+      await this.store.set(key, {
+        xuid,
+        fetchedAt: this.now(),
+        progress: progressOf(title),
+        value,
+      } satisfies Kept<Achievement[]>);
       return value;
     } catch (error) {
       if (kept && error instanceof OfflineError) return kept.value;
       throw error;
     }
-  }
-
-  private async keepAchievements(
-    key: string,
-    title: Title,
-    xuid: string,
-    value: Achievement[],
-  ): Promise<void> {
-    await this.store.set(key, {
-      xuid,
-      fetchedAt: this.now(),
-      progress: progressOf(title),
-      value,
-    } satisfies Kept<Achievement[]>);
   }
 
   /**
