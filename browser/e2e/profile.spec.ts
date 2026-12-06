@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { collectErrors, fakeMicrosoftAndXbox, MODERN_ACHIEVEMENTS } from "./fakes";
 
-async function openProfile(page: Page) {
-  await fakeMicrosoftAndXbox(page);
+async function openProfile(page: Page, fakes: Parameters<typeof fakeMicrosoftAndXbox>[1] = {}) {
+  await fakeMicrosoftAndXbox(page, fakes);
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
   await page
@@ -44,6 +44,27 @@ async function keptAfterReload(page: Page, names: Locator, order: string[]) {
 
 const tile = (page: Page, label: string) => page.locator(".tile", { hasText: label });
 const hallOfFame = (page: Page) => page.locator(".hall-of-fame");
+
+for (const gamerscore of [99999, 123456, 1234567]) {
+  test(`a gamerscore of ${gamerscore} fits its tile, as do the other stats, at any width`, async ({
+    page,
+  }) => {
+    await openProfile(page, { gamerscore });
+    await expect(tile(page, "Gamerscore")).toContainText(gamerscore.toLocaleString("en-GB"));
+    for (const width of [360, 600, 601, 800, 1050, 1099, 1100, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const overflowing = await page.locator(".tile").evaluateAll((tiles) =>
+        tiles
+          .filter((t) => {
+            const value = t.querySelector<HTMLElement>(".tile-value");
+            return !value || value.scrollWidth > value.clientWidth;
+          })
+          .map((t) => t.querySelector(".tile-label")?.textContent),
+      );
+      expect(overflowing, `at ${width}px wide`).toEqual([]);
+    }
+  });
+}
 
 test("your stats and rarest achievements", async ({ page }) => {
   const errors = collectErrors(page);

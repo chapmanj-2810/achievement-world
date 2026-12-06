@@ -9,7 +9,10 @@ const PIXEL = Buffer.from(
 );
 
 /** Fakes for one page, or for a whole browser (which also reaches a service worker's requests). */
-export async function fakeMicrosoftAndXbox(page: Page | BrowserContext, { cancel = false } = {}) {
+export async function fakeMicrosoftAndXbox(
+  page: Page | BrowserContext,
+  { cancel = false, gamerscore = 65945 } = {},
+) {
   await page.route(AUTHORIZE, async (route) => {
     const url = new URL(route.request().url());
     const back = new URL(url.searchParams.get("redirect_uri") ?? "");
@@ -53,7 +56,7 @@ export async function fakeMicrosoftAndXbox(page: Page | BrowserContext, { cancel
           {
             settings: [
               { id: "Gamertag", value: "Tester" },
-              { id: "Gamerscore", value: "65945" },
+              { id: "Gamerscore", value: String(gamerscore) },
               { id: "GameDisplayPicRaw", value: "https://images-eds-ssl.xboxlive.com/image?url=a" },
             ],
           },

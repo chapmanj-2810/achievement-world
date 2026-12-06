@@ -51,7 +51,11 @@ function Stats({ overview }: { overview: Overview }) {
     <section class="kpis" aria-label="Your stats">
       <div class="tile tile-hero">
         <span class="tile-label">Gamerscore</span>
-        <Gamerscore value={stats.gamerscore} className="gs tile-value" />
+        <Gamerscore
+          value={stats.gamerscore}
+          // Over a million, the number has 9 characters and needs more room.
+          className={`gs tile-value${stats.gamerscore >= 1_000_000 ? " is-long" : ""}`}
+        />
       </div>
       <div class="tile">
         <span class="tile-label">Games played</span>
