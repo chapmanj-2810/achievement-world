@@ -340,8 +340,7 @@ test("with a mouse, rearranging the hall of fame by dragging, the keyboard or th
 }) => {
   const errors = collectErrors(page);
   const names = await threeInHallOfFame(page);
-  test.skip(await touchscreen(page), "touchscreens have arrows instead: see the next test");
-  await expect(hallOfFame(page).locator(".hof-nudge").first()).toBeHidden();
+  test.skip(await touchscreen(page), "touchscreens use the menu instead: see the next test");
 
   // Drag Rookie to the front by its handle. Held at the row's end, the row scrolls along.
   const handle = hallOfFame(page).getByRole("button", { name: "Reorder Rookie" });
@@ -396,33 +395,34 @@ test("with a mouse, rearranging the hall of fame by dragging, the keyboard or th
   expect(errors).toEqual([]);
 });
 
-test("on a touchscreen, tapping arrows to rearrange the hall of fame", async ({ page }) => {
+test("on a touchscreen, rearranging the hall of fame from each card's menu", async ({ page }) => {
   const errors = collectErrors(page);
   const names = await threeInHallOfFame(page);
   test.skip(!(await touchscreen(page)), "with a mouse, cards are dragged: see the test before");
-  // Arrows instead of the drag handle, which would fight with swiping the row.
+  // No drag handle, which would fight with swiping the row, and no arrows taking up room.
   await expect(hallOfFame(page).locator(".drag-handle").first()).toBeHidden();
-  const left = hallOfFame(page).getByRole("button", { name: "Move Rookie left" });
+  await expect(hallOfFame(page).getByRole("button", { name: /^Move Rookie/ })).toHaveCount(0);
+  // So hall of fame cards are the same height as the recent and rarest ones.
+  const heights = await Promise.all(
+    [".recent", ".hall-of-fame", ".showcase"].map(async (section) => {
+      const box = await page.locator(`${section} .ach-card`).first().boundingBox();
+      return Math.round(box?.height ?? 0);
+    }),
+  );
+  expect(new Set(heights).size).toBe(1);
+
+  const rookie = hallOfFame(page).locator(".ach-card-hof", { hasText: "Rookie" });
+  await rookie.getByLabel("More options for Rookie").tap();
   await holdDatabase(page);
-  await left.tap();
+  await rookie.getByRole("button", { name: "Move left" }).tap();
   await expect(names).toHaveText(["Legendary", "Rookie", "First Steps"]);
-  // The card stays in view to tap again, all the way to the front.
-  await expect(hallOfFame(page).locator(".ach-card-hof", { hasText: "Rookie" })).toBeInViewport({
-    ratio: 0.9,
-  });
-  await left.tap();
+  // The card stays in view, to move it again, all the way to the front.
+  await expect(rookie).toBeInViewport({ ratio: 0.9 });
+  await rookie.getByLabel("More options for Rookie").tap();
+  await rookie.getByRole("button", { name: "Move left" }).tap();
   await expect(names).toHaveText(["Rookie", "Legendary", "First Steps"]);
-  await expect(left).toBeDisabled();
-  await expect(hallOfFame(page).getByRole("button", { name: "Move Rookie right" })).toBeEnabled();
-  await expect(
-    hallOfFame(page).getByRole("button", { name: "Move First Steps right" }),
-  ).toBeDisabled();
-  // The arrows have their own space: they don't cover the card's words.
-  const card = hallOfFame(page).locator(".ach-card-hof", { hasText: "Legendary" });
-  const text = await card.locator(".ach-card-text").boundingBox();
-  const arrows = await card.locator(".hof-nudge").boundingBox();
-  if (!text || !arrows) throw new Error("not shown");
-  expect(text.y + text.height).toBeLessThanOrEqual(arrows.y);
+  await rookie.getByLabel("More options for Rookie").tap();
+  await expect(rookie.getByRole("button", { name: "Move left" })).toBeDisabled();
   await keptAfterReload(page, names, ["Rookie", "Legendary", "First Steps"]);
   expect(errors).toEqual([]);
 });

@@ -192,13 +192,19 @@ function HallOfFameSection({
                   icon="chevron-left"
                   label="Move left"
                   disabled={i === 0}
-                  onClick={() => move(i, i - 1)}
+                  onClick={() => {
+                    reveal.current = key;
+                    move(i, i - 1);
+                  }}
                 />
                 <MenuIconAction
                   icon="chevron-right"
                   label="Move right"
                   disabled={i === entries.length - 1}
-                  onClick={() => move(i, i + 1)}
+                  onClick={() => {
+                    reveal.current = key;
+                    move(i, i + 1);
+                  }}
                 />
               </MenuRow>
             )}
@@ -222,31 +228,6 @@ function HallOfFameSection({
             >
               <Icon name="grip" />
             </button>
-          )}
-          {entries.length > 1 && (
-            // On a touchscreen, arrows to tap instead of the handle (see styles.css).
-            <div class="hof-nudge">
-              {(["left", "right"] as const).map((way) => {
-                const to = way === "left" ? i - 1 : i + 1;
-                return (
-                  <button
-                    key={way}
-                    type="button"
-                    class="hof-nudge-button"
-                    data-control={`${key}/${way}`}
-                    aria-label={`Move ${name} ${way}`}
-                    disabled={to < 0 || to >= entries.length}
-                    onClick={() => {
-                      refocus.current = `${key}/${way}`;
-                      reveal.current = key;
-                      move(i, to);
-                    }}
-                  >
-                    <Icon name={`chevron-${way}`} />
-                  </button>
-                );
-              })}
-            </div>
           )}
         </li>
       );
