@@ -5,6 +5,7 @@
  * your hall of fame, and it goes in your backups.
  */
 import type { Store } from "./storage";
+import { isProductId, type StoreGame } from "./storeGames";
 import { type Achievement, cleanAchievement } from "./xbox/achievements";
 import { isCompleted, type Title } from "./xbox/titles";
 
@@ -21,6 +22,7 @@ export interface GameGoal {
   name: string;
   imageUrl: string | undefined; // as Xbox or the store gives it; see art() for showing it
   addedAt: string; // ISO date
+  productId?: string; // its Microsoft Store ID, if it was found there (see storeGames.ts)
 }
 
 /** One achievement, in a game you've played. Keeps a copy of it, as it was when added. */
@@ -56,6 +58,39 @@ export function gameGoal(title: Title, now: number): GameGoal {
     name: title.name,
     imageUrl: title.imageUrl,
     addedAt: new Date(now).toISOString(),
+  };
+}
+
+/** A game found on the Microsoft Store, maybe one you've not played. */
+export function storeGameGoal(titleId: string, game: StoreGame, now: number): GameGoal {
+  return {
+    kind: "game",
+    titleId,
+    name: game.name,
+    imageUrl: game.imageUrl,
+    addedAt: new Date(now).toISOString(),
+    productId: game.productId,
+  };
+}
+
+/**
+ * A stand-in for a game that isn't in your history yet, so its achievements can be asked
+ * for. Games you haven't played are all newer ones: the Store doesn't sell Xbox 360 games.
+ */
+export function unplayedTitle(goal: GameGoal): Title {
+  return {
+    titleId: goal.titleId,
+    name: goal.name,
+    generation: "modern",
+    currentAchievements: 0,
+    totalAchievements: 0,
+    currentGamerscore: 0,
+    totalGamerscore: 0,
+    progressPercentage: 0,
+    lastPlayed: undefined,
+    imageUrl: goal.imageUrl,
+    isMythic: false,
+    devices: [],
   };
 }
 
@@ -95,6 +130,7 @@ function cleanGoal(value: unknown): Goal | undefined {
       name,
       imageUrl: imageUrl?.startsWith("http") ? imageUrl : undefined,
       addedAt,
+      ...(isProductId(goal.productId) ? { productId: goal.productId } : {}),
     };
   }
   if (goal.kind === "achievement") {

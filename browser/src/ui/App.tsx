@@ -509,7 +509,13 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
       add: (goal) =>
         change(
           async () => (await library.hunt()).add(goal),
-          `Added “${goal.kind === "game" ? goal.name : goal.achievement.name}” to your hunt.`,
+          // A secret you've not asked to see keeps its name hidden here too.
+          goal.kind === "achievement" &&
+            goal.achievement.isSecret &&
+            !goal.achievement.isUnlocked &&
+            !settings.alwaysShowSecrets
+            ? "Added a secret achievement to your hunt."
+            : `Added “${goal.kind === "game" ? goal.name : goal.achievement.name}” to your hunt.`,
         ),
       // Shown in its new place straight away, then saved; put back if saving fails.
       move: async (key, to) => {

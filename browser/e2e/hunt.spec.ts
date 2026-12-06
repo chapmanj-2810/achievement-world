@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, fakeMicrosoftAndXbox, restoreHunt } from "./fakes";
+import { collectErrors, fakeMicrosoftAndXbox, MODERN_ACHIEVEMENTS, restoreHunt } from "./fakes";
 
 async function signIn(page: Page) {
   await fakeMicrosoftAndXbox(page);
@@ -26,11 +26,11 @@ test("an empty hunt says how to start, and a game added from it becomes the one 
   await expect(page).toHaveTitle("Hunt · Achievement World");
   await expect(page.getByRole("heading", { name: "Plan what to hunt next" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Add a game" }).click();
-  const picker = page.getByRole("dialog", { name: "Add a game to your hunt" });
+  await page.getByRole("button", { name: "Add to hunt" }).click();
+  const picker = page.getByRole("dialog", { name: "Add to your hunt" });
   // Only games with something left to get: Gears of War is finished.
   await expect(picker.getByText("Gears of War")).toHaveCount(0);
-  await picker.getByRole("searchbox", { name: "Search your games" }).fill("halo");
+  await picker.getByRole("searchbox", { name: "Search for a game" }).fill("halo");
   await picker.getByRole("button", { name: "Add Halo Infinite to your hunt" }).click();
   await expect(picker.getByText("Added")).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "to your hunt" })).toHaveText(
@@ -112,7 +112,7 @@ test("finished goals collect below, and the rest can be put in order", async ({ 
   );
 
   // Add another, then reorder up next with the keyboard.
-  await page.getByRole("button", { name: "Add a game" }).click();
+  await page.getByRole("button", { name: "Add to hunt" }).click();
   await page.getByRole("button", { name: "Add NASCAR 09 to your hunt" }).click();
   await page.getByRole("button", { name: "Close" }).click();
   await expect(upNext.locator(".hunt-row-name")).toHaveText(["Halo Infinite", "NASCAR 09"]);
@@ -137,7 +137,7 @@ test("dragging up next into a new order", async ({ page, isMobile }) => {
   await signIn(page);
   await restoreHunt(page);
   await openHunt(page);
-  await page.getByRole("button", { name: "Add a game" }).click();
+  await page.getByRole("button", { name: "Add to hunt" }).click();
   await page.getByRole("button", { name: "Add NASCAR 09 to your hunt" }).click();
   await page.getByRole("button", { name: "Close" }).click();
   const upNext = page.getByRole("region", { name: "Up next" });
@@ -177,4 +177,134 @@ test("dragging up next into a new order", async ({ page, isMobile }) => {
     await page.mouse.up();
   }
   await expect(upNext.locator(".hunt-row-name")).toHaveText(["NASCAR 09", "Champion"]);
+});
+
+/** A made-up Microsoft Store: Moss Garden has achievements; Pocket Kettle has none. */
+async function fakeStore(page: Page) {
+  const card = (ProductId: string, Title: string) => ({
+    ProductId,
+    Title,
+    GamingOptionsXboxLive: true,
+    Images: [
+      { ImageType: "BoxArt", Url: `https://store-images.s-microsoft.com/image/${ProductId}` },
+    ],
+  });
+  await page.route("**/relay/storeedgefd.dsx.mp.microsoft.com/**", (route) =>
+    route.fulfill({
+      json: {
+        Payload: {
+          SearchResults: [
+            card("9AAAAAAAAAA1", "Moss Garden"),
+            card("9AAAAAAAAAA2", "Pocket Kettle"),
+            card("9AAAAAAAAAA3", "Halo Infinite"), // yours: listed with your games instead
+          ],
+        },
+      },
+    }),
+  );
+  await page.route("https://displaycatalog.mp.microsoft.com/**", (route) => {
+    const id = new URL(route.request().url()).searchParams.get("bigIds");
+    return route.fulfill({
+      json: {
+        Products: [
+          {
+            ProductType: "Game",
+            AlternateIds: [{ IdType: "XboxTitleId", Value: id === "9AAAAAAAAAA1" ? "777" : "778" }],
+            Properties: { Attributes: id === "9AAAAAAAAAA1" ? [{ Name: "XblAchievements" }] : [] },
+          },
+        ],
+      },
+    });
+  });
+  // Moss Garden isn't played yet: nothing in it is unlocked.
+  await page.route("**/relay/achievements.xboxlive.com/**titleId=777**", (route) =>
+    route.fulfill({
+      json: {
+        achievements: MODERN_ACHIEVEMENTS.map((a) => ({
+          ...a,
+          progressState: "NotStarted",
+          progression: { timeUnlocked: null },
+        })),
+      },
+    }),
+  );
+}
+
+test("choosing single achievements from a game in the picker", async ({ page }) => {
+  const errors = collectErrors(page);
+  await signIn(page);
+  await openHunt(page);
+  await page.getByRole("button", { name: "Add to hunt" }).click();
+  const picker = page.getByRole("dialog", { name: "Add to your hunt" });
+  await picker.getByRole("button", { name: "Choose achievements in Halo Infinite" }).click();
+  // Focus moves to the game, so keyboard and screen reader users know where they are.
+  await expect(picker.getByRole("heading", { name: "Halo Infinite" })).toBeFocused();
+  // Only the locked ones; a secret stays hidden.
+  await expect(picker.locator(".picker-achievement strong")).toHaveText([
+    "Collector",
+    "Secret achievement",
+  ]);
+  // A hidden secret's name stays hidden when it's added, too.
+  await picker.getByRole("button", { name: "Add Secret achievement to your hunt" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "to your hunt" })).toHaveText(
+    "Added a secret achievement to your hunt.",
+  );
+  await picker
+    .getByRole("searchbox", { name: "Search achievements in Halo Infinite" })
+    .fill("coll");
+  await picker.getByRole("button", { name: "Add Collector to your hunt" }).click();
+  await expect(picker.locator(".picker-achievement")).toContainText("Added");
+  await picker.getByRole("button", { name: "Add the whole game" }).click();
+  await expect(picker.getByRole("button", { name: "Add the whole game" })).toHaveCount(0);
+  await picker.getByRole("button", { name: "All games" }).click();
+  await expect(picker.getByRole("searchbox", { name: "Search for a game" })).toBeFocused();
+  await picker.getByRole("button", { name: "Close" }).click();
+
+  await expect(
+    page
+      .getByRole("region", { name: "Now hunting" })
+      .getByRole("heading", { name: "Secret achievement" }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Up next" }).locator(".hunt-row-name")).toHaveText([
+    "Collector",
+    "Halo Infinite",
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test("adding a game you haven't played, found on the Microsoft Store", async ({ page }) => {
+  const errors = collectErrors(page);
+  await signIn(page);
+  await fakeStore(page);
+  await openHunt(page);
+  await page.getByRole("button", { name: "Add to hunt" }).click();
+  const picker = page.getByRole("dialog", { name: "Add to your hunt" });
+  await expect(picker).toContainText("Type a name to find games you haven't played yet");
+  await picker.getByRole("searchbox", { name: "Search for a game" }).fill("garden");
+  await expect(picker.locator(".picker-row strong")).toHaveText(["Moss Garden", "Pocket Kettle"]);
+
+  // One with no achievements can't be hunted.
+  await picker.getByRole("button", { name: "Add Pocket Kettle to your hunt" }).click();
+  await expect(picker).toContainText("This one has no Xbox achievements to hunt.");
+  await picker.getByRole("button", { name: "Add Moss Garden to your hunt" }).click();
+  await expect(picker.locator(".picker-row", { hasText: "Moss Garden" })).toContainText("Added");
+  await expect(page.getByRole("status").filter({ hasText: "to your hunt" })).toHaveText(
+    "Added “Moss Garden” to your hunt.",
+  );
+  await picker.getByRole("button", { name: "Close" }).click();
+
+  const now = page.getByRole("region", { name: "Now hunting" });
+  await expect(now.getByRole("heading", { name: "Moss Garden" })).toBeVisible();
+  await expect(now).toContainText("You haven't played this yet.");
+  // Xbox lists what's in it, so there's a target before you start.
+  await expect(now).toContainText("0 / 4 achievements");
+  await expect(now).toContainText("4 achievements and 200 gamerscore to go");
+  await expect(now.getByRole("link", { name: "See it on the Xbox website" })).toHaveAttribute(
+    "href",
+    "https://www.xbox.com/en-GB/games/store/_/9AAAAAAAAAA1",
+  );
+  // Kept, Store details and all.
+  await page.reload();
+  await expect(now.getByRole("heading", { name: "Moss Garden" })).toBeVisible();
+  expect(errors).toEqual([]);
 });
