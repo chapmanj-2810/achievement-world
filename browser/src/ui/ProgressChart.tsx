@@ -24,7 +24,7 @@ import {
   totalNow,
   undatedSince,
 } from "../timeline";
-import { formatNumber, Icon } from "./components";
+import { formatNumber, Icon, Select } from "./components";
 import type { Loaded } from "./GamePage";
 
 export const CHART_HEIGHT = 240; // includes the x-axis band, so the card never scrolls
@@ -409,6 +409,21 @@ export function ProgressSection({
             </button>
           ))}
         </div>
+        {/* On a phone the buttons would wrap onto three rows: a dropdown instead (see styles.css). */}
+        <Select>
+          <select
+            class="timeline-select"
+            aria-label="Show over time"
+            value={measure}
+            onChange={(event) => setMeasure(event.currentTarget.value as Measure)}
+          >
+            {MEASURES.map((m) => (
+              <option value={m} key={m}>
+                {MEASURE_LABELS[m]}
+              </option>
+            ))}
+          </select>
+        </Select>
         <figure class="chart">
           <div class="chart-head">
             <figcaption class="chart-title">

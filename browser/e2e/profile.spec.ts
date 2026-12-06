@@ -197,15 +197,30 @@ test("your progress over time", async ({ page }) => {
   await expect(progress.locator(".chart-tooltip strong")).toHaveText("120");
   await chart.blur();
 
-  // Other measures, with a note on how games are counted.
-  const games = progress.getByRole("button", { name: "Games played" });
-  await games.click();
-  await expect(games).toHaveAttribute("aria-pressed", "true");
+  // Other measures, with a note on how games are counted. On a computer they're buttons; on
+  // a phone, where the buttons would wrap onto three rows, a dropdown (Gamerscore to start).
+  const buttons = progress.getByRole("group", { name: "Show over time" });
+  const dropdown = progress.getByRole("combobox", { name: "Show over time" });
+  const phone = (page.viewportSize()?.width ?? 0) <= 600;
+  await expect(phone ? dropdown : buttons).toBeVisible();
+  await expect(phone ? buttons : dropdown).toBeHidden();
+  const show = async (name: string) => {
+    if (phone) await dropdown.selectOption({ label: name });
+    else await buttons.getByRole("button", { name }).click();
+  };
+  if (phone) await expect(dropdown).toHaveValue("gamerscore");
+  await show("Games played");
+  if (phone) await expect(dropdown).toHaveValue("games");
+  else
+    await expect(buttons.getByRole("button", { name: "Games played" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   await expect(progress.locator("figcaption")).toContainText("Games played 3 now");
   await expect(progress).toContainText("A game counts from its first unlock");
-  await progress.getByRole("button", { name: "Mythic games" }).click();
+  await show("Mythic games");
   await expect(progress.locator("figcaption")).toContainText("Mythic games 1 now");
-  await progress.getByRole("button", { name: "Gamerscore" }).click();
+  await show("Gamerscore");
   await expect(progress).not.toContainText("A game counts from its first unlock");
 
   // Hovering shows the same.
