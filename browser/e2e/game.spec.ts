@@ -196,7 +196,15 @@ test("tagging achievements, and filtering by your tags", async ({ page }) => {
   // Everything shows to start with; untick a tag to hide achievements that have it.
   await expect(filter.locator("summary")).toHaveText("Filter by your tags: All tags");
   await filter.locator("summary").click();
-  await expect(filter.getByRole("checkbox")).toHaveCount(3); // Missable is for planning
+  // Missable is for planning, so it's not there; Single player is: those tagged neither
+  // Multiplayer nor Offline Co-op.
+  await expect(filter.getByRole("checkbox")).toHaveCount(4);
+  const onlyMultiplayer = ["Single player", "Offline Co-op", "DLC"];
+  for (const name of onlyMultiplayer) await filter.getByRole("checkbox", { name }).uncheck();
+  expect(await rowNames(page)).toEqual(["Collector"]);
+  await expect(filter.locator("summary")).toContainText("Only Multiplayer");
+  for (const name of onlyMultiplayer) await filter.getByRole("checkbox", { name }).check();
+  await expect(filter.locator("summary")).toContainText("All tags");
   await filter.getByRole("checkbox", { name: "Multiplayer" }).uncheck();
   expect(await rowNames(page)).toEqual(["Legendary", "First Steps", "Secret achievement"]);
   await expect(filter.locator("summary")).toContainText("Hiding Multiplayer");
