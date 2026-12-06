@@ -35,6 +35,9 @@
   --border: rgba(11, 11, 11, 0.1);
   --accent: #008a17;
   --accent-track: #d3ecd6; /* lighter step of the accent ramp */
+  /* Green text and buttons, dark enough to read (4.5:1 contrast) on the page and with white text. */
+  --accent-ink: #006c10;
+  --accent-fill: #008a17;
   --success-ink: #006c10;
   --error-ink: #b42324;
   --mythic: #2fc94b;
@@ -58,6 +61,7 @@
     --border: rgba(255, 255, 255, 0.1);
     --accent: #0aac23;
     --accent-track: #173a1d;
+    --accent-ink: #0aac23;
     --success-ink: #53c556;
     --error-ink: #eb6263;
     --mythic: #3ddc58;
@@ -134,7 +138,7 @@ button, input, select { font: inherit; color: inherit; }
 .button-primary, .button-quiet, .segmented button {
   border-radius: 8px; padding: 0.5rem 0.9rem; cursor: pointer; border: 1px solid var(--border);
 }
-.button-primary { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+.button-primary { background: var(--accent-fill); color: #fff; border-color: transparent; font-weight: 600; }
 .button-quiet, .segmented button { background: var(--surface); }
 .button-quiet:hover, .segmented button:hover { border-color: var(--ink-2); }
 input[type="search"], select {
@@ -293,7 +297,7 @@ input[type="search"], select {
 .game-description-block { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
 /* A button that reads as a link: "Show more" under a long description. */
 .text-button {
-  padding: 0; border: 0; background: none; color: var(--accent); font-weight: 600;
+  padding: 0; border: 0; background: none; color: var(--accent-ink); font-weight: 600;
   cursor: pointer; text-decoration: underline; text-underline-offset: 0.15em;
 }
 /* Back to the top of a long list: phones only (below). */
@@ -344,7 +348,7 @@ input[type="search"], select {
 .list-summary p { margin: 0; font-size: 0.9rem; }
 .list-action {
   display: inline-flex; align-items: center; gap: 0.35em; padding: 0.35rem 0.5rem; margin-right: -0.5rem;
-  border: 0; border-radius: 8px; background: none; color: var(--accent); font-weight: 600; cursor: pointer;
+  border: 0; border-radius: 8px; background: none; color: var(--accent-ink); font-weight: 600; cursor: pointer;
 }
 .list-action:hover:not(:disabled) { background: var(--surface); }
 .list-action:disabled { color: var(--ink-2); opacity: 0.6; cursor: default; }
@@ -681,7 +685,7 @@ img.is-missing { visibility: hidden; }
 .site-footer a { color: var(--ink-2); }
 .about h2 { font-size: 1.1rem; margin: 0.5rem 0 0; }
 .about p { margin: 0; }
-.about a { color: var(--accent); }
+.about a { color: var(--accent-ink); }
 
 /* Settings */
 .app-version { max-width: 640px; font-size: 0.8rem; margin: 0.75rem 0 0; padding-inline: 1.5rem; }

@@ -49,8 +49,9 @@ you're still signed in there.
 ## Development
 
 Found a problem, have an idea, or want to help? See [CONTRIBUTING.md](CONTRIBUTING.md) (and
-the [code of conduct](CODE_OF_CONDUCT.md)). Working on it, or pointing an AI coding agent at
-it? Read [AGENTS.md](AGENTS.md) first.
+the [code of conduct](CODE_OF_CONDUCT.md)). [ACCESSIBILITY.md](ACCESSIBILITY.md) says how we
+make the app work for everyone, and how to report something that gets in the way. Working on
+it, or pointing an AI coding agent at it? Read [AGENTS.md](AGENTS.md) first.
 
 Requires [Node.js](https://nodejs.org/) 24. Everything lives in [`browser/`](browser/):
 
