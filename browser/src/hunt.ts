@@ -294,3 +294,24 @@ export function placeAmong(
   if (target === undefined) return undefined;
   return goals.findIndex((g) => goalKey(g) === target);
 }
+
+// --- Checkpoints -----------------------------------------------------------------------
+
+/** Points along a game's trail, as percentages of its gamerscore. */
+export const CHECKPOINTS = [25, 50, 75] as const;
+
+export interface Checkpoints {
+  passed: number; // how many you've passed
+  next: { percent: number; gamerscore: number } | undefined; // the next one, and how far off
+}
+
+/** Which checkpoints you've passed in a game, and how much gamerscore the next one is away. */
+export function checkpointsOf(earned: number, total: number): Checkpoints {
+  if (total <= 0) return { passed: 0, next: undefined };
+  const at = CHECKPOINTS.map((percent) => ({
+    percent,
+    gamerscore: Math.ceil((total * percent) / 100) - earned,
+  }));
+  const ahead = at.filter((c) => c.gamerscore > 0);
+  return { passed: at.length - ahead.length, next: ahead[0] };
+}

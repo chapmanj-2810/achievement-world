@@ -23,10 +23,11 @@ kept on your own device, and no server holds anyone's data.
   progress over time (the past month, year, 5 years or all time).
 - **Hunt:** plan what to go for next: whole games (even ones you haven't played, found on
   the Microsoft Store), or single achievements, added from the Hunt page or a game's page.
-  The first one still to finish is the one you're hunting now, with what's left and
-  the rarest achievement still to get; the rest are up next, in your order (drag, or use the
-  arrow keys or the ⋯ menu). Progress comes from your Xbox data, never ticked by hand, so
-  finished goals move to Finished by themselves.
+  It's laid out as a journey: the first goal still to finish is where you are, with what's
+  left, checkpoints at 25, 50 and 75% of a game's gamerscore, and the rarest achievement
+  still to get; the rest lie ahead, in your order (drag, or use the arrow keys or the ⋯
+  menu). Progress comes from your Xbox data, never ticked by hand, so finished goals are
+  stamped and left behind you by themselves.
 - **Settings:** always show secret achievements (otherwise a locked secret is hidden until
   you click it), and when you got your first Xbox (for the progress chart).
 

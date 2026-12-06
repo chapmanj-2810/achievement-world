@@ -585,9 +585,6 @@ button.picker-row:hover { border-color: var(--ink-2); }
 .hunt-add > span, .hunt-toggle > span { display: inline-flex; align-items: center; gap: 0.5em; }
 .hunt-toggle { align-self: flex-start; margin-top: 0.75rem; }
 .hunt-intro { margin: 0 0 1.5rem; }
-.hunt-heading { font-size: 1.15rem; margin-bottom: 0.75rem; }
-.hunt-heading .heading-icon { color: var(--accent); }
-.hunt-now { margin-bottom: 2rem; }
 .hunt-now-card {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1.25rem; align-items: start;
   padding: 1.25rem; background: var(--surface); border: 2px solid var(--accent); border-radius: var(--radius);
@@ -605,9 +602,6 @@ button.picker-row:hover { border-color: var(--ink-2); }
 .hunt-now-body .figures { justify-content: flex-start; gap: 0.25rem 1.5rem; margin: 0; }
 .hunt-left { font-weight: 600; }
 .hunt-achievement-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
-.hunt-section { margin-bottom: 2rem; }
-.hunt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.hunt-list.is-reordering { user-select: none; -webkit-user-select: none; }
 .hunt-row {
   position: relative; display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.5rem 0.6rem 0.6rem;
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
@@ -625,13 +619,90 @@ button.picker-row:hover { border-color: var(--ink-2); }
 .hunt-row-progress.is-unplayed { flex-wrap: wrap; row-gap: 0.2rem; column-gap: 0.75rem; max-width: 24rem; }
 .hunt-row-progress.is-unplayed .meter { flex: 1 0 100%; }
 .hunt-handle { position: static; flex-shrink: 0; }
-.hunt-list.is-reordering .hunt-handle { cursor: grabbing; }
+.journey.is-reordering .hunt-handle { cursor: grabbing; }
 .hunt-row.is-shifting { transition: transform 0.15s ease; }
 .hunt-row.is-dragging { z-index: 2; border-color: var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
 @media (prefers-reduced-motion: reduce) { .hunt-row.is-shifting { transition: none; } }
-.hunt-done { display: grid; color: var(--success-ink); }
-.hunt-done .icon { width: 1.25em; height: 1.25em; }
-.hunt-all-done { margin: 0 0 2rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.hunt-all-done { margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/*
+ * The journey: one path down the left, through every goal. Behind you it's walked (solid), ahead
+ * it's still to walk (dashed). Each stop draws its own stretch of path: in from above to its
+ * marker, then out from its marker down to the next stop.
+ */
+.journey-section { --path: 3rem; --marker: 30px; --gap: 0.75rem; margin-bottom: 2rem; }
+.journey {
+  list-style: none; margin: 0; padding: 0 0 0 var(--path);
+  display: flex; flex-direction: column; gap: var(--gap);
+}
+.journey.is-reordering { user-select: none; -webkit-user-select: none; }
+.stop { position: relative; --marker-y: 50%; --walked: var(--accent); }
+.stop::before, .stop::after, .journey-end::before {
+  content: ""; position: absolute; left: calc(var(--path) / -2 - 1.5px); width: 0;
+  border-left: 3px solid var(--walked);
+}
+.stop::before { top: -1px; height: var(--marker-y); }
+.stop::after { top: var(--marker-y); bottom: calc(-1 * var(--gap) - 1px); }
+.journey > .stop:first-child::before { display: none; }
+.stop.is-here::after, .stop.is-ahead::before, .stop.is-ahead::after, .journey-end::before {
+  border-left: 3px dashed var(--ink-2); opacity: 0.55;
+}
+.stop.is-dragging::before, .stop.is-dragging::after { display: none; }
+.stop-marker {
+  position: absolute; z-index: 1; top: var(--marker-y); left: calc(var(--path) / -2);
+  transform: translate(-50%, -50%); display: grid; place-items: center;
+  width: var(--marker); height: var(--marker); border-radius: 50%;
+  font-size: 0.8rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 4px var(--page);
+}
+.stop-marker .icon { width: 55%; height: 55%; }
+/* Behind you: a stamp. */
+.stop-marker.is-behind {
+  background: var(--accent-fill); color: #fff; transform: translate(-50%, -50%) rotate(-12deg);
+  outline: 2px dashed var(--accent-fill); outline-offset: 2px;
+}
+/* Where you are: a pin, gently pulsing. */
+.stop.is-here { --marker-y: 0.75rem; }
+.stop-marker.is-here {
+  --marker: 38px; background: var(--surface); color: var(--accent-ink); border: 3px solid var(--accent);
+}
+.stop-marker.is-here::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent);
+  animation: here-pulse 2.4s ease-out infinite;
+}
+@keyframes here-pulse { from { transform: scale(1); opacity: 0.8; } to { transform: scale(1.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .stop-marker.is-here::after { animation: none; opacity: 0; } }
+/* Ahead: numbered, in the order you'll get to them. */
+.stop-marker.is-ahead { background: var(--surface); color: var(--ink-2); border: 2px solid var(--ink-2); }
+.stop-label {
+  font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-ink);
+  line-height: 1.5rem; margin: 0 0 0.5rem;
+}
+.stop-next { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); font-weight: 600; }
+.stop.is-here + .stop { margin-top: 0.5rem; }
+.journey-end { position: relative; display: flex; align-items: center; margin: var(--gap) 0 0 var(--path); min-height: 2.5rem; --marker-y: 50%; }
+.journey-end::before { top: calc(-1 * var(--gap)); height: calc(var(--gap) + 50%); }
+.stop-marker.is-end { background: var(--surface); color: var(--ink-2); border: 2px dashed var(--ink-2); }
+.journey-earlier { margin: 0 0 var(--gap) var(--path); font-size: 0.85rem; }
+.journey-earlier > span { display: inline-flex; align-items: center; gap: 0.4em; }
+/* Checkpoints: flags on the progress bar at 25, 50 and 75%. */
+.trail { display: flex; flex-direction: column; gap: 0.35rem; }
+.trail-track { position: relative; padding: 0.9rem 0 1.35rem; }
+.trail-track .meter { display: block; width: 100%; }
+.trail-flag {
+  position: absolute; top: 0.3rem; height: calc(0.6rem + 8px); width: 0; border-left: 2px solid var(--ink-2);
+}
+.trail-flag::before {
+  content: ""; position: absolute; top: 0; left: 0; width: 10px; height: 8px;
+  background: var(--surface); border: 2px solid var(--ink-2); border-left: 0; border-radius: 0 2px 2px 0;
+}
+.trail-flag.is-passed { border-color: var(--accent); }
+.trail-flag.is-passed::before { background: var(--accent); border-color: var(--accent); }
+.trail-flag-label {
+  position: absolute; top: calc(0.6rem + 8px + 0.25rem); left: 0; transform: translateX(-50%);
+  font-size: 0.7rem; color: var(--ink-2); font-variant-numeric: tabular-nums;
+}
+.trail-flag.is-passed .trail-flag-label { color: var(--accent-ink); font-weight: 700; }
+.trail-note { font-size: 0.9rem; }
 .hunt-empty {
   max-width: 36rem; margin: 0 auto; padding: 3rem 1rem; text-align: center;
   display: flex; flex-direction: column; align-items: center; gap: 0.75rem;
@@ -642,9 +713,14 @@ button.picker-row:hover { border-color: var(--ink-2); }
 .badge-hunting { color: var(--accent-ink); border-color: currentColor; font-size: 0.7rem; vertical-align: middle; font-weight: 600; }
 @media (max-width: 600px) {
   .hunt-now-card { gap: 0.9rem; padding: 1rem; }
-  .hunt-now-art img, .hunt-now-art .icon-placeholder { width: 88px; }
-  .is-achievement .hunt-now-art img, .is-achievement .hunt-now-art .icon-placeholder { width: 64px; }
+  .hunt-now-art img, .hunt-now-art .icon-placeholder { width: 72px; }
+  .is-achievement .hunt-now-art img, .is-achievement .hunt-now-art .icon-placeholder { width: 56px; }
+  /* The picture and menu on top; what's left to do below, the card's full width. */
+  .hunt-now-body { grid-column: 1 / -1; grid-row: 2; }
+  .hunt-now-card > .menu { grid-column: 3; grid-row: 1; }
   .hunt-now-body h3 { font-size: 1.2rem; }
+  .journey-section { --path: 2.25rem; --marker: 26px; }
+  .stop-marker.is-here { --marker: 32px; }
 }
 
 /* Offline: what's showing is what was saved. */
