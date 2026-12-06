@@ -389,6 +389,12 @@ input[type="search"], select {
 @media (max-width: 1000px) { .carousel { grid-auto-columns: calc((100% - 0.75rem) / 2); } }
 /* Progress over time. Marks in the accent; text, ticks and grid in the text tokens. */
 .timeline-picker { display: flex; flex-wrap: wrap; margin-bottom: 0.75rem; }
+/* On a phone, the measures are a dropdown rather than buttons that wrap onto three rows. */
+.select:has(.timeline-select) { display: none; margin-bottom: 0.75rem; }
+@media (max-width: 600px) {
+  .timeline-picker { display: none; }
+  .select:has(.timeline-select) { display: inline-flex; }
+}
 .chart {
   margin: 0 0 1rem; padding: 1rem 1rem 0.5rem; background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--radius);
