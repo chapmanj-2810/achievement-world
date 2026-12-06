@@ -122,9 +122,59 @@ export function MythicFrame() {
   );
 }
 
+/** Choices as [value, what it says] pairs, for Select and Segmented. */
+type Options<T extends string> = readonly (readonly [T, string])[];
+
+interface Choice<T extends string> {
+  label: string;
+  value: T;
+  options: Options<T>;
+  onChange: (value: T) => void;
+  disabled?: boolean;
+  className?: string;
+}
+
 /** A native select with our own chevron, set in from the border. */
-export function Select({ children }: { children: ComponentChildren }) {
-  return <span class="select">{children}</span>;
+export function Select<T extends string>(props: Choice<T>) {
+  const { label, value, options, onChange, disabled, className } = props;
+  return (
+    <span class="select">
+      <select
+        class={className}
+        aria-label={label}
+        disabled={disabled}
+        value={value}
+        onChange={(event) => onChange(event.currentTarget.value as T)}
+      >
+        {options.map(([option, text]) => (
+          <option value={option} key={option}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
+/** A row of buttons where one is pressed: the same choice as a Select, all on show. */
+export function Segmented<T extends string>(props: Choice<T>) {
+  const { label, value, options, onChange, disabled, className } = props;
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, as in the current app
+    <div class={`segmented${className ? ` ${className}` : ""}`} role="group" aria-label={label}>
+      {options.map(([option, text]) => (
+        <button
+          type="button"
+          key={option}
+          aria-pressed={option === value}
+          disabled={disabled}
+          onClick={() => onChange(option)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** Rare (diamond) and Ultra rare (gem with sparkles) badges; nothing for common ones. */

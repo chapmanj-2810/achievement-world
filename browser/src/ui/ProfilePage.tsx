@@ -7,7 +7,7 @@ import {
   profileStats,
   rarestFirst,
 } from "../profile";
-import type { Overview, Progress } from "../session";
+import type { Library, Overview, Progress } from "../session";
 import { FIRST_RANGE, rangeStart } from "../timeline";
 import { type Achievement, formatPercent, rarity } from "../xbox/achievements";
 import { art, TILE_ART_WIDTH, type Title } from "../xbox/titles";
@@ -42,19 +42,23 @@ export interface HallOfFameControls {
   move: (from: number, to: number) => Promise<void>;
 }
 
-/** What `load` makes of `from`: loaded when the page opens, and again if either changes. */
-function useLoaded<From, T>(load: (from: From) => Promise<T>, from: From): Loaded<T> {
-  const [loaded, setLoaded] = useState<Loaded<T>>({ kind: "loading" });
+/** Your recent or rarest achievements: loaded when the page opens, and again if your games change. */
+function useLoaded(
+  library: Library,
+  which: "recent" | "rarest",
+  titles: readonly Title[],
+): Loaded<GameAchievement[]> {
+  const [loaded, setLoaded] = useState<Loaded<GameAchievement[]>>({ kind: "loading" });
   useEffect(() => {
     let current = true;
-    load(from).then(
+    library[which](titles).then(
       (value) => current && setLoaded({ kind: "ready", value }),
       () => current && setLoaded({ kind: "failed", message: "" }),
     );
     return () => {
       current = false;
     };
-  }, [load, from]);
+  }, [library, which, titles]);
   return loaded;
 }
 
@@ -280,13 +284,13 @@ function Picker({
   open,
   onClose,
   titles,
-  loadUnlocked,
+  library,
   hallOfFame,
 }: {
   open: boolean;
   onClose: () => void;
   titles: readonly Title[];
-  loadUnlocked: (title: Title) => Promise<Achievement[]>;
+  library: Library;
   hallOfFame: HallOfFameControls;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -308,14 +312,14 @@ function Picker({
     if (!game) return;
     let current = true;
     setUnlocked({ kind: "loading" });
-    loadUnlocked(game).then(
+    library.unlocked(game).then(
       (value) => current && setUnlocked({ kind: "ready", value: rarestFirst(value) }),
       () => current && setUnlocked({ kind: "failed", message: "" }),
     );
     return () => {
       current = false;
     };
-  }, [game, loadUnlocked]);
+  }, [game, library]);
 
   const query = search.trim().toLocaleLowerCase("en-GB");
   const games = titles
@@ -426,21 +430,15 @@ function Picker({
 
 export function ProfilePage({
   overview,
-  loadRecent,
-  loadRarest,
-  loadProgress,
-  loadUnlocked,
+  library,
   hallOfFame,
 }: {
   overview: Overview;
-  loadRecent: (titles: readonly Title[]) => Promise<GameAchievement[]>;
-  loadRarest: (titles: readonly Title[]) => Promise<GameAchievement[]>;
-  loadProgress: (titles: readonly Title[], since?: number) => Promise<Progress>;
-  loadUnlocked: (title: Title) => Promise<Achievement[]>;
+  library: Library;
   hallOfFame: HallOfFameControls;
 }) {
-  const recent = useLoaded(loadRecent, overview.titles);
-  const rarest = useLoaded(loadRarest, overview.titles);
+  const recent = useLoaded(library, "recent", overview.titles);
+  const rarest = useLoaded(library, "rarest", overview.titles);
   const [quickProgress, setQuickProgress] = useState<Loaded<Progress>>({ kind: "loading" });
   const [progress, setProgress] = useState<Loaded<Progress>>({ kind: "loading" });
   const [picking, setPicking] = useState(false);
@@ -451,7 +449,7 @@ export function ProfilePage({
     // your history loads after it, for the longer ranges.
     const load = async (since: number | undefined, set: (value: Loaded<Progress>) => void) => {
       try {
-        const value = await loadProgress(overview.titles, since);
+        const value = await library.progress(overview.titles, since);
         if (current) set({ kind: "ready", value });
         return value;
       } catch {
@@ -468,7 +466,7 @@ export function ProfilePage({
     return () => {
       current = false;
     };
-  }, [overview.titles, loadProgress]);
+  }, [overview.titles, library]);
 
   return (
     <>
@@ -497,7 +495,7 @@ export function ProfilePage({
         open={picking}
         onClose={() => setPicking(false)}
         titles={overview.titles}
-        loadUnlocked={loadUnlocked}
+        library={library}
         hallOfFame={hallOfFame}
       />
     </>

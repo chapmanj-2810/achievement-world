@@ -3,9 +3,7 @@ import {
   countText,
   FILTER_OPTIONS,
   type GameFilters,
-  type GameStatus,
   SORT_OPTIONS,
-  type SortKey,
   STATUS_OPTIONS,
   showGames,
 } from "../games";
@@ -141,32 +139,18 @@ export function GamesPage({
         />
         {dropdown("generation", "Platform", "All platforms", "platforms")}
         {dropdown("playOn", "Plays on", "Any console", "consoles")}
-        <Select>
-          <select
-            aria-label="Status"
-            value={filters.status}
-            onChange={(event) => set("status", event.currentTarget.value as GameStatus)}
-          >
-            {STATUS_OPTIONS.map(([value, text]) => (
-              <option value={value} key={value}>
-                {text}
-              </option>
-            ))}
-          </select>
-        </Select>
-        <Select>
-          <select
-            aria-label="Sort by"
-            value={filters.sort}
-            onChange={(event) => set("sort", event.currentTarget.value as SortKey)}
-          >
-            {SORT_OPTIONS.map(([value, text]) => (
-              <option value={value} key={value}>
-                {text}
-              </option>
-            ))}
-          </select>
-        </Select>
+        <Select
+          label="Status"
+          value={filters.status}
+          options={STATUS_OPTIONS}
+          onChange={(status) => set("status", status)}
+        />
+        <Select
+          label="Sort by"
+          value={filters.sort}
+          options={SORT_OPTIONS}
+          onChange={(sort) => set("sort", sort)}
+        />
       </div>
 
       {titles.length === 0 ? (
