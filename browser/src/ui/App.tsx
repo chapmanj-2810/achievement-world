@@ -4,6 +4,7 @@ import { beginSignIn } from "../auth/microsoft";
 import type { Backup } from "../backup";
 import { OfflineError } from "../errors";
 import { type GameFilters, NO_FILTERS } from "../games";
+import { atNewAddress, isOldAddress } from "../moved";
 import { type GameAchievement, noteOrder } from "../profile";
 import { type AppState, EXPIRED_MESSAGE, explain, type Library, type Overview } from "../session";
 import { DEFAULT_SETTINGS, type Settings } from "../settings";
@@ -13,6 +14,11 @@ import type { Profile } from "../xbox/api";
 import type { Title } from "../xbox/titles";
 import { AboutPage } from "./AboutPage";
 import { Icon } from "./components";
+import { GamePage, type TagControls } from "./GamePage";
+import { GamesPage } from "./GamesPage";
+import { type HallOfFameControls, ProfilePage } from "./ProfilePage";
+import { SettingsPage } from "./SettingsPage";
+import { SignInPage } from "./SignInPage";
 
 const savedAt = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -20,13 +26,6 @@ const savedAt = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
 });
-
-import { atNewAddress, isOldAddress } from "../moved";
-import { GamePage, type TagControls } from "./GamePage";
-import { GamesPage } from "./GamesPage";
-import { type HallOfFameControls, ProfilePage } from "./ProfilePage";
-import { SettingsPage } from "./SettingsPage";
-import { SignInPage } from "./SignInPage";
 
 type SettingsPageProps = Parameters<typeof SettingsPage>[0];
 

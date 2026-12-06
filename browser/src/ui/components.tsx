@@ -42,6 +42,29 @@ export function Icon({
   );
 }
 
+/** How to scroll: smoothly, unless you've asked your device for less motion. */
+export const scrolling = (): ScrollBehavior =>
+  matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+
+/** An achievement's picture (or a game's, in the picker), or a stand-in if it has none. */
+export function AchievementIcon({
+  url,
+  lazy = true,
+  fallback = "trophy",
+}: {
+  url: string | undefined;
+  lazy?: boolean;
+  fallback?: string;
+}) {
+  return url ? (
+    <img src={url} alt="" {...(lazy ? { loading: "lazy" as const } : {})} />
+  ) : (
+    <div class="icon-placeholder" aria-hidden="true">
+      <Icon name={fallback} />
+    </div>
+  );
+}
+
 /** The gamerscore symbol and a figure, e.g. "[G] 520 / 1,000". */
 export function Gamerscore({
   value,
@@ -136,13 +159,7 @@ export function AchievementCard({
   return (
     <a class="ach-card-link" href={achievementHref(entry.titleId, a.id)}>
       <div class="ach-card-side">
-        {a.iconUrl ? (
-          <img src={a.iconUrl} alt="" loading="lazy" />
-        ) : (
-          <div class="icon-placeholder" aria-hidden="true">
-            <Icon name="trophy" />
-          </div>
-        )}
+        <AchievementIcon url={a.iconUrl} />
         <Gamerscore value={a.gamerscore} />
       </div>
       <div class="ach-card-text">
@@ -421,11 +438,7 @@ export function CarouselSection({
   const page = (direction: number) => {
     const list = row.current;
     if (!list) return;
-    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    list.scrollBy({
-      left: direction * list.clientWidth,
-      behavior: reduceMotion ? "auto" : "smooth",
-    });
+    list.scrollBy({ left: direction * list.clientWidth, behavior: scrolling() });
   };
   return (
     <section class={className} aria-labelledby={`${id}-heading`} aria-busy={busy || undefined}>

@@ -12,85 +12,38 @@ import { GAME_CONTENT_RULES } from "./AboutPage";
 import { AchievementCard, Icon } from "./components";
 import { GameCard } from "./GamesPage";
 
-const storeArt = (id: string) => `http://store-images.s-microsoft.com/image/apps.${id}`;
-
-interface Sample {
-  titleId: string; // Xbox's for Xbox 360 games, whose box art is found by it
-  name: string;
-  xbox360: boolean;
-  gamerscore: number; // the made-up player's
-  total: number; // the game's, add-ons included
-  played: string;
-  imageUrl: string;
-}
-
-const SAMPLES: readonly Sample[] = [
-  // On a phone only the first two show: one new, one Xbox 360.
-  {
-    titleId: "sample-forza-horizon-5",
-    name: "Forza Horizon 5",
-    xbox360: false,
-    gamerscore: 2140,
-    total: 3000,
-    played: "2026-11-20",
-    imageUrl: storeArt(
-      "18975.13718773309227929.bebdcc0e-1ed5-4778-8732-f4ef65a2f445.125d6b3b-492f-4e5f-8037-7ade230c8224",
-    ),
-  },
-  {
-    titleId: String(0x4d5307e6),
-    name: "Halo 3",
-    xbox360: true,
-    gamerscore: 1750,
-    total: 1750,
-    played: "2008-09-14",
-    // Microsoft Store art for Xbox 360 games has the Xbox 360 strip down the side.
-    imageUrl: storeArt(
-      "23404.69990143727992974.16bff752-5372-46cd-81cb-7717c96040fe.4b8eb882-2ac4-4f4b-b8d7-4f217195e75b",
-    ),
-  },
-  {
-    titleId: String(0x4d5307f1),
-    name: "Fable II",
-    xbox360: true,
-    gamerscore: 1050,
-    total: 1350,
-    played: "2008-11-02",
-    imageUrl: storeArt(
-      "12706.66274487452813675.86971dec-0f03-42bb-b657-322859f064f4.5b8be489-c377-4439-a4a5-5564da9a165b",
-    ),
-  },
-  {
-    titleId: String(0x4d5307d5),
-    name: "Gears of War",
-    xbox360: true,
-    gamerscore: 1100,
-    total: 1250,
-    played: "2009-03-21",
-    imageUrl: legacyMarketplaceImage(String(0x4d5307d5), "boxartlg.jpg"),
-  },
-];
-
-const toTitle = (sample: Sample): Title => ({
-  titleId: sample.titleId,
-  name: sample.name,
-  generation: sample.xbox360 ? "xbox360" : "modern",
-  currentAchievements: 0,
-  totalAchievements: 0,
-  currentGamerscore: sample.gamerscore,
-  totalGamerscore: sample.total,
-  progressPercentage: Math.round((sample.gamerscore / sample.total) * 100),
-  lastPlayed: `${sample.played}T20:00:00Z`,
-  imageUrl: sample.imageUrl,
-  isMythic: sample.name === "Halo 3",
-  devices: sample.xbox360 ? ["Xbox360"] : ["XboxSeries"],
-});
-
-export const sampleGames = SAMPLES.map(toTitle);
-
-// More of Microsoft's games, for the wall behind the banner: name, Xbox 360 or not, the
-// made-up player's gamerscore, the game's (from TrueAchievements), last played, Store art.
-const OTHERS: [string, boolean, number, number, string, string][] = [
+// Microsoft's games: name, Xbox 360 or not, the made-up player's gamerscore, the game's
+// (add-ons included, from TrueAchievements), last played, and Microsoft Store art. The
+// Store's art for Xbox 360 games has the Xbox 360 strip down the side.
+const GAMES: [string, boolean, number, number, string, string][] = [
+  // The examples under the banner. On a phone only the first two show: one new, one Xbox 360.
+  [
+    "Forza Horizon 5",
+    false,
+    2140,
+    3000,
+    "2026-11-20",
+    "18975.13718773309227929.bebdcc0e-1ed5-4778-8732-f4ef65a2f445.125d6b3b-492f-4e5f-8037-7ade230c8224",
+  ],
+  [
+    "Halo 3",
+    true,
+    1750,
+    1750,
+    "2008-09-14",
+    "23404.69990143727992974.16bff752-5372-46cd-81cb-7717c96040fe.4b8eb882-2ac4-4f4b-b8d7-4f217195e75b",
+  ],
+  [
+    "Fable II",
+    true,
+    1050,
+    1350,
+    "2008-11-02",
+    "12706.66274487452813675.86971dec-0f03-42bb-b657-322859f064f4.5b8be489-c377-4439-a4a5-5564da9a165b",
+  ],
+  // No Store art: its box art is on the old Xbox 360 Marketplace, found by Xbox's own ID.
+  ["Gears of War", true, 1100, 1250, "2009-03-21", ""],
+  // More, for the wall behind the banner.
   [
     "Halo Wars 2",
     false,
@@ -276,17 +229,28 @@ const OTHERS: [string, boolean, number, number, string, string][] = [
     "22422.65595136073047161.857e51a5-2b52-4c0e-8ac2-92b6b4609fc2.575238f4-dafa-47d8-a0b9-0ab665f39566",
   ],
 ];
-const others = OTHERS.map(([name, xbox360, gamerscore, total, played, art], i) =>
-  toTitle({
-    titleId: `wall-${i}`,
+const GEARS_OF_WAR_ID = String(0x4d5307d5);
+
+const games = GAMES.map(
+  ([name, xbox360, gamerscore, total, played, image], i): Title => ({
+    titleId: image ? `sample-${i}` : GEARS_OF_WAR_ID,
     name,
-    xbox360,
-    gamerscore,
-    total,
-    played,
-    imageUrl: storeArt(art),
+    generation: xbox360 ? "xbox360" : "modern",
+    currentAchievements: 0,
+    totalAchievements: 0,
+    currentGamerscore: gamerscore,
+    totalGamerscore: total,
+    progressPercentage: Math.round((gamerscore / total) * 100),
+    lastPlayed: `${played}T20:00:00Z`,
+    imageUrl: image
+      ? `http://store-images.s-microsoft.com/image/apps.${image}`
+      : legacyMarketplaceImage(GEARS_OF_WAR_ID, "boxartlg.jpg"),
+    isMythic: name === "Halo 3",
+    devices: xbox360 ? ["Xbox360"] : ["XboxSeries"],
   }),
 );
+const sampleGames = games.slice(0, 4);
+const others = games.slice(4);
 
 // Gamerscore, and global unlock rates from Xbox, as listed by TrueAchievements on 4 December 2026. Xbox only
 // shares achievement pictures with a signed-in player, so each shows its game's art.
@@ -314,7 +278,7 @@ const wallRows = [
   [...others.slice(7, 10), forza, others[10], others[11], fable, others[12], others[13]],
   others.slice(14),
 ] as Title[][];
-export const sampleRarest = [
+const sampleRarest = [
   rare("Never Back Down", forza, 50, 0.05),
   rare("Seriously...", gears, 50, 1.07),
   rare("The Dollcatcher", fable, 10, 2.23),

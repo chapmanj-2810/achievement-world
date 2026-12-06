@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 import { MemoryStore } from "../src/storage";
 import {
   cleanTags,
-  countTagged,
   loadTags,
   matchesTagFilter,
   mergeTags,
@@ -21,7 +20,7 @@ it("switches tags on and off, keeping them in order", () => {
   tags = withTag(tags, "11", "1", "multiplayer", true); // already on
   expect(tagsOf(tags, "11", "1")).toEqual(["multiplayer", "missable", "dlc"]);
   tags = withTag(tags, "11", "2", "coop", true);
-  expect(countTagged(tags)).toBe(2);
+  expect(tags).toEqual({ "11": { "1": ["multiplayer", "missable", "dlc"], "2": ["coop"] } });
 
   tags = withTag(tags, "11", "1", "multiplayer", false);
   tags = withTag(tags, "11", "1", "missable", false);

@@ -14,6 +14,7 @@ import {
 import { type Achievement, formatPercent, rarity, sortForDisplay } from "../xbox/achievements";
 import { art, playOn, type Title } from "../xbox/titles";
 import {
+  AchievementIcon,
   AchievementMenu,
   CheckDropdown,
   Completed,
@@ -25,6 +26,7 @@ import {
   MythicFrame,
   RarityBadge,
   Select,
+  scrolling,
   TagBadges,
   TagChoices,
 } from "./components";
@@ -96,16 +98,6 @@ function RarityLine({ achievement }: { achievement: Achievement }) {
         {formatPercent(achievement.unlockedByPercent)} of gamers unlocked this
       </span>
     </p>
-  );
-}
-
-function AchievementIcon({ url, lazy = true }: { url: string | undefined; lazy?: boolean }) {
-  return url ? (
-    <img src={url} alt="" {...(lazy ? { loading: "lazy" as const } : {})} />
-  ) : (
-    <div class="icon-placeholder" aria-hidden="true">
-      <Icon name="trophy" />
-    </div>
   );
 }
 
@@ -459,8 +451,7 @@ function BackToTop() {
       class="back-to-top"
       hidden={!far}
       onClick={() => {
-        const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        window.scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
+        window.scrollTo({ top: 0, behavior: scrolling() });
       }}
     >
       <Icon name="arrow-up" />

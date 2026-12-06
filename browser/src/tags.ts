@@ -16,7 +16,6 @@ export const TAG_LABELS: Record<Tag, string> = {
   dlc: "DLC",
 };
 
-/** What each tag means, for its button's tooltip. */
 /**
  * What a game's achievements can be filtered by: the tags you can hide them by (Missable is
  * for planning, not for hiding), and Single player, the ones tagged neither Multiplayer nor
@@ -41,6 +40,7 @@ export function matchesTagFilter(tags: readonly Tag[], hidden: readonly TagFilte
   );
 }
 
+/** What each tag means, for its button's tooltip. */
 export const TAG_MEANINGS: Record<Tag, string> = {
   multiplayer: "Needs online play",
   coop: "Needs other people playing with you, offline",
@@ -108,11 +108,6 @@ export function withTag(
   if (Object.keys(game).length) result[titleId] = game;
   else delete result[titleId];
   return result;
-}
-
-/** How many achievements have at least one tag. */
-export function countTagged(tags: Tags): number {
-  return Object.values(tags).reduce((sum, game) => sum + Object.keys(game).length, 0);
 }
 
 /**
