@@ -9,6 +9,7 @@ import { MicrosoftAuth, TOKENS_KEY } from "../src/auth/microsoft";
 import { XboxSession } from "../src/auth/xbox";
 import { makeBackup } from "../src/backup";
 import { OfflineError } from "../src/errors";
+import { gameGoal, goalKey } from "../src/hunt";
 import { SHOWCASE_SIZE } from "../src/profile";
 import {
   ACHIEVEMENTS_FOR_MS,
@@ -529,7 +530,7 @@ describe("profile", () => {
     expect(timeline.start).toBe(Date.UTC(2007, 9, 1));
   });
 
-  it("backs up and restores your settings and hall of fame", async () => {
+  it("backs up and restores your settings, hall of fame, tags and hunt", async () => {
     const { library, store } = await setUp({
       [`${XBOX}/achievements`]: () => json({ achievements: [modernAchievement("1", true)] }),
     });
@@ -543,7 +544,9 @@ describe("profile", () => {
     await (await library.hallOfFame()).add(HALO, unlocked as Achievement);
     await library.saveSettings({ alwaysShowSecrets: true, firstXbox: "2007-10" });
     await library.saveTags({ "11": { "1": ["multiplayer"], "2": ["missable"] } });
+    await (await library.hunt()).add(gameGoal(HALO, NOW));
     const backup = await library.backup();
+    expect(backup.hunt.map(goalKey)).toEqual([`game/${HALO.titleId}`]);
     expect(backup).toMatchObject({ xuid: "2535", gamertag: "Tester" });
     expect(backup.hallOfFame).toHaveLength(1);
     expect(backup.tags).toEqual({ "11": { "1": ["multiplayer"], "2": ["missable"] } });
@@ -551,6 +554,7 @@ describe("profile", () => {
     // On another device, or after clearing the browser's data:
     await library.signOut();
     await store.delete("hall-of-fame:2535");
+    await store.delete("hunt:2535");
     await store.delete("settings");
     // Tags already on this device are kept, and the backup's are added.
     await library.saveTags({ "11": { "1": ["coop"] }, "12": { "5": ["missable"] } });
@@ -560,7 +564,8 @@ describe("profile", () => {
       expiresAt: NOW + 3_600_000,
     });
     const restored = await library.restore(backup);
-    expect([restored.added, restored.left, restored.tagged]).toEqual([1, 0, 2]);
+    expect([restored.added, restored.left, restored.tagged, restored.hunted]).toEqual([1, 0, 2, 1]);
+    expect((await (await library.hunt()).goals()).map(goalKey)).toEqual([`game/${HALO.titleId}`]);
     expect(await library.tags()).toEqual({
       "11": { "1": ["multiplayer", "coop"], "2": ["missable"] },
       "12": { "5": ["missable"] },
@@ -573,7 +578,7 @@ describe("profile", () => {
 
   it("won't restore someone else's backup", async () => {
     const { library } = await setUp({});
-    const theirs = makeBackup("9999", "Someone", DEFAULT_SETTINGS, [], {}, NOW);
+    const theirs = makeBackup("9999", "Someone", DEFAULT_SETTINGS, [], {}, [], NOW);
     await expect(library.restore(theirs)).rejects.toThrow(
       "This backup is for Someone's Xbox account. Sign in as them to restore it.",
     );
@@ -587,14 +592,19 @@ describe("profile", () => {
     expect((await library.settings()).alwaysShowSecrets).toBe(true);
   });
 
-  it("signing out keeps your hall of fame", async () => {
+  it("signing out keeps your hall of fame and hunt", async () => {
     const { library, store } = await setUp({
       [`${XBOX}/achievements`]: () => json({ achievements: [modernAchievement("1", true)] }),
     });
     const [unlocked] = await library.unlocked(HALO);
     await (await library.hallOfFame()).add(HALO, unlocked as Achievement);
     await library.saveTags({ "11": { "1": ["missable"] } });
+    await (await library.hunt()).add(gameGoal(HALO, NOW));
     await library.signOut();
-    expect((await store.keys()).sort()).toEqual(["achievement-tags", "hall-of-fame:2535"]);
+    expect((await store.keys()).sort()).toEqual([
+      "achievement-tags",
+      "hall-of-fame:2535",
+      "hunt:2535",
+    ]);
   });
 });

@@ -7,6 +7,7 @@ import { isSignInRedirect } from "./auth/microsoft";
 import type { XboxSession } from "./auth/xbox";
 import { type Backup, BackupError, makeBackup } from "./backup";
 import { OfflineError, SignInError, XboxApiError } from "./errors";
+import { type Goal, Hunt } from "./hunt";
 import { connected } from "./network";
 import {
   type GameAchievement,
@@ -87,6 +88,8 @@ export interface Restored {
   left: number; // left out because the hall of fame was full
   tags: Tags;
   tagged: number; // achievements that gained a tag
+  hunt: Goal[];
+  hunted: number; // goals added to your hunt (the rest were already in, or it was full)
 }
 
 /** Your profile and games, as saved on this device. */
@@ -300,7 +303,7 @@ export class Library {
     return saveTags(this.store, tags);
   }
 
-  /** Your settings, hall of fame and tags, to save as a file. */
+  /** Your settings, hall of fame, tags and hunt, to save as a file. */
   async backup(): Promise<Backup> {
     const xuid = await this.xuid();
     const gamertag = (await this.saved(xuid))?.profile.gamertag ?? "";
@@ -311,13 +314,14 @@ export class Library {
       await this.settings(),
       await hall.entries(),
       await this.tags(),
+      await new Hunt(this.store, xuid).goals(),
       this.now(),
     );
   }
 
   /**
-   * Restores a backup: its settings replace yours, and its hall of fame and tags are added to
-   * yours.
+   * Restores a backup: its settings replace yours, and its hall of fame, tags and hunt are
+   * added to yours.
    * A hall of fame belongs to one Xbox account, so a backup only restores to that account.
    */
   async restore(backup: Backup): Promise<Restored> {
@@ -334,7 +338,22 @@ export class Library {
     );
     const merged = mergeTags(await this.tags(), backup.tags);
     const tags = merged.added ? await this.saveTags(merged.tags) : merged.tags;
-    return { settings, hallOfFame: entries, added, left, tags, tagged: merged.added };
+    const hunt = await new Hunt(this.store, xuid).restore(backup.hunt);
+    return {
+      settings,
+      hallOfFame: entries,
+      added,
+      left,
+      tags,
+      tagged: merged.added,
+      hunt: hunt.goals,
+      hunted: hunt.added,
+    };
+  }
+
+  /** Your hunt: what you're going for next. */
+  async hunt(): Promise<Hunt> {
+    return new Hunt(this.store, await this.xuid());
   }
 
   /** Your hall of fame. */

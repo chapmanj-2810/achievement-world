@@ -575,6 +575,70 @@ button.picker-row:hover { border-color: var(--ink-2); }
 .picker-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4em; font-size: 0.85rem; padding: 0.3rem 0.65rem; }
 .picker-game { font-size: 1rem; }
 
+/* Hunt: what you're going for next. The goal you're on now stands out, framed in the accent. */
+.hunt-head { align-items: center; }
+.hunt-add > span, .hunt-toggle > span { display: inline-flex; align-items: center; gap: 0.5em; }
+.hunt-toggle { align-self: flex-start; margin-top: 0.75rem; }
+.hunt-intro { margin: 0 0 1.5rem; }
+.hunt-heading { font-size: 1.15rem; margin-bottom: 0.75rem; }
+.hunt-heading .heading-icon { color: var(--accent); }
+.hunt-now { margin-bottom: 2rem; }
+.hunt-now-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1.25rem; align-items: start;
+  padding: 1.25rem; background: var(--surface); border: 2px solid var(--accent); border-radius: var(--radius);
+}
+.hunt-now-art img, .hunt-now-art .icon-placeholder {
+  display: grid; place-items: center; width: 160px; aspect-ratio: 1; border-radius: 10px; object-fit: cover;
+  background: var(--accent-track); font-size: 2rem;
+}
+.is-achievement .hunt-now-art img, .is-achievement .hunt-now-art .icon-placeholder { width: 96px; }
+.hunt-now-body { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.hunt-now-body p { margin: 0; }
+.hunt-now-body h3 { font-size: 1.5rem; }
+.hunt-now-body h3 a, .hunt-row-name { color: inherit; text-decoration: none; }
+.hunt-now-body h3 a:hover, .hunt-row-name:hover { text-decoration: underline; }
+.hunt-now-body .figures { justify-content: flex-start; gap: 0.25rem 1.5rem; margin: 0; }
+.hunt-left { font-weight: 600; }
+.hunt-achievement-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.hunt-section { margin-bottom: 2rem; }
+.hunt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.hunt-list.is-reordering { user-select: none; -webkit-user-select: none; }
+.hunt-row {
+  position: relative; display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.5rem 0.6rem 0.6rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+}
+.hunt-row > img, .hunt-row > .icon-placeholder {
+  display: grid; place-items: center; width: 48px; height: 48px; flex-shrink: 0; border-radius: 6px;
+  object-fit: cover; background: var(--accent-track);
+}
+.hunt-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9rem; }
+.hunt-row-name { font-weight: 600; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hunt-row-progress { display: flex; align-items: center; gap: 0.5rem; max-width: 20rem; }
+.hunt-row-progress .meter { flex: 1; }
+.hunt-row-progress .muted { font-variant-numeric: tabular-nums; min-width: 2.5em; }
+.hunt-handle { position: static; flex-shrink: 0; }
+.hunt-list.is-reordering .hunt-handle { cursor: grabbing; }
+.hunt-row.is-shifting { transition: transform 0.15s ease; }
+.hunt-row.is-dragging { z-index: 2; border-color: var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+@media (prefers-reduced-motion: reduce) { .hunt-row.is-shifting { transition: none; } }
+.hunt-done { display: grid; color: var(--success-ink); }
+.hunt-done .icon { width: 1.25em; height: 1.25em; }
+.hunt-all-done { margin: 0 0 2rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.hunt-empty {
+  max-width: 36rem; margin: 0 auto; padding: 3rem 1rem; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 0.75rem;
+}
+.hunt-empty p { margin: 0; }
+.hunt-empty .hunt-add { margin-top: 0.5rem; }
+.hunt-empty-icon { width: 3rem; height: 3rem; color: var(--accent); }
+.badge-hunting { color: var(--accent-ink); border-color: currentColor; font-size: 0.7rem; vertical-align: middle; font-weight: 600; }
+@media (max-width: 600px) {
+  .hunt-now-card { gap: 0.9rem; padding: 1rem; }
+  .hunt-now-art img, .hunt-now-art .icon-placeholder { width: 88px; }
+  .is-achievement .hunt-now-art img, .is-achievement .hunt-now-art .icon-placeholder { width: 64px; }
+  .hunt-now-body h3 { font-size: 1.2rem; }
+}
+
 /* Offline: what's showing is what was saved. */
 img.is-missing { visibility: hidden; }
 .offline-note {
@@ -713,7 +777,7 @@ img.is-missing { visibility: hidden; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tile-hero { grid-column: 1 / -1; grid-row: auto; }  /* headline gamerscore gets its own row */
   .topbar { padding: 0.75rem 1rem; flex-wrap: wrap; row-gap: 0.5rem; }
-  /* Profile and Games get their own row under the brand and buttons. */
+  /* Profile, Games and Hunt get their own row under the brand and buttons. */
   .topnav { order: 3; flex-basis: 100%; margin-right: 0; }
   .topnav a { flex: 1; text-align: center; }
   .container { padding: 1rem; }

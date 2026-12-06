@@ -21,13 +21,19 @@ kept on your own device, and no server holds anyone's data.
 - **Profile** (or click your gamertag): your stats, your latest unlocks, your rarest
   achievements, your hall of fame (the achievements you're proudest of), and a chart of your
   progress over time (the past month, year, 5 years or all time).
+- **Hunt:** plan what to go for next: whole games, or single achievements (from their ⋯
+  menu). The first one still to finish is the one you're hunting now, with what's left and
+  the rarest achievement still to get; the rest are up next, in your order (drag, or use the
+  arrow keys or the ⋯ menu). Progress comes from your Xbox data, never ticked by hand, so
+  finished goals move to Finished by themselves.
 - **Settings:** always show secret achievements (otherwise a locked secret is hidden until
   you click it), and when you got your first Xbox (for the progress chart).
 
-Settings, tags and the hall of fame are kept on each device (the hall of fame separately for
-each Xbox account), and kept when you sign out. **Download a backup** in Settings saves them
-to a file, and **Restore from a backup** brings them back (settings replaced, hall of fame and
-tags added to), on the same device or another. It also reads backups made by the old Python app.
+Settings, tags, the hall of fame and your hunt are kept on each device (the hall of fame and
+hunt separately for each Xbox account), and kept when you sign out. **Download a backup** in
+Settings saves them to a file, and **Restore from a backup** brings them back (settings
+replaced, hall of fame, tags and hunt added to), on the same device or another. It also
+reads backups made by the old Python app.
 
 Your games are kept on the device, so the app opens instantly; a copy over five minutes old
 is shown while a new one loads, and **Refresh** fetches one straight away. Each game's
@@ -116,10 +122,11 @@ browser/
   src/xbox/achievements.ts  Achievements (modern and Xbox 360), rarity, store details
   src/artwork.ts     Banners for games Xbox has no pictures of, found by name
   src/profile.ts     Profile stats, rarest achievements, and the hall of fame
+  src/hunt.ts        Your hunt (games and achievements to go for next), and its progress
   src/timeline.ts    Your progress over time, including unlocks Xbox has no date for
   src/settings.ts    Your settings, kept on the device
   src/tags.ts        Your achievement tags (Multiplayer, Offline Co-op, Missable, DLC), kept on the device
-  src/backup.ts      Backup files of your settings, hall of fame and tags
+  src/backup.ts      Backup files of your settings, hall of fame, tags and hunt
   src/ui/            Screens (Preact), and the icons (icons.svg, built into the page)
   functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox,
                      and to Microsoft Store and Steam searches (public JSON only)

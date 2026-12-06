@@ -57,6 +57,34 @@ export function formatPercent(value: number): string {
   return value >= 1 ? `${value.toFixed(1)}%` : `${value.toFixed(2)}%`;
 }
 
+// --- Saved copies ---------------------------------------------------------------
+
+const text = (value: unknown, fallback = "") => (typeof value === "string" ? value : fallback);
+
+/**
+ * A copy of an achievement read back from this device or a backup file, cleaned up rather
+ * than trusted. Undefined if it hasn't even an ID and a name.
+ */
+export function cleanAchievement(value: unknown): Achievement | undefined {
+  const a = value as Record<string, unknown> | null | undefined;
+  if (typeof a?.id !== "string" || typeof a.name !== "string") return undefined;
+  const unlockedAt = text(a.unlockedAt);
+  const percent = a.unlockedByPercent;
+  const iconUrl = text(a.iconUrl);
+  return {
+    id: a.id,
+    name: a.name,
+    description: text(a.description),
+    gamerscore: typeof a.gamerscore === "number" && a.gamerscore >= 0 ? a.gamerscore : 0,
+    isUnlocked: a.isUnlocked === true,
+    unlockedAt: Number.isFinite(Date.parse(unlockedAt)) ? unlockedAt : undefined,
+    isSecret: a.isSecret === true,
+    iconUrl: iconUrl.startsWith("https://") ? iconUrl : undefined,
+    unlockedByPercent:
+      typeof percent === "number" && Number.isFinite(percent) ? percent : undefined,
+  };
+}
+
 // --- Parsing ------------------------------------------------------------------
 
 export interface RawModern {

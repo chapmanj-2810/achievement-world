@@ -34,9 +34,9 @@ export function AboutPage() {
         </p>
         <p>
           <strong>Your data stays on your device.</strong> Your sign-in, games, achievements,
-          settings, tags and hall of fame are kept in this browser only. There are no accounts, no
-          database, no analytics, no ads and no cookies. Your data is only used to show it to you,
-          and is never sold or shared.
+          settings, tags, hall of fame and hunt are kept in this browser only. There are no
+          accounts, no database, no analytics, no ads and no cookies. Your data is only used to show
+          it to you, and is never sold or shared.
         </p>
         <p>
           <strong>What passes through on the way:</strong> Xbox only answers its own websites, so
@@ -49,7 +49,7 @@ export function AboutPage() {
         </p>
         <p>
           <strong>Deleting your data:</strong> signing out deletes your sign-in, games and pictures
-          from this device. Your settings, tags and hall of fame stay, ready for next time: to
+          from this device. Your settings, tags, hall of fame and hunt stay, ready for next time: to
           remove them too, clear this site's data in your browser's settings. To withdraw
           Achievement World's access to your Microsoft account, go to{" "}
           <a href="https://account.live.com/consent/Manage">Microsoft's apps and services page</a>.

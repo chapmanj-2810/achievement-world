@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { fakeMicrosoftAndXbox } from "./fakes";
+import { fakeMicrosoftAndXbox, restoreHunt } from "./fakes";
 
 // Scans each page with axe, the standard automated accessibility checker, against the
 // WCAG 2.2 AA rules, in light and dark. It catches problems like missing labels and text
@@ -42,6 +42,29 @@ const PAGES: { name: string; open: (page: Page) => Promise<void> }[] = [
         .getByRole("link", { name: "Profile" })
         .click();
       await expect(page.locator(".timeline svg")).toBeVisible();
+    },
+  },
+  {
+    name: "empty hunt",
+    open: async (page) => {
+      await signIn(page);
+      await page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Hunt" })
+        .click();
+      await expect(page.getByRole("heading", { name: "Plan what to hunt next" })).toBeVisible();
+    },
+  },
+  {
+    name: "hunt",
+    open: async (page) => {
+      await signIn(page);
+      await restoreHunt(page);
+      await page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Hunt" })
+        .click();
+      await expect(page.locator(".hunt-rarest")).toBeVisible();
     },
   },
   {

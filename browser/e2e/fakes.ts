@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import { type BrowserContext, expect, type Page } from "@playwright/test";
 
 // Microsoft and Xbox are faked here, so this runs anywhere without a real account.
 const AUTHORIZE = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize**";
@@ -240,4 +240,46 @@ export function collectErrors(page: Page): string[] {
     if (message.type() === "error") errors.push(message.text());
   });
   return errors;
+}
+
+/** A backup holding a hunt: one finished game, one unlocked achievement, and two still to go. */
+export const HUNT_BACKUP = {
+  name: "achievement-world-backup-Tester-2026-12-06.json",
+  mimeType: "application/json",
+  buffer: Buffer.from(
+    JSON.stringify({
+      format: "achievement-world-backup",
+      version: 1,
+      exportedAt: "2026-12-06T09:30:00Z",
+      xuid: "2535",
+      gamertag: "Tester",
+      settings: { alwaysShowSecrets: false, firstXbox: "" },
+      hallOfFame: [],
+      tags: {},
+      hunt: [
+        { kind: "game", titleId: "1", name: "Halo Infinite", addedAt: "2026-12-01T09:00:00Z" },
+        {
+          kind: "achievement",
+          titleId: "1161889913",
+          titleName: "NASCAR 09",
+          achievement: { id: "2", name: "Champion", gamerscore: 30 },
+          addedAt: "2026-12-01T09:00:00Z",
+        },
+        { kind: "game", titleId: "3", name: "Gears of War", addedAt: "2026-11-01T09:00:00Z" },
+        {
+          kind: "achievement",
+          titleId: "1",
+          titleName: "Halo Infinite",
+          achievement: { id: "1", name: "First Steps", gamerscore: 50 },
+          addedAt: "2026-10-01T09:00:00Z",
+        },
+      ],
+    }),
+  ),
+};
+
+export async function restoreHunt(page: Page) {
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.locator('input[type="file"]').setInputFiles(HUNT_BACKUP);
+  await expect(page.locator(".backup-outcome")).toContainText("Added 4 goals to your hunt.");
 }

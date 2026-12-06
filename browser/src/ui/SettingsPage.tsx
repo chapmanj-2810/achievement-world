@@ -1,4 +1,4 @@
-/** Settings, and backing up (or restoring) your settings, tags and hall of fame. */
+/** Settings, and backing up (or restoring) your settings, tags, hall of fame and hunt. */
 import { useRef, useState } from "preact/hooks";
 import { type Backup, BackupError, backupFileName, readBackup } from "../backup";
 import type { Restored } from "../session";
@@ -21,6 +21,8 @@ export function restoredMessage(restored: Restored, inBackup: number, skipped: n
         : "Restored your settings.";
   if (restored.tagged > 0)
     message += ` Added tags to ${plural(restored.tagged, "achievement", "achievements")}.`;
+  if (restored.hunted > 0)
+    message += ` Added ${plural(restored.hunted, "goal", "goals")} to your hunt.`;
   if (left > 0)
     message += ` ${plural(left, "achievement", "achievements")} didn't fit: your hall of fame is full.`;
   if (skipped > 0)
@@ -188,8 +190,8 @@ function BackupSection({
     <fieldset>
       <legend>Backup</legend>
       <p class="muted backup-note">
-        Your settings, tags and hall of fame are kept in this browser only. Download a backup to
-        keep them safe, or to move them to another device or browser.
+        Your settings, tags, hall of fame and hunt are kept in this browser only. Download a backup
+        to keep them safe, or to move them to another device or browser.
       </p>
       <div class="settings-actions">
         <button class="button-quiet" type="button" onClick={download}>

@@ -1,7 +1,8 @@
 /**
- * Dragging cards along a row to reorder them, by a handle on each card. The dragged card
- * follows the pointer, the others slide aside to show where it'll land, and the row scrolls
- * when you hold it near either end. Works with a mouse, a finger or a pen.
+ * Dragging cards along a row (or down a list) to reorder them, by a handle on each card. The
+ * dragged card follows the pointer, the others slide aside to show where it'll land, and the
+ * row (or the page, for a list) scrolls when you hold it near either end. Works with a mouse,
+ * a finger or a pen.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -15,7 +16,11 @@ interface Drag {
 const EDGE = 48; // px from either end of the row where holding a card scrolls it
 const SPEED = 10; // px per frame
 
-export function useDragReorder(count: number, onMove: (from: number, to: number) => void) {
+export function useDragReorder(
+  count: number,
+  onMove: (from: number, to: number) => void,
+  axis: "x" | "y" = "x", // a row of cards, or a list down the page
+) {
   const [drag, setDrag] = useState<Drag>();
   const stop = useRef<(() => void) | undefined>(undefined);
   useEffect(() => () => stop.current?.(), []); // leaving mid-drag
@@ -28,14 +33,24 @@ export function useDragReorder(count: number, onMove: (from: number, to: number)
     if (!card || !row) return;
     event.preventDefault();
     handle.setPointerCapture(event.pointerId);
+    const across = axis === "x";
     const next = card.nextElementSibling as HTMLElement | null;
-    const pitch = next ? next.offsetLeft - card.offsetLeft : card.offsetWidth;
-    const startX = event.clientX;
-    const startScroll = row.scrollLeft;
+    const pitch = across
+      ? next
+        ? next.offsetLeft - card.offsetLeft
+        : card.offsetWidth
+      : next
+        ? next.offsetTop - card.offsetTop
+        : card.offsetHeight;
+    const at = (e: PointerEvent) => (across ? e.clientX : e.clientY);
+    // A row scrolls itself; a list scrolls with the page.
+    const scrolled = () => (across ? row.scrollLeft : window.scrollY);
+    const startX = at(event);
+    const startScroll = scrolled();
     let x = startX;
     let state: Drag = { from, to: from, dx: 0, pitch };
     const update = () => {
-      const dx = x - startX + row.scrollLeft - startScroll;
+      const dx = x - startX + scrolled() - startScroll;
       const to = Math.max(0, Math.min(count - 1, from + Math.round(dx / pitch)));
       state = { from, to, dx, pitch };
       setDrag(state);
@@ -44,9 +59,11 @@ export function useDragReorder(count: number, onMove: (from: number, to: number)
     let frame = 0;
     const scroll = () => {
       const box = row.getBoundingClientRect();
-      const by = x < box.left + EDGE ? -SPEED : x > box.right - EDGE ? SPEED : 0;
+      const [start, end] = across ? [box.left, box.right] : [0, window.innerHeight];
+      const by = x < start + EDGE ? -SPEED : x > end - EDGE ? SPEED : 0;
       if (by) {
-        row.scrollLeft += by;
+        if (across) row.scrollLeft += by;
+        else window.scrollBy(0, by);
         update();
       }
       frame = requestAnimationFrame(scroll);
@@ -55,7 +72,7 @@ export function useDragReorder(count: number, onMove: (from: number, to: number)
     row.classList.add("is-reordering");
 
     const move = (e: PointerEvent) => {
-      x = e.clientX;
+      x = at(e);
       update();
     };
     const end = (e: PointerEvent) => {
@@ -84,10 +101,11 @@ export function useDragReorder(count: number, onMove: (from: number, to: number)
   ): { transform?: string | undefined; dragging: boolean; shifting: boolean } => {
     if (!drag) return { dragging: false, shifting: false };
     const { from, to, dx, pitch } = drag;
-    if (i === from) return { transform: `translateX(${dx}px)`, dragging: true, shifting: false };
+    const translate = axis === "x" ? "translateX" : "translateY";
+    if (i === from) return { transform: `${translate}(${dx}px)`, dragging: true, shifting: false };
     const by =
       from < to && i > from && i <= to ? -pitch : to < from && i >= to && i < from ? pitch : 0;
-    return { transform: by ? `translateX(${by}px)` : undefined, dragging: false, shifting: true };
+    return { transform: by ? `${translate}(${by}px)` : undefined, dragging: false, shifting: true };
   };
 
   return { start, shift, dragging: drag !== undefined };

@@ -1,0 +1,247 @@
+/**
+ * Your hunt: the games and achievements you're going for next, in the order you'll go for
+ * them. Progress is never ticked off by hand: it's worked out from your Xbox data each
+ * time, so it moves when you unlock things. Kept on this device for each Xbox account, like
+ * your hall of fame, and it goes in your backups.
+ */
+import type { Store } from "./storage";
+import { type Achievement, cleanAchievement } from "./xbox/achievements";
+import { isCompleted, type Title } from "./xbox/titles";
+
+export const HUNT_KEY = "hunt:";
+export const HUNT_SIZE = 100; // a generous cap: nobody hunts 100 things at once
+
+/**
+ * A whole game: every achievement in it. It keeps the game's name and picture, so it can
+ * show even if the game isn't in your history (yet): a game you've not played.
+ */
+export interface GameGoal {
+  kind: "game";
+  titleId: string;
+  name: string;
+  imageUrl: string | undefined; // as Xbox or the store gives it; see art() for showing it
+  addedAt: string; // ISO date
+}
+
+/** One achievement, in a game you've played. Keeps a copy of it, as it was when added. */
+export interface AchievementGoal {
+  kind: "achievement";
+  titleId: string;
+  titleName: string;
+  achievement: Achievement;
+  addedAt: string;
+}
+
+export type Goal = GameGoal | AchievementGoal;
+
+/** "game/123" or "achievement/123/4": one goal, whatever else changes about it. */
+export const goalKey = (goal: Goal) =>
+  goal.kind === "game"
+    ? gameGoalKey(goal.titleId)
+    : achievementGoalKey(goal.titleId, goal.achievement.id);
+export const gameGoalKey = (titleId: string) => `game/${titleId}`;
+export const achievementGoalKey = (titleId: string, achievementId: string) =>
+  `achievement/${titleId}/${achievementId}`;
+
+export class HuntFullError extends Error {
+  constructor() {
+    super(`Your hunt is full (${HUNT_SIZE} goals). Remove one first.`);
+  }
+}
+
+export function gameGoal(title: Title, now: number): GameGoal {
+  return {
+    kind: "game",
+    titleId: title.titleId,
+    name: title.name,
+    imageUrl: title.imageUrl,
+    addedAt: new Date(now).toISOString(),
+  };
+}
+
+export function achievementGoal(
+  title: Title,
+  achievement: Achievement,
+  now: number,
+): AchievementGoal {
+  return {
+    kind: "achievement",
+    titleId: title.titleId,
+    titleName: title.name,
+    achievement,
+    addedAt: new Date(now).toISOString(),
+  };
+}
+
+// --- Reading saved goals --------------------------------------------------------------
+
+const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+// Xbox title IDs are numbers; anything else (from a doctored file) is left out.
+const isTitleId = (value: unknown): value is string =>
+  typeof value === "string" && /^\d{1,12}$/.test(value);
+
+function cleanGoal(value: unknown): Goal | undefined {
+  const goal = value as Record<string, unknown> | null;
+  if (!isTitleId(goal?.titleId)) return undefined;
+  const added = text(goal.addedAt) ?? "";
+  const addedAt = Number.isFinite(Date.parse(added)) ? added : new Date(0).toISOString();
+  if (goal.kind === "game") {
+    const name = text(goal.name);
+    const imageUrl = text(goal.imageUrl);
+    if (!name) return undefined;
+    return {
+      kind: "game",
+      titleId: goal.titleId,
+      name,
+      imageUrl: imageUrl?.startsWith("http") ? imageUrl : undefined,
+      addedAt,
+    };
+  }
+  if (goal.kind === "achievement") {
+    const titleName = text(goal.titleName);
+    const achievement = cleanAchievement(goal.achievement);
+    if (!titleName || !achievement) return undefined;
+    return { kind: "achievement", titleId: goal.titleId, titleName, achievement, addedAt };
+  }
+  return undefined;
+}
+
+/** Goals from a saved copy or a backup: mangled ones and repeats left out, the rest kept. */
+export function cleanGoals(value: unknown): Goal[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const goals: Goal[] = [];
+  for (const item of value) {
+    const goal = cleanGoal(item);
+    if (!goal || seen.has(goalKey(goal))) continue;
+    seen.add(goalKey(goal));
+    goals.push(goal);
+  }
+  return goals.slice(0, HUNT_SIZE);
+}
+
+// --- Keeping them ----------------------------------------------------------------------
+
+export class Hunt {
+  constructor(
+    private readonly store: Store,
+    private readonly xuid: string,
+  ) {}
+
+  private get key() {
+    return `${HUNT_KEY}${this.xuid}`;
+  }
+
+  async goals(): Promise<Goal[]> {
+    return cleanGoals(await this.store.get<unknown>(this.key));
+  }
+
+  /** Adds a goal at the end. Adding one that's already in changes nothing. */
+  async add(goal: Goal): Promise<Goal[]> {
+    const goals = await this.goals();
+    if (goals.some((g) => goalKey(g) === goalKey(goal))) return goals;
+    if (goals.length >= HUNT_SIZE) throw new HuntFullError();
+    const updated = [...goals, goal];
+    await this.store.set(this.key, updated);
+    return updated;
+  }
+
+  async remove(key: string): Promise<Goal[]> {
+    const updated = (await this.goals()).filter((g) => goalKey(g) !== key);
+    await this.store.set(this.key, updated);
+    return updated;
+  }
+
+  /** Moves a goal to another place in the whole list (0 is first), shuffling the others along. */
+  async move(key: string, to: number): Promise<Goal[]> {
+    const goals = await this.goals();
+    const updated = moved(goals, key, to);
+    if (updated !== goals) await this.store.set(this.key, updated);
+    return updated;
+  }
+
+  /** Adds goals from a backup after the ones already here, skipping any already in. */
+  async restore(from: readonly Goal[]): Promise<{ goals: Goal[]; added: number; left: number }> {
+    const goals = await this.goals();
+    const have = new Set(goals.map(goalKey));
+    let added = 0;
+    let left = 0;
+    for (const goal of from) {
+      if (have.has(goalKey(goal))) continue;
+      if (goals.length >= HUNT_SIZE) left++;
+      else {
+        goals.push(goal);
+        have.add(goalKey(goal));
+        added++;
+      }
+    }
+    if (added) await this.store.set(this.key, goals);
+    return { goals, added, left };
+  }
+}
+
+/** The list with one goal moved to place `to`; the same list if it isn't there. */
+export function moved(goals: readonly Goal[], key: string, to: number): Goal[] {
+  const from = goals.findIndex((g) => goalKey(g) === key);
+  if (from < 0) return goals as Goal[];
+  const updated = [...goals];
+  const [goal] = updated.splice(from, 1) as [Goal];
+  updated.splice(Math.max(0, Math.min(to, updated.length)), 0, goal);
+  return updated;
+}
+
+// --- Progress ------------------------------------------------------------------------
+
+/** Where a goal's got to, from your latest Xbox data. */
+export type GoalProgress =
+  | {
+      kind: "game";
+      goal: GameGoal;
+      key: string;
+      title: Title | undefined; // undefined: not in your history, so not started
+      done: boolean;
+    }
+  | {
+      kind: "achievement";
+      goal: AchievementGoal;
+      key: string;
+      title: Title | undefined;
+      achievement: Achievement; // the latest copy, if it's loaded; else the one kept
+      done: boolean;
+    };
+
+/**
+ * Each goal's progress. `achievements` holds games' latest achievement lists, where loaded:
+ * until one is, an achievement goal counts as done only if its whole game is.
+ */
+export function progressOf(
+  goals: readonly Goal[],
+  titles: readonly Title[],
+  achievements: ReadonlyMap<string, readonly Achievement[]>,
+): GoalProgress[] {
+  const byId = new Map(titles.map((t) => [t.titleId, t]));
+  return goals.map((goal) => {
+    const title = byId.get(goal.titleId);
+    const key = goalKey(goal);
+    if (goal.kind === "game")
+      return { kind: "game", goal, key, title, done: title !== undefined && isCompleted(title) };
+    const latest = achievements.get(goal.titleId)?.find((a) => a.id === goal.achievement.id);
+    const achievement = latest ?? goal.achievement;
+    const done = achievement.isUnlocked || (title !== undefined && isCompleted(title));
+    return { kind: "achievement", goal, key, title, achievement, done };
+  });
+}
+
+/**
+ * The whole-list place to move a goal to, so it lands at place `to` among the goals still
+ * being hunted (finished ones keep their places, out of the way).
+ */
+export function placeAmong(
+  goals: readonly Goal[],
+  active: readonly string[],
+  to: number,
+): number | undefined {
+  const target = active[to];
+  if (target === undefined) return undefined;
+  return goals.findIndex((g) => goalKey(g) === target);
+}

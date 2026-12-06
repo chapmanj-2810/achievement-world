@@ -1,6 +1,7 @@
 /** A game's page: its banner and progress, then every achievement. */
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { OfflineError } from "../errors";
+import { achievementGoal, achievementGoalKey, gameGoal, gameGoalKey } from "../hunt";
 import type { GameDetails, Library } from "../session";
 import {
   matchesTagFilter,
@@ -12,7 +13,7 @@ import {
   type TagFilter,
 } from "../tags";
 import { type Achievement, formatPercent, rarity, sortForDisplay } from "../xbox/achievements";
-import { art, playOn, type Title } from "../xbox/titles";
+import { art, isCompleted, playOn, type Title } from "../xbox/titles";
 import {
   AchievementIcon,
   AchievementMenu,
@@ -33,6 +34,7 @@ import {
   TagBadges,
   TagChoices,
 } from "./components";
+import { HuntButton, type HuntControls, HuntingBadge } from "./HuntPage";
 import type { HallOfFameControls } from "./ProfilePage";
 
 export const GAME_ART_WIDTH = 800; // px: about twice the size shown
@@ -156,19 +158,26 @@ function PickBox({ name, picking }: { name: string; picking: Picking }) {
   );
 }
 
-/** The three-dots menu: your tags, and (once unlocked) the hall of fame. */
+/**
+ * The three-dots menu: your tags, then your hunt (while it's locked) or the hall of fame
+ * (once unlocked).
+ */
 function RowMenu({
   title,
   achievement,
   hallOfFame,
+  hunt,
   tags,
 }: {
   title: Title;
   achievement: Achievement;
   hallOfFame: HallOfFameControls;
+  hunt: HuntControls;
   tags: TagControls;
 }) {
   const inHall = hallOfFame.has(title.titleId, achievement.id);
+  const huntKey = achievementGoalKey(title.titleId, achievement.id);
+  const hunting = hunt.has(huntKey);
   return (
     <AchievementMenu
       name={
@@ -191,6 +200,17 @@ function RowMenu({
         tags={tags.of(title.titleId, achievement.id)}
         onToggle={(tag, on) => tags.toggle(title.titleId, [achievement.id], tag, on)}
       />
+      {/* Once it's unlocked, there's nothing left to hunt; one already on it can come off. */}
+      {(!achievement.isUnlocked || hunting) && (
+        <HuntButton
+          hunting={hunting}
+          onToggle={() =>
+            hunting
+              ? hunt.remove(huntKey)
+              : hunt.add(achievementGoal(title, achievement, Date.now()))
+          }
+        />
+      )}
     </AchievementMenu>
   );
 }
@@ -200,12 +220,14 @@ function SecretRow({
   title,
   achievement,
   hallOfFame,
+  hunt,
   tags,
   picking,
 }: {
   title: Title;
   achievement: Achievement;
   hallOfFame: HallOfFameControls;
+  hunt: HuntControls;
   tags: TagControls;
   picking: Picking | undefined;
 }) {
@@ -269,7 +291,13 @@ function SecretRow({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: only stops the row's click */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above */}
       <div class="menu-holder" onClick={(event) => event.stopPropagation()}>
-        <RowMenu title={title} achievement={achievement} hallOfFame={hallOfFame} tags={tags} />
+        <RowMenu
+          title={title}
+          achievement={achievement}
+          hallOfFame={hallOfFame}
+          hunt={hunt}
+          tags={tags}
+        />
       </div>
     </li>
   );
@@ -279,6 +307,7 @@ function AchievementRow({
   title,
   achievement,
   hallOfFame,
+  hunt,
   tags,
   picking,
   isTarget,
@@ -287,6 +316,7 @@ function AchievementRow({
   title: Title;
   achievement: Achievement;
   hallOfFame: HallOfFameControls;
+  hunt: HuntControls;
   tags: TagControls;
   picking: Picking | undefined;
   isTarget: boolean;
@@ -298,10 +328,12 @@ function AchievementRow({
         title={title}
         achievement={achievement}
         hallOfFame={hallOfFame}
+        hunt={hunt}
         tags={tags}
         picking={picking}
       />
     );
+  const hunting = hunt.has(achievementGoalKey(title.titleId, achievement.id));
   const inHall = hallOfFame.has(title.titleId, achievement.id);
   return (
     <li
@@ -325,13 +357,25 @@ function AchievementRow({
               <HallOfFameBadge />
             </>
           )}
+          {hunting && !achievement.isUnlocked && (
+            <>
+              {" "}
+              <HuntingBadge />
+            </>
+          )}
         </h3>
         <p class="muted">{achievement.description}</p>
         <RarityLine achievement={achievement} />
         <TagBadges tags={tags.of(title.titleId, achievement.id)} />
       </div>
       <Status achievement={achievement} />
-      <RowMenu title={title} achievement={achievement} hallOfFame={hallOfFame} tags={tags} />
+      <RowMenu
+        title={title}
+        achievement={achievement}
+        hallOfFame={hallOfFame}
+        hunt={hunt}
+        tags={tags}
+      />
     </li>
   );
 }
@@ -474,11 +518,14 @@ function Hero({
   title,
   details,
   achievements,
+  hunt,
 }: {
   title: Title;
   details: GameDetails | undefined;
   achievements: readonly Achievement[] | undefined;
+  hunt: HuntControls;
 }) {
+  const hunting = hunt.has(gameGoalKey(title.titleId));
   const boxArt = art(title.imageUrl, GAME_ART_WIDTH);
   const backdrop = details?.bannerUrl ?? (details ? boxArt : undefined);
   // Until the achievements arrive, the figures come from the game list.
@@ -543,6 +590,18 @@ function Hero({
             {total ? ` / ${formatNumber(total)}` : ""}
           </span>
         </p>
+        {/* A finished game has nothing left to hunt; one already on your hunt can come off. */}
+        {(hunting || (!isCompleted(title) && title.totalGamerscore > 0)) && hunt.goals && (
+          <HuntButton
+            hunting={hunting}
+            className="button-quiet hunt-toggle"
+            onToggle={() =>
+              hunting
+                ? hunt.remove(gameGoalKey(title.titleId))
+                : hunt.add(gameGoal(title, Date.now()))
+            }
+          />
+        )}
       </div>
     </section>
   );
@@ -579,12 +638,14 @@ export function GamePage({
   title,
   library,
   hallOfFame,
+  hunt,
   tags = NO_TAGS,
   showSecrets = false,
 }: {
   title: Title | undefined;
   library: Library;
   hallOfFame: HallOfFameControls;
+  hunt: HuntControls;
   tags?: TagControls;
   showSecrets?: boolean;
 }) {
@@ -676,7 +737,7 @@ export function GamePage({
   return (
     <>
       {back}
-      <Hero title={title} details={details} achievements={list} />
+      <Hero title={title} details={details} achievements={list} hunt={hunt} />
       {achievements.kind === "loading" && !partial && (
         <p class="muted" aria-live="polite">
           Loading achievements…
@@ -749,6 +810,7 @@ export function GamePage({
                 title={title}
                 achievement={a}
                 hallOfFame={hallOfFame}
+                hunt={hunt}
                 tags={tags}
                 picking={
                   picked && list
