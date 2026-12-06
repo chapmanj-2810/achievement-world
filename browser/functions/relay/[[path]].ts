@@ -83,30 +83,41 @@ async function answer(request: Request, fetcher: typeof fetch): Promise<Response
   const path = slash < 0 ? "/" : rest.slice(slash);
   const pictures = PICTURES[host];
   if (pictures) return picture(pictures, path, url.search, fetcher);
+  const target = `https://${host}${path}${url.search}`;
   const search = PUBLIC_SEARCHES[host];
-  if (search) return publicSearch(`${host}${path}`, search.test(path), url.search, fetcher);
-  if (!XBOX_DATA.has(host)) return refuse(400, "The relay can't reach that service.");
+  if (search?.test(path)) {
+    return json(target, { accept: "application/json" }, SEARCH_CACHE, "That service", fetcher);
+  }
+  if (search || !XBOX_DATA.has(host)) return refuse(400, "The relay can't reach that service.");
 
   const headers = new Headers();
   for (const name of FORWARDED_REQUEST_HEADERS) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
-  const upstream = await fetcher(`https://${host}${path}${url.search}`, {
-    headers,
-    redirect: "manual",
-  });
-
   // Your own data: never kept on the way.
+  return json(target, headers, "no-store", "Xbox", fetcher);
+}
+
+/** Asks a service for JSON. Only JSON comes back, so nothing else is ever served from this site. */
+async function json(
+  target: string,
+  headers: HeadersInit,
+  cache: string, // how long browsers may keep a good answer
+  service: string,
+  fetcher: typeof fetch,
+): Promise<Response> {
+  const upstream = await fetcher(target, { headers, redirect: "manual" });
   const returned = new Headers({ "Cache-Control": "no-store" });
   const wait = upstream.headers.get("retry-after");
   if (wait) returned.set("Retry-After", wait);
   // The app only reads the status of a failure, so its body isn't passed on.
   if (!upstream.ok) return new Response(null, { status: upstream.status, headers: returned });
   if (!(upstream.headers.get("content-type") ?? "").includes("json")) {
-    return refuse(502, "Xbox didn't answer with data.");
+    return refuse(502, `${service} didn't answer with data.`);
   }
   returned.set("Content-Type", "application/json");
+  returned.set("Cache-Control", cache);
   return new Response(upstream.body, { headers: returned });
 }
 
@@ -124,33 +135,6 @@ async function picture(
   return new Response(upstream.body, {
     headers: { "Content-Type": type[0], "Cache-Control": IMAGE_CACHE },
   });
-}
-
-async function publicSearch(
-  target: string,
-  allowed: boolean,
-  query: string,
-  fetcher: typeof fetch,
-): Promise<Response> {
-  if (!allowed) return refuse(400, "The relay can't reach that service.");
-  const upstream = await fetcher(`https://${target}${query}`, {
-    headers: { accept: "application/json" },
-    redirect: "manual",
-  });
-  const headers = new Headers();
-  const wait = upstream.headers.get("retry-after");
-  if (wait) headers.set("Retry-After", wait);
-  if (!upstream.ok) {
-    headers.set("Cache-Control", "no-store");
-    return new Response(null, { status: upstream.status, headers });
-  }
-  // Only JSON comes back, so nothing else can ever be served from this site.
-  if (!(upstream.headers.get("content-type") ?? "").includes("json")) {
-    return refuse(502, "That service didn't answer with data.");
-  }
-  headers.set("Content-Type", "application/json");
-  headers.set("Cache-Control", SEARCH_CACHE);
-  return new Response(upstream.body, { headers });
 }
 
 export const onRequest = (context: { request: Request }): Promise<Response> =>
