@@ -198,5 +198,7 @@ test("restored tags show straight away, on newer and Xbox 360 games", async ({ p
   await expect(page.locator(".achievement", { hasText: "Champion" }).locator(".tags")).toHaveText(
     "Your tags: Offline Co-op",
   );
-  expect(errors).toEqual([]);
+  // Reloading cancels any picture searches still going, which Safari reports as "access
+  // control" errors. Anything else is a real error.
+  expect(errors.filter((error) => !error.includes("due to access control checks"))).toEqual([]);
 });
