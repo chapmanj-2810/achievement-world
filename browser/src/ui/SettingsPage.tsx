@@ -72,10 +72,6 @@ function SettingsForm({
           />
           <span>
             <strong>Always show secret achievements</strong>
-            <span class="muted">
-              Show the name and description of secret achievements you haven't unlocked yet. When
-              this is off, they stay hidden until you click one.
-            </span>
           </span>
         </label>
       </fieldset>
@@ -91,8 +87,7 @@ function SettingsForm({
           <span>
             <strong id="first-xbox">When did you get your first Xbox?</strong>
             <span class="muted" id="first-xbox-help">
-              Some older unlocks have no date. The chart on your profile won't place them any
-              earlier than this. Leave it blank to use your first dated unlock.
+              This will help us determine a lower bound for when undated achievements were unlocked.
             </span>
           </span>
           <div class="month-picker">
