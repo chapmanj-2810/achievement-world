@@ -17,7 +17,9 @@ function version(): string {
     year: "numeric",
     timeZone: "UTC",
   });
-  const preview = process.env.APP_PREVIEW ? " (preview)" : "";
+  // The preview is main plus the open PRs that pass their checks: CI lists them ("#3, #5").
+  const prs = process.env.APP_PREVIEW_PRS;
+  const preview = process.env.APP_PREVIEW ? ` (preview${prs ? `: ${prs}` : ""})` : "";
   return `Version ${commit.slice(0, 7)}${preview} · ${date}`;
 }
 
