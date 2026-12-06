@@ -69,11 +69,15 @@ changed. CI runs the same checks plus the end-to-end tests on every PR.
 
 ### Releasing
 
-1. **Open a PR.** CI runs the checks and, once they pass, publishes the PR to
+1. **Open a PR.** CI runs the checks and, once they pass, publishes the preview to
    **https://preview.achievement-world.pages.dev** (the PR's "View deployment" button).
-   Try it there, on a phone too. The preview keeps its own data, so sign in there once.
-   Several PRs share the one address: the last one to pass its checks is what's there.
-   Settings shows which version it is, marked "(preview)".
+   The preview is `main` plus **every open PR that passes its checks**, merged together, so
+   all the changes waiting to merge can be tried at once. Try it there, on a phone too. The
+   preview keeps its own data, so sign in there once. Settings shows what's in it
+   ("Version 1a2b3c4 (preview: #78, #80) · 6 Dec 2026"). It's rebuilt whenever a PR passes
+   its checks, a PR closes or `main` changes. A PR that clashes with the others is left
+   out until it's updated: the CI run's summary says which. Drafts and PRs from forks are
+   never included.
 2. **Merge.** Once CI passes on `main`, the live site updates. If several PRs merge close
    together, only the newest is published.
 3. **Check.** Settings shows the version a device is running ("Version 1a2b3c4 · 4 Dec

@@ -4,12 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+    # Closed too, so the preview drops a PR that's closed without merging.
+    types: [opened, synchronize, reopened, ready_for_review, closed]
 
 permissions:
   contents: read
 
 jobs:
   browser:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -26,15 +29,27 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
 
-  # Publishes each PR to the preview address, to try (on a phone too) before merging. It
-  # keeps its own data, separate from the live site. Several PRs share it: the last one to
-  # pass its checks is what's there. Only for branches in this repo: PRs from forks don't
-  # get the secrets.
+  # Publishes main plus every open PR that passes its checks, merged together, to the preview
+  # address: all the changes waiting to merge can be tried at once (on a phone too). It keeps
+  # its own data, separate from the live site. Rebuilt whenever a PR passes its checks, a PR
+  # closes, or main changes. A PR that clashes with the others is left out (the run's summary
+  # says which). Only branches in this repo: PRs from forks are never published.
   preview:
     needs: [browser]
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      !cancelled() &&
+      (needs.browser.result == 'success' || needs.browser.result == 'skipped') &&
+      (github.event_name == 'push' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    concurrency: preview
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    concurrency:
+      group: preview
+      cancel-in-progress: true
     environment:
       name: preview
       url: https://preview.achievement-world.pages.dev
@@ -42,16 +57,52 @@ jobs:
       run:
         working-directory: browser
     env:
-      APP_COMMIT: ${{ github.event.pull_request.head.sha }}
       APP_PREVIEW: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Merge the open PRs that pass their checks into main
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "Preview"
+          git config user.email "preview@users.noreply.github.com"
+          echo "APP_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          prs=$(gh pr list --state open --limit 50 \
+            --json number,isDraft,isCrossRepository,statusCheckRollup \
+            --jq '[.[] | select((.isDraft | not) and (.isCrossRepository | not))
+                   | select(any(.statusCheckRollup[]; .name == "browser" and .conclusion == "SUCCESS"))
+                   | .number] | sort | .[]')
+          included=()
+          {
+            echo "## What's on the preview"
+            echo
+            echo "main ($(git rev-parse --short HEAD)), plus:"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for n in $prs; do
+            git fetch -q origin "pull/$n/head"
+            if git merge -q --no-edit FETCH_HEAD; then
+              included+=("#$n")
+              echo "- #$n" >> "$GITHUB_STEP_SUMMARY"
+            else
+              git merge --abort
+              echo "- #$n **left out**: it clashes with main or an earlier PR" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          if [ ${#included[@]} -eq 0 ]; then echo "- (no open PRs)" >> "$GITHUB_STEP_SUMMARY"; fi
+          list=$(IFS=,; echo "${included[*]}" | sed 's/,/, /g')
+          echo "APP_PREVIEW_PRS=$list" >> "$GITHUB_ENV"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: browser/package-lock.json
       - run: npm ci
+      # Each PR passed its own checks; these check they still do together.
+      - run: npm run check
       - run: npm run build
       # The Cloudflare token is only given to the steps that publish, so nothing installed
       # or run during the build can read it.
