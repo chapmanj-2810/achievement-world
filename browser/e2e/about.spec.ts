@@ -23,6 +23,14 @@ test("About and privacy is open to everyone, from the footer", async ({ page }) 
   ).toHaveAttribute("href", "https://account.live.com/consent/Manage");
   await expect(page.locator(".site-footer")).toHaveCount(0); // it's this page
 
+  await expect(page.getByRole("link", { name: "accessibility statement" })).toHaveAttribute(
+    "href",
+    "https://github.com/chapmanj-2810/achievement-world/blob/main/ACCESSIBILITY.md",
+  );
+  await expect(page.getByRole("link", { name: "report an accessibility problem" })).toHaveAttribute(
+    "href",
+    "https://github.com/chapmanj-2810/achievement-world/issues/new?template=accessibility.yml",
+  );
   await page.getByRole("link", { name: "Back" }).click();
   await expect(page.getByRole("button", { name: "Sign in with Microsoft" }).first()).toBeVisible();
   expect(errors).toEqual([]);
