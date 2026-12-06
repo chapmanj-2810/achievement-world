@@ -5,6 +5,7 @@
  * your hall of fame, and it goes in your backups.
  */
 import type { Store } from "./storage";
+import { isProductId, type StoreGame, sameName } from "./storeGames";
 import { type Achievement, cleanAchievement } from "./xbox/achievements";
 import { isCompleted, type Title } from "./xbox/titles";
 
@@ -21,6 +22,7 @@ export interface GameGoal {
   name: string;
   imageUrl: string | undefined; // as Xbox or the store gives it; see art() for showing it
   addedAt: string; // ISO date
+  productId?: string; // its Microsoft Store ID, if it was found there (see storeGames.ts)
 }
 
 /** One achievement, in a game you've played. Keeps a copy of it, as it was when added. */
@@ -56,6 +58,39 @@ export function gameGoal(title: Title, now: number): GameGoal {
     name: title.name,
     imageUrl: title.imageUrl,
     addedAt: new Date(now).toISOString(),
+  };
+}
+
+/** A game found on the Microsoft Store, maybe one you've not played. */
+export function storeGameGoal(titleId: string, game: StoreGame, now: number): GameGoal {
+  return {
+    kind: "game",
+    titleId,
+    name: game.name,
+    imageUrl: game.imageUrl,
+    addedAt: new Date(now).toISOString(),
+    productId: game.productId,
+  };
+}
+
+/**
+ * A stand-in for a game that isn't in your history yet, so its achievements can be asked
+ * for. Games you haven't played are all newer ones: the Store doesn't sell Xbox 360 games.
+ */
+export function unplayedTitle(goal: GameGoal): Title {
+  return {
+    titleId: goal.titleId,
+    name: goal.name,
+    generation: "modern",
+    currentAchievements: 0,
+    totalAchievements: 0,
+    currentGamerscore: 0,
+    totalGamerscore: 0,
+    progressPercentage: 0,
+    lastPlayed: undefined,
+    imageUrl: goal.imageUrl,
+    isMythic: false,
+    devices: [],
   };
 }
 
@@ -95,6 +130,7 @@ function cleanGoal(value: unknown): Goal | undefined {
       name,
       imageUrl: imageUrl?.startsWith("http") ? imageUrl : undefined,
       addedAt,
+      ...(isProductId(goal.productId) ? { productId: goal.productId } : {}),
     };
   }
   if (goal.kind === "achievement") {
@@ -211,6 +247,19 @@ export type GoalProgress =
     };
 
 /**
+ * Finds a goal's game in your history. A game added from the Store is looked for by name too:
+ * the Store may only have one version of it (the PC one, say), with its own title ID, and you
+ * might play another.
+ */
+export function titleFinder(titles: readonly Title[]): (goal: Goal) => Title | undefined {
+  const byId = new Map(titles.map((t) => [t.titleId, t]));
+  const byName = new Map(titles.map((t) => [sameName(t.name), t]));
+  return (goal) =>
+    byId.get(goal.titleId) ??
+    (goal.kind === "game" && goal.productId ? byName.get(sameName(goal.name)) : undefined);
+}
+
+/**
  * Each goal's progress. `achievements` holds games' latest achievement lists, where loaded:
  * until one is, an achievement goal counts as done only if its whole game is.
  */
@@ -219,9 +268,9 @@ export function progressOf(
   titles: readonly Title[],
   achievements: ReadonlyMap<string, readonly Achievement[]>,
 ): GoalProgress[] {
-  const byId = new Map(titles.map((t) => [t.titleId, t]));
+  const find = titleFinder(titles);
   return goals.map((goal) => {
-    const title = byId.get(goal.titleId);
+    const title = find(goal);
     const key = goalKey(goal);
     if (goal.kind === "game")
       return { kind: "game", goal, key, title, done: title !== undefined && isCompleted(title) };

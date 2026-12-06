@@ -68,6 +68,32 @@ const PAGES: { name: string; open: (page: Page) => Promise<void> }[] = [
     },
   },
   {
+    name: "add to hunt",
+    open: async (page) => {
+      await signIn(page);
+      await page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Hunt" })
+        .click();
+      await page.getByRole("button", { name: "Add to hunt" }).click();
+      await page.getByRole("searchbox", { name: "Search for a game" }).fill("halo");
+      await expect(page.getByText("No other games with achievements match")).toBeVisible();
+    },
+  },
+  {
+    name: "add achievements to hunt",
+    open: async (page) => {
+      await signIn(page);
+      await page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Hunt" })
+        .click();
+      await page.getByRole("button", { name: "Add to hunt" }).click();
+      await page.getByRole("button", { name: "Choose achievements in Halo Infinite" }).click();
+      await expect(page.getByRole("button", { name: "Add Collector to your hunt" })).toBeVisible();
+    },
+  },
+  {
     name: "settings",
     open: async (page) => {
       await signIn(page);

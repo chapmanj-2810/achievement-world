@@ -21,8 +21,9 @@ kept on your own device, and no server holds anyone's data.
 - **Profile** (or click your gamertag): your stats, your latest unlocks, your rarest
   achievements, your hall of fame (the achievements you're proudest of), and a chart of your
   progress over time (the past month, year, 5 years or all time).
-- **Hunt:** plan what to go for next: whole games, or single achievements (from their ⋯
-  menu). The first one still to finish is the one you're hunting now, with what's left and
+- **Hunt:** plan what to go for next: whole games (even ones you haven't played, found on
+  the Microsoft Store), or single achievements, added from the Hunt page or a game's page.
+  The first one still to finish is the one you're hunting now, with what's left and
   the rarest achievement still to get; the rest are up next, in your order (drag, or use the
   arrow keys or the ⋯ menu). Progress comes from your Xbox data, never ticked by hand, so
   finished goals move to Finished by themselves.
@@ -123,6 +124,7 @@ browser/
   src/artwork.ts     Banners for games Xbox has no pictures of, found by name
   src/profile.ts     Profile stats, rarest achievements, and the hall of fame
   src/hunt.ts        Your hunt (games and achievements to go for next), and its progress
+  src/storeGames.ts  Finding games on the Microsoft Store, for hunting ones you haven't played
   src/timeline.ts    Your progress over time, including unlocks Xbox has no date for
   src/settings.ts    Your settings, kept on the device
   src/tags.ts        Your achievement tags (Multiplayer, Offline Co-op, Missable, DLC), kept on the device
@@ -213,6 +215,14 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   days. Games with no match get a blurred box-art backdrop.
 - **Image hosts:** `images-eds.xboxlive.com` only works over plain http, but
   `images-eds-ssl.xboxlive.com` serves the same images over https.
+- **Games you haven't played** come from the Microsoft Store's search
+  (`storeedgefd.dsx.mp.microsoft.com/v9.0/search`, through the relay). Add-ons have a
+  `ParentId`; `GamingOptionsXboxLive` marks games with Xbox features. The search doesn't give
+  the Xbox title ID, so the product catalogue (`displaycatalog.mp.microsoft.com/v7.0/products`,
+  which lets other websites read it) is asked for the game being added: `AlternateIds` has
+  `XboxTitleId`, and the `XblAchievements` attribute says it has achievements. That answer is
+  large (~40 KB compressed per game), so it's only fetched for that one game. A goal keyed by
+  that title ID becomes live progress as soon as the game shows up in your title history.
 
 ## Progress over time
 

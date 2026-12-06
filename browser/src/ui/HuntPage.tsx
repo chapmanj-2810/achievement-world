@@ -4,15 +4,28 @@
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
-  type AchievementGoal,
+  achievementGoal,
+  achievementGoalKey,
+  type GameGoal,
   type Goal,
   type GoalProgress,
   gameGoal,
   gameGoalKey,
   placeAmong,
   progressOf,
+  storeGameGoal,
+  titleFinder,
+  unplayedTitle,
 } from "../hunt";
 import type { Library, Overview } from "../session";
+import {
+  isProductId,
+  type StoreGame,
+  sameName,
+  searchStore,
+  storePage,
+  storeTitle,
+} from "../storeGames";
 import { type Achievement, formatPercent, rarity } from "../xbox/achievements";
 import { art, isCompleted, TILE_ART_WIDTH, type Title } from "../xbox/titles";
 import {
@@ -29,6 +42,7 @@ import {
   RarityBadge,
   scrolling,
 } from "./components";
+import type { Loaded } from "./GamePage";
 import { useDragReorder } from "./useDragReorder";
 
 /** Your hunt, and changing it. Goals are undefined until loaded. */
@@ -95,11 +109,15 @@ export function HuntingBadge() {
 
 const nameOf = (p: GoalProgress) => (p.kind === "game" ? p.goal.name : p.achievement.name);
 
-/** Where a goal links to: its game, or the achievement on its game's page. */
-const hrefOf = (p: GoalProgress) =>
-  p.kind === "game"
-    ? `/games/${p.goal.titleId}`
-    : achievementHref(p.goal.titleId, p.achievement.id);
+/**
+ * Where a goal links to: its game, or the achievement on its game's page. A game you haven't
+ * played has no page here yet, so it links to its page on the Xbox website.
+ */
+const hrefOf = (p: GoalProgress) => {
+  if (p.kind === "achievement") return achievementHref(p.goal.titleId, p.achievement.id);
+  if (!p.title && p.goal.productId) return storePage(p.goal.productId);
+  return `/games/${p.title?.titleId ?? p.goal.titleId}`;
+};
 
 /** A locked secret you've not asked to see: its name and description stay hidden. */
 const isHiddenSecret = (p: GoalProgress, showSecrets: boolean) =>
@@ -188,10 +206,29 @@ function rarestLeft(list: readonly Achievement[] | undefined): Achievement | und
 }
 
 /** One line on what a goal is and how far it's got, for the up next and finished lists. */
-function GoalLine({ progress, showSecrets }: { progress: GoalProgress; showSecrets: boolean }) {
+function GoalLine({
+  progress,
+  list,
+  showSecrets,
+}: {
+  progress: GoalProgress;
+  list?: readonly Achievement[] | undefined;
+  showSecrets: boolean;
+}) {
   if (progress.kind === "game") {
     const { title } = progress;
-    if (!title) return <span class="muted">Not started yet</span>;
+    if (!title) {
+      // Not played yet: what's in it, once Xbox has listed it.
+      if (!list?.length) return <span class="muted">Not played yet</span>;
+      const counts = countsOf(unplayedTitle(progress.goal), list);
+      return (
+        <span class="hunt-row-progress is-unplayed">
+          <Meter percent={0} label={`${progress.goal.name}: progress`} />
+          <span class="muted">0 / {formatNumber(counts.count ?? 0)} achievements</span>
+          <Gamerscore value={0} total={counts.total} className="gs muted" />
+        </span>
+      );
+    }
     if (progress.done) return <span class="muted">Every achievement unlocked</span>;
     return (
       <span class="hunt-row-progress">
@@ -269,13 +306,29 @@ function NowGame({
   list: readonly Achievement[] | undefined;
   showSecrets: boolean;
 }) {
-  const { title } = progress;
-  if (!title)
-    return <p class="muted">Not started yet. Your progress shows here once you've played it.</p>;
+  const { title, goal } = progress;
   const rarest = rarestLeft(list);
-  const counts = countsOf(title, list);
+  // A game you've not played: its list, if Xbox gives one, says what's in it.
+  const counts = title
+    ? countsOf(title, list)
+    : list?.length
+      ? countsOf(unplayedTitle(goal), list)
+      : undefined;
+  const notPlayed = !title && (
+    <p class="muted">
+      You haven't played this yet. Your progress shows here as soon as you do.
+      {goal.productId && (
+        <>
+          {" "}
+          <a href={storePage(goal.productId)}>See it on the Xbox website</a>.
+        </>
+      )}
+    </p>
+  );
+  if (!counts) return notPlayed || null;
   return (
     <>
+      {notPlayed}
       <Meter percent={counts.total ? (100 * counts.earned) / counts.total : 0} label="Progress" />
       <GameFigures counts={counts} />
       <p class="hunt-left">{leftIn(counts)}</p>
@@ -324,12 +377,14 @@ function NowAchievement({
 
 function UpNext({
   upNext,
+  lists,
   goals,
   active,
   hunt,
   showSecrets,
 }: {
   upNext: readonly GoalProgress[];
+  lists: ReadonlyMap<string, readonly Achievement[]>;
   goals: readonly Goal[];
   active: readonly string[]; // keys of the goals still being hunted, current first
   hunt: HuntControls;
@@ -396,7 +451,11 @@ function UpNext({
                 <a class="hunt-row-name" href={hrefOf(progress)}>
                   {name}
                 </a>
-                <GoalLine progress={progress} showSecrets={showSecrets} />
+                <GoalLine
+                  progress={progress}
+                  list={lists.get(progress.goal.titleId)}
+                  showSecrets={showSecrets}
+                />
               </div>
               <details class="menu" data-menu>
                 <summary
@@ -532,35 +591,271 @@ function Finished({
   );
 }
 
-// --- Adding a game ---------------------------------------------------------------------
+// --- Adding to the hunt -------------------------------------------------------------------
 
-/** Adding a game to the hunt: your games that aren't finished yet, to search and pick from. */
-function GamePicker({
+const STORE_SEARCH_DELAY_MS = 400; // wait for a pause in typing before asking the Store
+const STORE_SEARCH_MIN = 2; // characters
+
+type StoreSearch =
+  | { kind: "idle" }
+  | { kind: "searching" }
+  | { kind: "failed" }
+  | { kind: "ready"; games: StoreGame[] };
+
+/** Searches the Microsoft Store as you type, once you pause. */
+function useStoreSearch(query: string, open: boolean): StoreSearch {
+  const [found, setFound] = useState<StoreSearch>({ kind: "idle" });
+  useEffect(() => {
+    if (!open || query.length < STORE_SEARCH_MIN) {
+      setFound({ kind: "idle" });
+      return;
+    }
+    setFound({ kind: "searching" });
+    const stop = new AbortController();
+    const timer = setTimeout(() => {
+      searchStore(query, undefined, stop.signal).then(
+        (games) => setFound({ kind: "ready", games }),
+        () => !stop.signal.aborted && setFound({ kind: "failed" }),
+      );
+    }, STORE_SEARCH_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      stop.abort();
+    };
+  }, [query, open]);
+  return found;
+}
+
+/** An "Add" button for the picker: screen readers hear what it adds. */
+function AddButton({ name, onAdd }: { name: string; onAdd: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      class="button-quiet picker-add"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await onAdd();
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <span>
+        <Icon name="plus" />
+        Add<span class="visually-hidden"> {name} to your hunt</span>
+      </span>
+    </button>
+  );
+}
+
+function Added() {
+  return (
+    <span class="muted picker-added">
+      <Icon name="check" />
+      Added
+    </span>
+  );
+}
+
+/**
+ * A game from the Store. Adding it looks up its Xbox title ID first: if you've played it, it's
+ * your own game that's added; if it has no achievements, there's nothing to hunt.
+ */
+function StoreRow({
+  game,
+  titles,
+  hunt,
+}: {
+  game: StoreGame;
+  titles: readonly Title[];
+  hunt: HuntControls;
+}) {
+  const [titleId, setTitleId] = useState<string>();
+  const [note, setNote] = useState("");
+  const add = async () => {
+    setNote("");
+    let found: Awaited<ReturnType<typeof storeTitle>>;
+    try {
+      found = await storeTitle(game.productId);
+    } catch {
+      setNote("Couldn't reach the Microsoft Store. Try again in a moment.");
+      return;
+    }
+    if (!found.titleId || !found.hasAchievements) {
+      setNote("This one has no Xbox achievements to hunt.");
+      return;
+    }
+    const yours = titles.find((t) => t.titleId === found.titleId);
+    if (yours && isCompleted(yours)) {
+      setNote("You've already unlocked everything in this one.");
+      return;
+    }
+    setTitleId(found.titleId);
+    await hunt.add(
+      yours ? gameGoal(yours, Date.now()) : storeGameGoal(found.titleId, game, Date.now()),
+    );
+  };
+  return (
+    <li class="picker-row">
+      <AchievementIcon url={art(game.imageUrl, TILE_ART_WIDTH)} fallback="gamepad" />
+      <span class="picker-row-text">
+        <strong>{game.name}</strong>
+        <span class="muted" aria-live="polite">
+          {note || "On the Microsoft Store"}
+        </span>
+      </span>
+      {titleId && hunt.has(gameGoalKey(titleId)) ? (
+        <Added />
+      ) : (
+        <AddButton name={game.name} onAdd={add} />
+      )}
+    </li>
+  );
+}
+
+/** A game's achievements you've still to unlock, to add one at a time. */
+function AchievementChoices({
+  game,
+  library,
+  hunt,
+  showSecrets,
+}: {
+  game: Title;
+  library: Library;
+  hunt: HuntControls;
+  showSecrets: boolean;
+}) {
+  const [list, setList] = useState<Loaded<Achievement[]>>({ kind: "loading" });
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    let current = true;
+    setList({ kind: "loading" });
+    library.achievements(game).then(
+      (value) => current && setList({ kind: "ready", value }),
+      () => current && setList({ kind: "failed", message: "" }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [game, library]);
+  if (list.kind === "loading") return <p class="muted">Loading achievements…</p>;
+  if (list.kind === "failed") {
+    return <p class="muted">Couldn't load this game's achievements. Try again in a moment.</p>;
+  }
+  const query = search.trim().toLocaleLowerCase("en-GB");
+  const hidden = (a: Achievement) => a.isSecret && !showSecrets;
+  const locked = list.value
+    .filter((a) => !a.isUnlocked)
+    .filter(
+      (a) =>
+        !query ||
+        (!hidden(a) && `${a.name} ${a.description}`.toLocaleLowerCase("en-GB").includes(query)),
+    );
+  return (
+    <>
+      <input
+        type="search"
+        class="picker-search"
+        placeholder="Search its achievements"
+        aria-label={`Search achievements in ${game.name}`}
+        value={search}
+        onInput={(event) => setSearch(event.currentTarget.value)}
+      />
+      <ul class="picker-list">
+        {locked.map((a) => {
+          const name = hidden(a) ? "Secret achievement" : a.name;
+          return (
+            <li class="picker-row picker-achievement" key={a.id}>
+              <AchievementIcon url={a.iconUrl} />
+              <span class="picker-row-text">
+                <strong>{name}</strong>
+                <span class="muted">{hidden(a) ? "Hidden to avoid spoilers" : a.description}</span>
+                <span class="picker-facts">
+                  <Gamerscore value={a.gamerscore} className="gs muted" />
+                  {a.unlockedByPercent !== undefined && (
+                    <span class="muted">{formatPercent(a.unlockedByPercent)} of gamers</span>
+                  )}
+                </span>
+              </span>
+              {hunt.has(achievementGoalKey(game.titleId, a.id)) ? (
+                <Added />
+              ) : (
+                <AddButton
+                  name={name}
+                  onAdd={() => hunt.add(achievementGoal(game, a, Date.now()))}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p class="muted" aria-live="polite">
+        {locked.length === 0
+          ? query
+            ? "No achievements match."
+            : "You've unlocked every achievement in this one."
+          : ""}
+      </p>
+    </>
+  );
+}
+
+/**
+ * Adding to the hunt: search your games (add one, or choose from its achievements), and the
+ * Microsoft Store for games you haven't played.
+ */
+function AddToHunt({
   open,
   onClose,
   titles,
+  library,
   hunt,
+  showSecrets,
 }: {
   open: boolean;
   onClose: () => void;
   titles: readonly Title[];
+  library: Library;
   hunt: HuntControls;
+  showSecrets: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const gameHeading = useRef<HTMLHeadingElement>(null);
   const [search, setSearch] = useState("");
+  const [game, setGame] = useState<Title>();
   useEffect(() => {
     const box = dialog.current;
     if (!box) return;
     if (open && !box.open) {
       setSearch("");
+      setGame(undefined);
       box.showModal();
     } else if (!open && box.open) box.close();
   }, [open]);
-  const query = search.trim().toLocaleLowerCase("en-GB");
+  // Moving between the list and a game's achievements: focus follows, so it isn't lost.
+  const choose = (next: Title | undefined) => {
+    setGame(next);
+    requestAnimationFrame(() => (next ? gameHeading : searchBox).current?.focus());
+  };
+
+  const query = search.trim();
+  const lower = query.toLocaleLowerCase("en-GB");
   const games = titles.filter(
     (t) =>
-      !isCompleted(t) && t.totalGamerscore > 0 && t.name.toLocaleLowerCase("en-GB").includes(query),
+      !isCompleted(t) && t.totalGamerscore > 0 && t.name.toLocaleLowerCase("en-GB").includes(lower),
   );
+  const store = useStoreSearch(query, open && !game);
+  // Games you've played are listed as yours, so the Store's copies are left out.
+  const yours = new Set(titles.map((t) => sameName(t.name)));
+  const fromStore =
+    store.kind === "ready"
+      ? store.games.filter((g) => isProductId(g.productId) && !yours.has(sameName(g.name)))
+      : [];
+
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes it (the browser does that)
     <dialog
@@ -573,7 +868,7 @@ function GamePicker({
       onClick={(event) => event.target === dialog.current && dialog.current?.close()}
     >
       <div class="picker-head">
-        <h2 id="hunt-picker-title">Add a game to your hunt</h2>
+        <h2 id="hunt-picker-title">Add to your hunt</h2>
         <button
           type="button"
           class="button-quiet picker-close"
@@ -584,48 +879,106 @@ function GamePicker({
         </button>
       </div>
       <div class="picker-body">
-        <input
-          type="search"
-          class="picker-search"
-          placeholder="Search your games"
-          aria-label="Search your games"
-          value={search}
-          onInput={(event) => setSearch(event.currentTarget.value)}
-        />
-        <ul class="picker-list">
-          {games.map((t) => (
-            <li class="picker-row" key={t.titleId}>
-              <AchievementIcon url={art(t.imageUrl, TILE_ART_WIDTH)} fallback="gamepad" />
-              <span class="picker-row-text">
-                <strong>{t.name}</strong>
-                <span class="muted">
-                  {Math.floor(t.progressPercentage)}% ·{" "}
-                  {leftIn({ ...countsOf(t, undefined), count: undefined })}
-                </span>
-              </span>
-              {hunt.has(gameGoalKey(t.titleId)) ? (
-                <span class="muted picker-added">
-                  <Icon name="check" />
-                  Added
-                </span>
+        {game ? (
+          <>
+            <button
+              type="button"
+              class="button-quiet picker-back"
+              onClick={() => choose(undefined)}
+            >
+              <Icon name="arrow-left" />
+              All games
+            </button>
+            <div class="picker-game-head">
+              <h3 class="picker-game" ref={gameHeading} tabIndex={-1}>
+                {game.name}
+              </h3>
+              {hunt.has(gameGoalKey(game.titleId)) ? (
+                <Added />
               ) : (
                 <button
                   type="button"
                   class="button-quiet picker-add"
-                  onClick={() => hunt.add(gameGoal(t, Date.now()))}
+                  onClick={() => hunt.add(gameGoal(game, Date.now()))}
                 >
                   <span>
                     <Icon name="plus" />
-                    Add<span class="visually-hidden"> {t.name} to your hunt</span>
+                    Add the whole game
                   </span>
                 </button>
               )}
-            </li>
-          ))}
-        </ul>
-        <p class="muted" aria-live="polite">
-          {games.length === 0 ? "No games match." : ""}
-        </p>
+            </div>
+            <AchievementChoices
+              game={game}
+              library={library}
+              hunt={hunt}
+              showSecrets={showSecrets}
+            />
+          </>
+        ) : (
+          <>
+            <input
+              ref={searchBox}
+              type="search"
+              class="picker-search"
+              placeholder="Search for a game"
+              aria-label="Search for a game"
+              value={search}
+              onInput={(event) => setSearch(event.currentTarget.value)}
+            />
+            <h3 class="picker-section">Your games</h3>
+            <ul class="picker-list">
+              {games.map((t) => (
+                <li class="picker-row" key={t.titleId}>
+                  <AchievementIcon url={art(t.imageUrl, TILE_ART_WIDTH)} fallback="gamepad" />
+                  <span class="picker-row-text">
+                    <strong>{t.name}</strong>
+                    <span class="muted">
+                      {Math.floor(t.progressPercentage)}% ·{" "}
+                      {leftIn({ ...countsOf(t, undefined), count: undefined })}
+                    </span>
+                  </span>
+                  {hunt.has(gameGoalKey(t.titleId)) ? (
+                    <Added />
+                  ) : (
+                    <AddButton name={t.name} onAdd={() => hunt.add(gameGoal(t, Date.now()))} />
+                  )}
+                  <button
+                    type="button"
+                    class="button-quiet picker-more"
+                    aria-label={`Choose achievements in ${t.name}`}
+                    title="Choose achievements"
+                    onClick={() => choose(t)}
+                  >
+                    <Icon name="chevron-right" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {games.length === 0 && (
+              <p class="muted">{query ? "None of your games match." : "Nothing left to hunt."}</p>
+            )}
+            <h3 class="picker-section">More games</h3>
+            {fromStore.length > 0 && (
+              <ul class="picker-list">
+                {fromStore.map((g) => (
+                  <StoreRow key={g.productId} game={g} titles={titles} hunt={hunt} />
+                ))}
+              </ul>
+            )}
+            <p class="muted" aria-live="polite">
+              {query.length < STORE_SEARCH_MIN
+                ? "Type a name to find games you haven't played yet on the Microsoft Store."
+                : store.kind === "searching"
+                  ? "Searching the Microsoft Store…"
+                  : store.kind === "failed"
+                    ? "Couldn't search the Microsoft Store. Check your connection and try again."
+                    : fromStore.length === 0
+                      ? "No other games with achievements match on the Microsoft Store."
+                      : ""}
+            </p>
+          </>
+        )}
       </div>
     </dialog>
   );
@@ -640,31 +993,31 @@ function GamePicker({
  */
 function useAchievementLists(
   library: Library,
-  titles: readonly Title[],
-  wanted: readonly string[],
+  wanted: ReadonlyMap<string, Title>, // by goal title ID
 ): ReadonlyMap<string, readonly Achievement[]> {
   const [lists, setLists] = useState<ReadonlyMap<string, readonly Achievement[]>>(new Map());
-  const wantedKey = wanted.join(",");
+  // Each game's progress is in the key, so a new unlock loads its list again.
+  const wantedKey = [...wanted]
+    .map(([id, t]) => `${id}:${t.titleId}:${t.currentGamerscore}`)
+    .join(",");
   useEffect(() => {
     let current = true;
-    const byId = new Map(titles.map((t) => [t.titleId, t]));
     (async () => {
-      for (const id of wantedKey.split(",")) {
-        const title = byId.get(id);
-        if (!title) continue;
+      for (const [id, title] of wanted) {
         try {
           const list = await library.achievements(title);
           if (!current) return;
           setLists((before) => new Map(before).set(id, list));
         } catch {
-          // Offline, say: the copy kept with the goal will do for now.
+          // Offline, say, or a game Xbox won't list before it's played: the copy kept with
+          // the goal will do for now.
         }
       }
     })();
     return () => {
       current = false;
     };
-  }, [library, titles, wantedKey]);
+  }, [library, wantedKey]);
   return lists;
 }
 
@@ -682,20 +1035,22 @@ export function HuntPage({
   const [picking, setPicking] = useState(false);
   const goals = hunt.goals ?? [];
   const titles = overview.titles;
-  const byId = new Map(titles.map((t) => [t.titleId, t]));
+  const find = titleFinder(titles);
   // The game you're hunting now is the first unfinished game goal, unless an achievement
   // goal comes first: its list only matters if it's current, but finding out needs it.
-  const firstGame = goals.find((g) => {
-    const title = byId.get(g.titleId);
-    return g.kind === "game" && title && !isCompleted(title);
+  const firstGame = goals.find((g): g is GameGoal => {
+    const title = find(g);
+    return g.kind === "game" && !(title && isCompleted(title));
   });
-  const wanted = [
-    ...new Set([
-      ...goals.filter((g): g is AchievementGoal => g.kind === "achievement").map((g) => g.titleId),
-      ...(firstGame ? [firstGame.titleId] : []),
-    ]),
-  ];
-  const lists = useAchievementLists(library, titles, wanted);
+  // Lists are kept under each goal's own title ID, whichever version of the game they're for.
+  const wanted = new Map<string, Title>();
+  for (const g of goals) {
+    const title = find(g);
+    if (title && (g.kind === "achievement" || g === firstGame)) wanted.set(g.titleId, title);
+    // Games you've not played yet aren't in your history: their lists say what's in them.
+    if (!title && g.kind === "game") wanted.set(g.titleId, unplayedTitle(g));
+  }
+  const lists = useAchievementLists(library, wanted);
   const progress = progressOf(goals, titles, lists);
   const active = progress.filter((p) => !p.done);
   const finished = progress.filter((p) => p.done);
@@ -705,7 +1060,7 @@ export function HuntPage({
     <button type="button" class="button-quiet hunt-add" onClick={() => setPicking(true)}>
       <span>
         <Icon name="plus" />
-        Add a game
+        Add to hunt
       </span>
     </button>
   );
@@ -726,8 +1081,8 @@ export function HuntPage({
             Xbox, so it moves on by itself as you unlock things.
           </p>
           <p class="muted">
-            Add a game here, or use <strong>Add to hunt</strong> on any game's page. To hunt a
-            single achievement, use the ⋯ menu beside it.
+            Add any game, even one you haven't played yet, or pick single achievements from your
+            games.
           </p>
           {addButton}
         </div>
@@ -751,6 +1106,7 @@ export function HuntPage({
           {upNext.length > 0 && (
             <UpNext
               upNext={upNext}
+              lists={lists}
               goals={goals}
               active={active.map((p) => p.key)}
               hunt={hunt}
@@ -762,7 +1118,14 @@ export function HuntPage({
           )}
         </>
       )}
-      <GamePicker open={picking} onClose={() => setPicking(false)} titles={titles} hunt={hunt} />
+      <AddToHunt
+        open={picking}
+        onClose={() => setPicking(false)}
+        titles={titles}
+        library={library}
+        hunt={hunt}
+        showSecrets={showSecrets}
+      />
     </>
   );
 }
