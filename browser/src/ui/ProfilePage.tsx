@@ -13,6 +13,7 @@ import { type Achievement, formatPercent, rarity } from "../xbox/achievements";
 import { art, TILE_ART_WIDTH, type Title } from "../xbox/titles";
 import {
   AchievementCard,
+  AchievementIcon,
   AchievementMenu,
   CarouselSection,
   formatNumber,
@@ -23,6 +24,7 @@ import {
   MenuRow,
   MythicEmblem,
   RarityBadge,
+  scrolling,
 } from "./components";
 import type { Loaded } from "./GamePage";
 import { ProgressSection } from "./ProgressChart";
@@ -38,6 +40,22 @@ export interface HallOfFameControls {
   remove: (titleId: string, achievementId: string) => Promise<void>;
   /** Moves the entry at `from` to `to` (0 is first). */
   move: (from: number, to: number) => Promise<void>;
+}
+
+/** What `load` makes of `from`: loaded when the page opens, and again if either changes. */
+function useLoaded<From, T>(load: (from: From) => Promise<T>, from: From): Loaded<T> {
+  const [loaded, setLoaded] = useState<Loaded<T>>({ kind: "loading" });
+  useEffect(() => {
+    let current = true;
+    load(from).then(
+      (value) => current && setLoaded({ kind: "ready", value }),
+      () => current && setLoaded({ kind: "failed", message: "" }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [load, from]);
+  return loaded;
 }
 
 /** Fills out the first row, and there's always one at the end to add more (until full). */
@@ -80,54 +98,44 @@ function Stats({ overview }: { overview: Overview }) {
   );
 }
 
-function RecentUnlocks({ recent }: { recent: Loaded<GameAchievement[]> }) {
-  const ready = recent.kind === "ready" && recent.value.length > 0 ? recent.value : undefined;
+/** A row of achievement cards from across your games: your latest unlocks, or your rarest. */
+function CardRow({
+  id,
+  heading,
+  label,
+  what,
+  none,
+  cards,
+  when = false,
+}: {
+  id: string;
+  heading: string;
+  label: string;
+  what: string; // "latest unlocks": "Finding your latest unlocks…"
+  none: string; // said when there are none to show
+  cards: Loaded<GameAchievement[]>;
+  when?: boolean;
+}) {
+  const ready = cards.kind === "ready" && cards.value.length > 0 ? cards.value : undefined;
   return (
     <CarouselSection
-      id="recent"
-      className="recent"
-      heading="Recent unlocks"
-      label="recent unlocks"
+      id={id}
+      className={id}
+      heading={heading}
+      label={label}
       items={ready?.map((entry) => (
         <li class="ach-card" key={`${entry.titleId}/${entry.achievement.id}`}>
-          <AchievementCard entry={entry} when />
+          <AchievementCard entry={entry} when={when} />
         </li>
       ))}
     >
-      <div aria-live="polite" aria-busy={recent.kind === "loading"}>
+      <div aria-live="polite" aria-busy={cards.kind === "loading"}>
         <p class="muted">
-          {recent.kind === "loading"
-            ? "Finding your latest unlocks…"
-            : recent.kind === "failed"
-              ? "Couldn't load your latest unlocks. Try Refresh."
-              : "No unlocks with a date yet."}
-        </p>
-      </div>
-    </CarouselSection>
-  );
-}
-
-function Showcase({ rarest }: { rarest: Loaded<GameAchievement[]> }) {
-  const ready = rarest.kind === "ready" && rarest.value.length > 0 ? rarest.value : undefined;
-  return (
-    <CarouselSection
-      id="showcase"
-      className="showcase"
-      heading="Your rarest achievements"
-      label="rare achievements"
-      items={ready?.map((entry) => (
-        <li class="ach-card" key={`${entry.titleId}/${entry.achievement.id}`}>
-          <AchievementCard entry={entry} />
-        </li>
-      ))}
-    >
-      <div aria-live="polite" aria-busy={rarest.kind === "loading"}>
-        <p class="muted">
-          {rarest.kind === "loading"
-            ? "Finding your rarest achievements…"
-            : rarest.kind === "failed"
-              ? "Couldn't load your rarest achievements. Try Refresh."
-              : "No rarity data for your achievements yet."}
+          {cards.kind === "loading"
+            ? `Finding your ${what}…`
+            : cards.kind === "failed"
+              ? `Couldn't load your ${what}. Try Refresh.`
+              : none}
         </p>
       </div>
     </CarouselSection>
@@ -157,12 +165,7 @@ function HallOfFameSection({
   useEffect(() => {
     if (reveal.current) {
       const card = document.querySelector(`[data-card="${CSS.escape(reveal.current)}"]`);
-      const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      card?.scrollIntoView({
-        block: "nearest",
-        inline: "nearest",
-        behavior: reduceMotion ? "auto" : "smooth",
-      });
+      card?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: scrolling() });
       reveal.current = undefined;
     }
     if (refocus.current) {
@@ -362,13 +365,7 @@ function Picker({
               <ul class="picker-list">
                 {unlocked.value.map((a) => (
                   <li class="picker-row picker-achievement" key={a.id}>
-                    {a.iconUrl ? (
-                      <img src={a.iconUrl} alt="" loading="lazy" />
-                    ) : (
-                      <div class="icon-placeholder" aria-hidden="true">
-                        <Icon name="trophy" />
-                      </div>
-                    )}
+                    <AchievementIcon url={a.iconUrl} />
                     <span class="picker-row-text">
                       <strong>{a.name}</strong>
                       <span class="muted">
@@ -406,27 +403,18 @@ function Picker({
               onInput={(event) => setSearch(event.currentTarget.value)}
             />
             <ul class="picker-list">
-              {games.map((t) => {
-                const image = art(t.imageUrl, TILE_ART_WIDTH);
-                return (
-                  <li key={t.titleId}>
-                    <button type="button" class="picker-row" onClick={() => setGame(t)}>
-                      {image ? (
-                        <img src={image} alt="" loading="lazy" />
-                      ) : (
-                        <div class="icon-placeholder" aria-hidden="true">
-                          <Icon name="gamepad" />
-                        </div>
-                      )}
-                      <span class="picker-row-text">
-                        <strong>{t.name}</strong>
-                        <span class="muted">{formatNumber(t.currentAchievements)} unlocked</span>
-                      </span>
-                      <Icon name="chevron-right" />
-                    </button>
-                  </li>
-                );
-              })}
+              {games.map((t) => (
+                <li key={t.titleId}>
+                  <button type="button" class="picker-row" onClick={() => setGame(t)}>
+                    <AchievementIcon url={art(t.imageUrl, TILE_ART_WIDTH)} fallback="gamepad" />
+                    <span class="picker-row-text">
+                      <strong>{t.name}</strong>
+                      <span class="muted">{formatNumber(t.currentAchievements)} unlocked</span>
+                    </span>
+                    <Icon name="chevron-right" />
+                  </button>
+                </li>
+              ))}
             </ul>
             {games.length === 0 && <p class="muted">No games match.</p>}
           </>
@@ -451,33 +439,11 @@ export function ProfilePage({
   loadUnlocked: (title: Title) => Promise<Achievement[]>;
   hallOfFame: HallOfFameControls;
 }) {
-  const [recent, setRecent] = useState<Loaded<GameAchievement[]>>({ kind: "loading" });
-  const [rarest, setRarest] = useState<Loaded<GameAchievement[]>>({ kind: "loading" });
+  const recent = useLoaded(loadRecent, overview.titles);
+  const rarest = useLoaded(loadRarest, overview.titles);
   const [quickProgress, setQuickProgress] = useState<Loaded<Progress>>({ kind: "loading" });
   const [progress, setProgress] = useState<Loaded<Progress>>({ kind: "loading" });
   const [picking, setPicking] = useState(false);
-
-  useEffect(() => {
-    let current = true;
-    loadRecent(overview.titles).then(
-      (value) => current && setRecent({ kind: "ready", value }),
-      () => current && setRecent({ kind: "failed", message: "" }),
-    );
-    return () => {
-      current = false;
-    };
-  }, [overview.titles, loadRecent]);
-
-  useEffect(() => {
-    let current = true;
-    loadRarest(overview.titles).then(
-      (value) => current && setRarest({ kind: "ready", value }),
-      () => current && setRarest({ kind: "failed", message: "" }),
-    );
-    return () => {
-      current = false;
-    };
-  }, [overview.titles, loadRarest]);
 
   useEffect(() => {
     let current = true;
@@ -508,8 +474,23 @@ export function ProfilePage({
     <>
       <h1 class="visually-hidden">Your profile</h1>
       <Stats overview={overview} />
-      <RecentUnlocks recent={recent} />
-      <Showcase rarest={rarest} />
+      <CardRow
+        id="recent"
+        heading="Recent unlocks"
+        label="recent unlocks"
+        what="latest unlocks"
+        none="No unlocks with a date yet."
+        cards={recent}
+        when
+      />
+      <CardRow
+        id="showcase"
+        heading="Your rarest achievements"
+        label="rare achievements"
+        what="rarest achievements"
+        none="No rarity data for your achievements yet."
+        cards={rarest}
+      />
       <HallOfFameSection hallOfFame={hallOfFame} onAdd={() => setPicking(true)} />
       <ProgressSection quick={quickProgress} full={progress} gamesPlayed={overview.titles.length} />
       <Picker
