@@ -205,10 +205,29 @@ function rarestLeft(list: readonly Achievement[] | undefined): Achievement | und
 }
 
 /** One line on what a goal is and how far it's got, for the up next and finished lists. */
-function GoalLine({ progress, showSecrets }: { progress: GoalProgress; showSecrets: boolean }) {
+function GoalLine({
+  progress,
+  list,
+  showSecrets,
+}: {
+  progress: GoalProgress;
+  list?: readonly Achievement[] | undefined;
+  showSecrets: boolean;
+}) {
   if (progress.kind === "game") {
     const { title } = progress;
-    if (!title) return <span class="muted">Not played yet</span>;
+    if (!title) {
+      // Not played yet: what's in it, once Xbox has listed it.
+      if (!list?.length) return <span class="muted">Not played yet</span>;
+      const counts = countsOf(unplayedTitle(progress.goal), list);
+      return (
+        <span class="hunt-row-progress is-unplayed">
+          <Meter percent={0} label={`${progress.goal.name}: progress`} />
+          <span class="muted">0 / {formatNumber(counts.count ?? 0)} achievements</span>
+          <Gamerscore value={0} total={counts.total} className="gs muted" />
+        </span>
+      );
+    }
     if (progress.done) return <span class="muted">Every achievement unlocked</span>;
     return (
       <span class="hunt-row-progress">
@@ -357,12 +376,14 @@ function NowAchievement({
 
 function UpNext({
   upNext,
+  lists,
   goals,
   active,
   hunt,
   showSecrets,
 }: {
   upNext: readonly GoalProgress[];
+  lists: ReadonlyMap<string, readonly Achievement[]>;
   goals: readonly Goal[];
   active: readonly string[]; // keys of the goals still being hunted, current first
   hunt: HuntControls;
@@ -429,7 +450,11 @@ function UpNext({
                 <a class="hunt-row-name" href={hrefOf(progress)}>
                   {name}
                 </a>
-                <GoalLine progress={progress} showSecrets={showSecrets} />
+                <GoalLine
+                  progress={progress}
+                  list={lists.get(progress.goal.titleId)}
+                  showSecrets={showSecrets}
+                />
               </div>
               <details class="menu" data-menu>
                 <summary
@@ -1019,9 +1044,14 @@ export function HuntPage({
     const title = byId.get(g.titleId);
     if (g.kind === "achievement" && title) wanted.set(g.titleId, title);
   }
-  // A game you've not played yet isn't in your history, so it's asked for as it is.
-  if (firstGame)
-    wanted.set(firstGame.titleId, byId.get(firstGame.titleId) ?? unplayedTitle(firstGame));
+  if (firstGame) {
+    const title = byId.get(firstGame.titleId);
+    if (title) wanted.set(firstGame.titleId, title);
+  }
+  // Games you've not played yet aren't in your history: their lists say what's in them.
+  for (const g of goals) {
+    if (g.kind === "game" && !byId.has(g.titleId)) wanted.set(g.titleId, unplayedTitle(g));
+  }
   const lists = useAchievementLists(library, [...wanted.values()]);
   const progress = progressOf(goals, titles, lists);
   const active = progress.filter((p) => !p.done);
@@ -1078,6 +1108,7 @@ export function HuntPage({
           {upNext.length > 0 && (
             <UpNext
               upNext={upNext}
+              lists={lists}
               goals={goals}
               active={active.map((p) => p.key)}
               hunt={hunt}

@@ -306,5 +306,17 @@ test("adding a game you haven't played, found on the Microsoft Store", async ({ 
   // Kept, Store details and all.
   await page.reload();
   await expect(now.getByRole("heading", { name: "Moss Garden" })).toBeVisible();
+
+  // Up next, it still shows what's in it.
+  await page.getByRole("button", { name: "Add to hunt" }).click();
+  await picker.getByRole("searchbox", { name: "Search for a game" }).fill("halo");
+  await picker.getByRole("button", { name: "Add Halo Infinite to your hunt" }).click();
+  await picker.getByRole("button", { name: "Close" }).click();
+  const upNext = page.getByRole("region", { name: "Up next" });
+  await upNext.getByLabel("More options for Halo Infinite").click();
+  await upNext.getByRole("button", { name: "Hunt this now" }).click();
+  const moss = upNext.getByRole("listitem").filter({ hasText: "Moss Garden" });
+  await expect(moss).toContainText("0 / 4 achievements");
+  await expect(moss.locator(".gs")).toContainText("0 / 200");
   expect(errors).toEqual([]);
 });

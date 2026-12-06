@@ -96,33 +96,67 @@ export function storeGames(body: unknown): StoreGame[] {
   return games;
 }
 
-/** A Store game's Xbox title ID, and whether it has achievements. */
+/**
+ * A Store game's Xbox title ID, and whether it has achievements. Editions ("Deluxe Edition")
+ * are bundles with no title ID of their own, so the game at the heart of one is asked for.
+ */
 export async function storeTitle(
   productId: string,
   fetcher: typeof fetch = connected,
 ): Promise<StoreTitle> {
+  const product = await storeProduct(productId, fetcher);
+  if (!product.titleId && product.bundled) {
+    return withoutBundle(await storeProduct(product.bundled, fetcher));
+  }
+  return withoutBundle(product);
+}
+
+const withoutBundle = ({ titleId, hasAchievements }: StoreProduct): StoreTitle => ({
+  titleId,
+  hasAchievements,
+});
+
+async function storeProduct(productId: string, fetcher: typeof fetch): Promise<StoreProduct> {
   const params = new URLSearchParams({ bigIds: productId, market: "GB", languages: "en-GB" });
   const response = await fetcher(`${STORE_PRODUCTS_URL}?${params}`);
   if (!response.ok) throw new StoreError(response.status);
-  return titleOf(await response.json());
+  return productOf(await response.json());
 }
 
 interface RawProduct {
   ProductType?: unknown;
   AlternateIds?: { IdType?: unknown; Value?: unknown }[];
   Properties?: { Attributes?: { Name?: unknown }[] | null };
+  DisplaySkuAvailabilities?: {
+    Sku?: { Properties?: { BundledSkus?: { BigId?: unknown; IsPrimary?: unknown }[] | null } };
+  }[];
 }
 
-export function titleOf(body: unknown): StoreTitle {
+/** What a catalogue entry says, including the main game in it, if it's a bundle. */
+export interface StoreProduct extends StoreTitle {
+  bundled: string | undefined;
+}
+
+export function productOf(body: unknown): StoreProduct {
   const product = (body as { Products?: RawProduct[] } | null)?.Products?.[0];
   const id = product?.AlternateIds?.find((alt) => alt?.IdType === "XboxTitleId")?.Value;
   const titleId = typeof id === "string" && /^\d{1,12}$/.test(id) ? id : undefined;
   const attributes = product?.Properties?.Attributes ?? [];
+  const skus = product?.DisplaySkuAvailabilities?.[0]?.Sku?.Properties?.BundledSkus ?? [];
+  const primary = skus.find((sku) => sku?.IsPrimary === true)?.BigId;
+  const isGame = product?.ProductType === "Game";
   return {
-    titleId: product?.ProductType === "Game" ? titleId : undefined,
-    hasAchievements: attributes.some((a) => a?.Name === "XblAchievements"),
+    titleId: isGame ? titleId : undefined,
+    // Newer games say XblAchievements; older ones (Far Cry 4, say) only say XboxLive.
+    hasAchievements: attributes.some(
+      (a) => a?.Name === "XblAchievements" || a?.Name === "XboxLive",
+    ),
+    bundled: isGame && isProductId(primary) && primary !== productIdOf(body) ? primary : undefined,
   };
 }
+
+const productIdOf = (body: unknown) =>
+  (body as { Products?: { ProductId?: unknown }[] } | null)?.Products?.[0]?.ProductId;
 
 /** The game's page on the Xbox website, where you can see it or buy it. */
 export const storePage = (productId: string) =>

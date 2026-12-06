@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import { cleanGoals, storeGameGoal, unplayedTitle } from "../src/hunt";
 import {
+  productOf,
   StoreError,
   sameName,
   searchStore,
   storeGames,
   storePage,
   storeTitle,
-  titleOf,
 } from "../src/storeGames";
 
 const card = (ProductId: string, Title: string, extra: object = {}) => ({
@@ -78,17 +78,22 @@ it("reads a game's Xbox title ID and whether it has achievements", async () => {
       },
     ],
   });
-  expect(titleOf(product("Game", ["XboxLive", "XblAchievements"]))).toEqual({
+  expect(productOf(product("Game", ["XboxLive", "XblAchievements"]))).toEqual({
     titleId: "1234567890",
     hasAchievements: true,
+    bundled: undefined,
   });
-  expect(titleOf(product("Game", null))).toEqual({
+  // Older games only say they have Xbox Live, which comes with achievements.
+  expect(productOf(product("Game", ["XboxLive"])).hasAchievements).toBe(true);
+  expect(productOf(product("Game", ["SinglePlayer"])).hasAchievements).toBe(false);
+  expect(productOf(product("Game", null))).toEqual({
     titleId: "1234567890",
     hasAchievements: false,
+    bundled: undefined,
   });
-  expect(titleOf(product("Durable", ["XblAchievements"])).titleId).toBeUndefined(); // an add-on
-  expect(titleOf(product("Game", [], "12ab")).titleId).toBeUndefined();
-  expect(titleOf({})).toEqual({ titleId: undefined, hasAchievements: false });
+  expect(productOf(product("Durable", ["XblAchievements"])).titleId).toBeUndefined(); // an add-on
+  expect(productOf(product("Game", [], "12ab")).titleId).toBeUndefined();
+  expect(productOf({})).toEqual({ titleId: undefined, hasAchievements: false, bundled: undefined });
 
   const fetcher = (async (url: string) => {
     expect(url).toBe(
@@ -125,4 +130,51 @@ it("makes a goal of a game you've not played, and keeps its Store ID", () => {
     currentGamerscore: 0,
     totalGamerscore: 0,
   });
+});
+
+it("finds the game inside an edition, which has no title ID of its own", async () => {
+  const edition = {
+    Products: [
+      {
+        ProductId: "9AAAAAAAAAA7",
+        ProductType: "Game",
+        AlternateIds: [],
+        Properties: { Attributes: [] },
+        DisplaySkuAvailabilities: [
+          {
+            Sku: {
+              Properties: {
+                BundledSkus: [
+                  { BigId: "9AAAAAAAAAA8", IsPrimary: false }, // a soundtrack, say
+                  { BigId: "9AAAAAAAAAA1", IsPrimary: true },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    ],
+  };
+  const game = {
+    Products: [
+      {
+        ProductId: "9AAAAAAAAAA1",
+        ProductType: "Game",
+        AlternateIds: [{ IdType: "XboxTitleId", Value: "1234567890" }],
+        Properties: { Attributes: [{ Name: "XblAchievements" }] },
+      },
+    ],
+  };
+  expect(productOf(edition).bundled).toBe("9AAAAAAAAAA1");
+  const asked: string[] = [];
+  const fetcher = (async (url: string) => {
+    const id = new URL(url).searchParams.get("bigIds") ?? "";
+    asked.push(id);
+    return Response.json(id === "9AAAAAAAAAA7" ? edition : game);
+  }) as typeof fetch;
+  expect(await storeTitle("9AAAAAAAAAA7", fetcher)).toEqual({
+    titleId: "1234567890",
+    hasAchievements: true,
+  });
+  expect(asked).toEqual(["9AAAAAAAAAA7", "9AAAAAAAAAA1"]);
 });
