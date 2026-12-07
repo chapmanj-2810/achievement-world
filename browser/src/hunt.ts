@@ -10,6 +10,8 @@ import { type Achievement, cleanAchievement } from "./xbox/achievements";
 import { isCompleted, type Title } from "./xbox/titles";
 
 export const HUNT_KEY = "hunt:";
+/** A new order, noted the moment you make it, like the hall of fame's (see noteHuntOrder). */
+export const HUNT_ORDER_KEY = "hunt-order:";
 export const HUNT_SIZE = 100; // a generous cap: nobody hunts 100 things at once
 
 /**
@@ -158,18 +160,74 @@ export function cleanGoals(value: unknown): Goal[] {
 
 // --- Keeping them ----------------------------------------------------------------------
 
+type Notes = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const browserNotes = (): Notes | undefined =>
+  typeof localStorage === "undefined" ? undefined : localStorage;
+const orderOf = (goals: readonly Goal[]) => JSON.stringify(goals.map(goalKey));
+
+/**
+ * Notes a new order at once, before it's saved. IndexedDB saves can take a while, and a
+ * reload straight after (pulling down to refresh on a phone, say) cuts them off; this
+ * browser storage is written at once, so the next look still finds the order.
+ */
+export function noteHuntOrder(
+  xuid: string,
+  goals: readonly Goal[],
+  notes: Notes | undefined = browserNotes(),
+): void {
+  try {
+    notes?.setItem(`${HUNT_ORDER_KEY}${xuid}`, orderOf(goals));
+  } catch {
+    // Storage full or switched off: the order is still being saved the usual way.
+  }
+}
+
 export class Hunt {
   constructor(
     private readonly store: Store,
     private readonly xuid: string,
+    private readonly notes: Notes | undefined = browserNotes(),
   ) {}
 
   private get key() {
     return `${HUNT_KEY}${this.xuid}`;
   }
 
+  private get noteKey() {
+    return `${HUNT_ORDER_KEY}${this.xuid}`;
+  }
+
   async goals(): Promise<Goal[]> {
-    return cleanGoals(await this.store.get<unknown>(this.key));
+    return this.inNotedOrder(cleanGoals(await this.store.get<unknown>(this.key)));
+  }
+
+  /** If a noted order didn't get saved (see noteHuntOrder), puts the goals in it and saves. */
+  private async inNotedOrder(goals: Goal[]): Promise<Goal[]> {
+    let noted: unknown;
+    try {
+      noted = JSON.parse(this.notes?.getItem(this.noteKey) ?? "null");
+    } catch {
+      noted = null;
+    }
+    if (!Array.isArray(noted)) return goals;
+    const place = new Map(noted.map((key, i) => [key, i]));
+    const rank = (g: Goal) => place.get(goalKey(g)) ?? noted.length; // new: at the end
+    const ordered = goals
+      .map((goal, i) => ({ goal, i }))
+      .sort((a, b) => rank(a.goal) - rank(b.goal) || a.i - b.i)
+      .map(({ goal }) => goal);
+    if (orderOf(ordered) !== orderOf(goals)) await this.store.set(this.key, ordered);
+    this.forgetNote(ordered);
+    return ordered;
+  }
+
+  /** Once an order is saved, its note isn't needed (unless a newer one has been noted since). */
+  private forgetNote(saved: readonly Goal[]) {
+    try {
+      if (this.notes?.getItem(this.noteKey) === orderOf(saved)) this.notes.removeItem(this.noteKey);
+    } catch {
+      // Nothing to forget.
+    }
   }
 
   /** Adds a goal at the end. Adding one that's already in changes nothing. */
@@ -193,6 +251,7 @@ export class Hunt {
     const goals = await this.goals();
     const updated = moved(goals, key, to);
     if (updated !== goals) await this.store.set(this.key, updated);
+    this.forgetNote(updated);
     return updated;
   }
 
