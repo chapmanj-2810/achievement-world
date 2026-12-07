@@ -4,6 +4,7 @@ import { XBOX_KEY, XboxSession } from "../src/auth/xbox";
 import { OfflineError } from "../src/errors";
 import {
   FRESH_FOR_MS,
+  keepingUnchanged,
   Library,
   OFFLINE_MESSAGE,
   OVERVIEW_KEY,
@@ -12,6 +13,7 @@ import {
 } from "../src/session";
 import { MemoryStore } from "../src/storage";
 import { gamerpic, relayUrl } from "../src/xbox/api";
+import type { Title } from "../src/xbox/titles";
 import {
   fakeFetch,
   fakeSessionStorage,
@@ -228,4 +230,71 @@ it("gamerpics fill the frame and are sized", () => {
   expect(
     gamerpic("https://images-eds-ssl.xboxlive.com/image?url=a&mode=Padding&background=0xababab"),
   ).toBe("https://images-eds-ssl.xboxlive.com/image?url=a&w=128&h=128");
+});
+
+describe("keepingUnchanged", () => {
+  const title = (overrides: Partial<Title> = {}): Title => ({
+    titleId: "1",
+    name: "Halo",
+    generation: "modern",
+    currentAchievements: 10,
+    totalAchievements: 50,
+    currentGamerscore: 100,
+    totalGamerscore: 1000,
+    progressPercentage: 10,
+    lastPlayed: "2026-12-01T10:00:00Z",
+    imageUrl: "https://example.com/halo.png",
+    isMythic: false,
+    devices: ["XboxSeries"],
+    ...overrides,
+  });
+  const overview = (titles: Title[], xuid = "1", fetchedAt = NOW): Overview => ({
+    xuid,
+    profile: { gamertag: "Player", gamerpicUrl: undefined, gamerscore: 100 },
+    titles,
+    fetchedAt,
+  });
+  const showing = (titles: Title[]) => ({ kind: "signed-in" as const, overview: overview(titles) });
+
+  it("keeps the games list showing when Xbox sends the same one back", () => {
+    const before = [title(), title({ titleId: "2", name: "Forza" })];
+    const after = [title(), title({ titleId: "2", name: "Forza" })];
+    const next = keepingUnchanged(showing(before), overview(after, "1", NOW + 1));
+    expect(next.titles).toBe(before);
+    expect(next.fetchedAt).toBe(NOW + 1); // the rest is the new copy
+  });
+
+  it("counts details in a different order as the same", () => {
+    const { devices, ...rest } = title();
+    const reordered = { devices, ...rest } as Title;
+    const before = [title()];
+    expect(keepingUnchanged(showing(before), overview([reordered])).titles).toBe(before);
+  });
+
+  it.each<[string, Partial<Title>]>([
+    ["an unlock", { currentAchievements: 11, currentGamerscore: 110 }],
+    ["new achievements added to a game", { totalAchievements: 60 }],
+    ["playing a game again", { lastPlayed: "2026-12-07T10:00:00Z" }],
+    ["a new picture", { imageUrl: "https://example.com/new.png" }],
+    ["playing on another device", { devices: ["XboxSeries", "PC"] }],
+    ["a mythic", { isMythic: true }],
+  ])("uses the new list after %s", (_, change) => {
+    const after = [title(change)];
+    expect(keepingUnchanged(showing([title()]), overview(after)).titles).toBe(after);
+  });
+
+  it("uses the new list when a game is added, removed or moves", () => {
+    const one = [title()];
+    const two = [title(), title({ titleId: "2" })];
+    const swapped = [title({ titleId: "2" }), title()];
+    expect(keepingUnchanged(showing(one), overview(two)).titles).toBe(two);
+    expect(keepingUnchanged(showing(two), overview(one)).titles).toBe(one);
+    expect(keepingUnchanged(showing(two), overview(swapped)).titles).toBe(swapped);
+  });
+
+  it("never keeps another account's list, or keeps anything when not signed in", () => {
+    const after = [title()];
+    expect(keepingUnchanged(showing([title()]), overview(after, "2")).titles).toBe(after);
+    expect(keepingUnchanged({ kind: "loading" }, overview(after)).titles).toBe(after);
+  });
 });
