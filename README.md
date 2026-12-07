@@ -42,7 +42,7 @@ reads backups made by the old Python app.
 Your games are kept on the device, so the app opens instantly; a copy over five minutes old
 is shown while a new one loads, and **Refresh** fetches one straight away. Each game's
 achievements are kept until its progress changes (or for a day), and its description and
-banner for a day.
+banner for a month.
 
 **On a phone**, add it to the home screen (iPhone: Safari → Share → Add to Home Screen;
 Android: Chrome → Install app). It then opens full screen with its own icon, and Safari
