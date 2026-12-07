@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   type AchievementGoal,
   achievementGoal,
+  checkpointsOf,
   cleanGoals,
   type Goal,
   gameGoal,
@@ -194,4 +195,14 @@ it("finds a Store game you've played under another version's title ID, by its na
   // Games added from your history are only ever matched by their own title ID.
   const yours = { ...gameGoal(title("501", "Far Cry 4", 0), NOW) };
   expect(progressOf([yours], [played], new Map())[0]?.title).toBeUndefined();
+});
+
+it("counts the checkpoints passed in a game, and how far off the next one is", () => {
+  expect(checkpointsOf(0, 1000)).toEqual({ passed: 0, next: { percent: 25, gamerscore: 250 } });
+  expect(checkpointsOf(250, 1000)).toEqual({ passed: 1, next: { percent: 50, gamerscore: 250 } });
+  expect(checkpointsOf(510, 1000)).toEqual({ passed: 2, next: { percent: 75, gamerscore: 240 } });
+  expect(checkpointsOf(750, 1000)).toEqual({ passed: 3, next: undefined });
+  // Uneven totals: a checkpoint is passed only once you're at or over it.
+  expect(checkpointsOf(16, 65).next).toEqual({ percent: 25, gamerscore: 1 });
+  expect(checkpointsOf(0, 0)).toEqual({ passed: 0, next: undefined });
 });

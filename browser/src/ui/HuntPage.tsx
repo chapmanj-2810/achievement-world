@@ -1,11 +1,13 @@
 /**
- * The hunt page: what you're going for next. The first goal still to finish is the one
- * you're hunting now; the rest are up next, in your order; finished ones collect below.
+ * The hunt page: what you're going for next, as a journey. The first goal still to finish is
+ * the stop you're on; the rest lie ahead, in your order; finished ones are stamped behind you.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   achievementGoal,
   achievementGoalKey,
+  CHECKPOINTS,
+  checkpointsOf,
   type GameGoal,
   type Goal,
   type GoalProgress,
@@ -249,9 +251,50 @@ function GoalLine({
   );
 }
 
-// --- Now hunting ----------------------------------------------------------------------
+// --- Checkpoints ------------------------------------------------------------------------
 
-function NowHunting({
+/**
+ * A game's trail: its progress bar, with flags at 25, 50 and 75% of its gamerscore, and a
+ * line on how far off the next one is.
+ */
+function Trail({ counts }: { counts: Counts }) {
+  const percent = counts.total ? (100 * counts.earned) / counts.total : 0;
+  const { passed, next } = checkpointsOf(counts.earned, counts.total);
+  return (
+    <div class="trail">
+      <div class="trail-track">
+        <Meter percent={percent} label="Progress" />
+        {CHECKPOINTS.map((at, i) => (
+          <span
+            key={at}
+            class={`trail-flag${i < passed ? " is-passed" : ""}`}
+            style={{ left: `${at}%` }}
+            aria-hidden="true"
+          >
+            <span class="trail-flag-label">{at}%</span>
+          </span>
+        ))}
+      </div>
+      {counts.total > 0 && (
+        <p class="trail-note">
+          {next ? (
+            <>
+              {passed > 0 && `${passed} of ${CHECKPOINTS.length} checkpoints passed. `}
+              Next checkpoint: <strong>{next.percent}%</strong>, {formatNumber(next.gamerscore)}{" "}
+              gamerscore away.
+            </>
+          ) : (
+            `All ${CHECKPOINTS.length} checkpoints passed. On to the finish!`
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// --- The stop you're on ------------------------------------------------------------------
+
+function HereStop({
   progress,
   list,
   hunt,
@@ -265,11 +308,9 @@ function NowHunting({
   const name = shownName(progress, showSecrets);
   const href = hrefOf(progress);
   return (
-    <section class="hunt-now" aria-labelledby="hunt-now-heading">
-      <h2 id="hunt-now-heading" class="hunt-heading">
-        <Icon name="target" className="heading-icon" />
-        Now hunting
-      </h2>
+    <li class="stop is-here" aria-current="step">
+      <StopMarker kind="here" />
+      <h2 class="stop-label">You are here</h2>
       <div class={`hunt-now-card${progress.kind === "achievement" ? " is-achievement" : ""}`}>
         <div class="hunt-now-art">
           <GoalPicture progress={progress} width={TILE_ART_WIDTH} />
@@ -293,7 +334,7 @@ function NowHunting({
           </div>
         </details>
       </div>
-    </section>
+    </li>
   );
 }
 
@@ -329,7 +370,7 @@ function NowGame({
   return (
     <>
       {notPlayed}
-      <Meter percent={counts.total ? (100 * counts.earned) / counts.total : 0} label="Progress" />
+      <Trail counts={counts} />
       <GameFigures counts={counts} />
       <p class="hunt-left">{leftIn(counts)}</p>
       {rarest?.unlockedByPercent !== undefined && (
@@ -373,38 +414,71 @@ function NowAchievement({
   );
 }
 
-// --- Up next ---------------------------------------------------------------------------
+// --- The path ----------------------------------------------------------------------------
 
-function UpNext({
-  upNext,
+/** The dot on the path beside a stop: a stamp behind you, a pin where you are, a number ahead. */
+function StopMarker({ kind, number }: { kind: "behind" | "here" | "ahead"; number?: number }) {
+  return (
+    <span class={`stop-marker is-${kind}`} aria-hidden="true">
+      {kind === "behind" ? (
+        <Icon name="check" />
+      ) : kind === "here" ? (
+        <Icon name="target" />
+      ) : (
+        number
+      )}
+    </span>
+  );
+}
+
+const BEHIND_SHOWN = 3; // finished goals shown before you ask for the rest
+
+/**
+ * Your hunt as a journey: the goals you've finished behind you, stamped, then the one you're
+ * on, then the rest ahead, in your order. Underneath, it's one ordered list, so screen readers
+ * and keyboards go along it in order; the one you're on is marked as the current step.
+ */
+function Journey({
+  progress,
   lists,
   goals,
-  active,
   hunt,
   showSecrets,
+  onAdd,
 }: {
-  upNext: readonly GoalProgress[];
+  progress: readonly GoalProgress[];
   lists: ReadonlyMap<string, readonly Achievement[]>;
   goals: readonly Goal[];
-  active: readonly string[]; // keys of the goals still being hunted, current first
   hunt: HuntControls;
   showSecrets: boolean;
+  onAdd: () => void;
 }) {
+  const active = progress.filter((p) => !p.done);
+  const finished = progress.filter((p) => p.done);
+  const [current, ...upNext] = active;
+  const [allBehind, setAllBehind] = useState(false);
+  const behind = allBehind ? finished : finished.slice(-BEHIND_SHOWN);
+  const earlier = finished.length - Math.min(finished.length, BEHIND_SHOWN);
+
   const [said, say] = useState("");
   const refocus = useRef<string | undefined>(undefined);
   const reveal = useRef<string | undefined>(undefined);
-  // Places here are 1 on in the active list: the current goal is place 0.
+  // Places here are 1 on in the active list: the one you're on is place 0.
   const move = (from: number, to: number) => {
-    const progress = upNext[from];
-    if (!progress || to < -1 || to >= upNext.length || to === from) return;
-    const place = placeAmong(goals, active, to + 1);
+    const goal = upNext[from];
+    if (!goal || to < -1 || to >= upNext.length || to === from) return;
+    const place = placeAmong(
+      goals,
+      active.map((p) => p.key),
+      to + 1,
+    );
     if (place === undefined) return;
-    void hunt.move(progress.key, place);
-    const name = shownName(progress, showSecrets);
+    void hunt.move(goal.key, place);
+    const name = shownName(goal, showSecrets);
     say(
       to === -1
         ? `Now hunting ${name}.`
-        : `${name} moved to place ${to + 1} of ${upNext.length} in up next.`,
+        : `${name} moved to stop ${to + 1} of ${upNext.length} ahead.`,
     );
   };
   const reorder = useDragReorder(upNext.length, move, "y");
@@ -426,36 +500,62 @@ function UpNext({
       refocus.current = undefined;
     }
   }, [order]);
+
   return (
-    <section
-      class="hunt-section"
-      aria-labelledby="hunt-next-heading"
-      aria-busy={hunt.saving || undefined}
-    >
-      <h2 id="hunt-next-heading" class="hunt-heading">
-        Up next
-      </h2>
-      <ol class="hunt-list">
-        {upNext.map((progress, i) => {
-          const name = shownName(progress, showSecrets);
+    <section class="journey-section" aria-label="Your hunt" aria-busy={hunt.saving || undefined}>
+      {earlier > 0 && (
+        <button
+          type="button"
+          class="button-quiet journey-earlier"
+          aria-expanded={allBehind}
+          onClick={() => setAllBehind(!allBehind)}
+        >
+          <span>
+            <Icon name={allBehind ? "chevron-down" : "chevron-up"} />
+            {allBehind
+              ? "Hide earlier finished goals"
+              : `Show ${earlier} earlier finished ${earlier === 1 ? "goal" : "goals"}`}
+          </span>
+        </button>
+      )}
+      <ol class="journey">
+        {behind.map((p) => (
+          <BehindStop key={p.key} progress={p} hunt={hunt} showSecrets={showSecrets} />
+        ))}
+        {current ? (
+          <HereStop
+            progress={current}
+            list={lists.get(current.goal.titleId)}
+            hunt={hunt}
+            showSecrets={showSecrets}
+          />
+        ) : (
+          <li class="stop is-here is-all-done" aria-current="step">
+            <StopMarker kind="here" />
+            <h2 class="stop-label">You are here</h2>
+            <p class="hunt-all-done">
+              <Completed /> You've finished everything on your hunt. What's next?
+            </p>
+          </li>
+        )}
+        {upNext.map((p, i) => {
+          const name = shownName(p, showSecrets);
           const { transform, dragging, shifting } = reorder.shift(i);
           return (
             <li
-              class={`hunt-row${dragging ? " is-dragging" : ""}${shifting ? " is-shifting" : ""}`}
-              key={progress.key}
-              data-goal={progress.key}
+              class={`stop is-ahead hunt-row${dragging ? " is-dragging" : ""}${shifting ? " is-shifting" : ""}`}
+              key={p.key}
+              data-goal={p.key}
               style={transform ? { transform } : undefined}
             >
-              <GoalPicture progress={progress} width={TILE_ART_WIDTH} />
+              <StopMarker kind="ahead" number={i + 2} />
+              <GoalPicture progress={p} width={TILE_ART_WIDTH} />
               <div class="hunt-row-text">
-                <a class="hunt-row-name" href={hrefOf(progress)}>
+                {i === 0 && <span class="stop-next">Next stop</span>}
+                <a class="hunt-row-name" href={hrefOf(p)}>
                   {name}
                 </a>
-                <GoalLine
-                  progress={progress}
-                  list={lists.get(progress.goal.titleId)}
-                  showSecrets={showSecrets}
-                />
+                <GoalLine progress={p} list={lists.get(p.goal.titleId)} showSecrets={showSecrets} />
               </div>
               <details class="menu" data-menu>
                 <summary
@@ -487,7 +587,7 @@ function UpNext({
                         label="Move up"
                         disabled={i === 0}
                         onClick={() => {
-                          reveal.current = progress.key;
+                          reveal.current = p.key;
                           move(i, i - 1);
                         }}
                       />
@@ -496,20 +596,20 @@ function UpNext({
                         label="Move down"
                         disabled={i === upNext.length - 1}
                         onClick={() => {
-                          reveal.current = progress.key;
+                          reveal.current = p.key;
                           move(i, i + 1);
                         }}
                       />
                     </MenuRow>
                   )}
-                  <HuntButton hunting onToggle={() => hunt.remove(progress.key)} />
+                  <HuntButton hunting onToggle={() => hunt.remove(p.key)} />
                 </div>
               </details>
               {upNext.length > 1 && (
                 <button
                   type="button"
                   class="drag-handle hunt-handle"
-                  data-control={`${progress.key}/handle`}
+                  data-control={`${p.key}/handle`}
                   aria-label={`Reorder ${name}`}
                   aria-describedby="hunt-reorder-hint"
                   title="Drag to reorder"
@@ -518,7 +618,7 @@ function UpNext({
                     const to = { ArrowUp: i - 1, ArrowDown: i + 1 }[event.key];
                     if (to === undefined || to < 0 || to >= upNext.length) return;
                     event.preventDefault();
-                    refocus.current = `${progress.key}/handle`;
+                    refocus.current = `${p.key}/handle`;
                     move(i, to);
                   }}
                 >
@@ -529,6 +629,17 @@ function UpNext({
           );
         })}
       </ol>
+      <div class="journey-end">
+        <span class="stop-marker is-end" aria-hidden="true">
+          <Icon name="trophy" />
+        </span>
+        <button type="button" class="button-quiet hunt-add" onClick={onAdd}>
+          <span>
+            <Icon name="plus" />
+            Add another goal
+          </span>
+        </button>
+      </div>
       <p id="hunt-reorder-hint" class="visually-hidden">
         Drag, or press the up and down arrow keys, to change the order.
       </p>
@@ -539,55 +650,37 @@ function UpNext({
   );
 }
 
-// --- Finished ------------------------------------------------------------------------
-
-function Finished({
-  finished,
+/** A goal you've finished: stamped on the path behind you. */
+function BehindStop({
+  progress,
   hunt,
   showSecrets,
 }: {
-  finished: readonly GoalProgress[];
+  progress: GoalProgress;
   hunt: HuntControls;
   showSecrets: boolean;
 }) {
+  const name = shownName(progress, showSecrets);
   return (
-    <section class="hunt-section" aria-labelledby="hunt-finished-heading">
-      <h2 id="hunt-finished-heading" class="hunt-heading">
-        <Icon name="check" className="heading-icon" />
-        Finished
-      </h2>
-      <ul class="hunt-list">
-        {finished.map((progress) => {
-          const name = shownName(progress, showSecrets);
-          return (
-            <li class="hunt-row is-finished" key={progress.key}>
-              <GoalPicture progress={progress} width={TILE_ART_WIDTH} />
-              <div class="hunt-row-text">
-                <a class="hunt-row-name" href={hrefOf(progress)}>
-                  {name}
-                </a>
-                <GoalLine progress={progress} showSecrets={showSecrets} />
-              </div>
-              <span class="hunt-done">
-                <Icon name="check" label="Finished" />
-              </span>
-              <details class="menu" data-menu>
-                <summary
-                  class="menu-button"
-                  aria-label={`More options for ${name}`}
-                  title="More options"
-                >
-                  <Icon name="more" />
-                </summary>
-                <div class="menu-items">
-                  <HuntButton hunting onToggle={() => hunt.remove(progress.key)} />
-                </div>
-              </details>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <li class="stop is-behind hunt-row is-finished">
+      <StopMarker kind="behind" />
+      <GoalPicture progress={progress} width={TILE_ART_WIDTH} />
+      <div class="hunt-row-text">
+        <span class="visually-hidden">Finished: </span>
+        <a class="hunt-row-name" href={hrefOf(progress)}>
+          {name}
+        </a>
+        <GoalLine progress={progress} showSecrets={showSecrets} />
+      </div>
+      <details class="menu" data-menu>
+        <summary class="menu-button" aria-label={`More options for ${name}`} title="More options">
+          <Icon name="more" />
+        </summary>
+        <div class="menu-items">
+          <HuntButton hunting onToggle={() => hunt.remove(progress.key)} />
+        </div>
+      </details>
+    </li>
   );
 }
 
@@ -1052,9 +1145,6 @@ export function HuntPage({
   }
   const lists = useAchievementLists(library, wanted);
   const progress = progressOf(goals, titles, lists);
-  const active = progress.filter((p) => !p.done);
-  const finished = progress.filter((p) => p.done);
-  const [current, ...upNext] = active;
 
   const addButton = (
     <button type="button" class="button-quiet hunt-add" onClick={() => setPicking(true)}>
@@ -1091,31 +1181,14 @@ export function HuntPage({
           <p class="muted hunt-intro">
             Progress comes straight from Xbox, so it moves on by itself as you unlock things.
           </p>
-          {current ? (
-            <NowHunting
-              progress={current}
-              list={lists.get(current.goal.titleId)}
-              hunt={hunt}
-              showSecrets={showSecrets}
-            />
-          ) : (
-            <p class="hunt-all-done">
-              <Completed /> You've finished everything on your hunt. What's next?
-            </p>
-          )}
-          {upNext.length > 0 && (
-            <UpNext
-              upNext={upNext}
-              lists={lists}
-              goals={goals}
-              active={active.map((p) => p.key)}
-              hunt={hunt}
-              showSecrets={showSecrets}
-            />
-          )}
-          {finished.length > 0 && (
-            <Finished finished={finished} hunt={hunt} showSecrets={showSecrets} />
-          )}
+          <Journey
+            progress={progress}
+            lists={lists}
+            goals={goals}
+            hunt={hunt}
+            showSecrets={showSecrets}
+            onAdd={() => setPicking(true)}
+          />
         </>
       )}
       <AddToHunt

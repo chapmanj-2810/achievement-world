@@ -1,5 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, fakeMicrosoftAndXbox, MODERN_ACHIEVEMENTS, restoreHunt } from "./fakes";
+import {
+  collectErrors,
+  fakeMicrosoftAndXbox,
+  HUNT_BACKUP,
+  MODERN_ACHIEVEMENTS,
+  restoreHunt,
+} from "./fakes";
 
 async function signIn(page: Page) {
   await fakeMicrosoftAndXbox(page);
@@ -38,7 +44,7 @@ test("an empty hunt says how to start, and a game added from it becomes the one 
   );
   await picker.getByRole("button", { name: "Close" }).click();
 
-  const now = page.getByRole("region", { name: "Now hunting" });
+  const now = page.locator('[aria-current="step"]');
   await expect(now.getByRole("heading", { name: "Halo Infinite" })).toBeVisible();
   await expect(now).toContainText("2 / 4 achievements");
   await expect(now).toContainText("2 achievements and 100 gamerscore to go");
@@ -76,14 +82,12 @@ test("adding games and achievements from their pages", async ({ page }) => {
 
   await openHunt(page);
   await expect(
-    page
-      .getByRole("region", { name: "Now hunting" })
-      .getByRole("heading", { name: "Halo Infinite" }),
+    page.locator('[aria-current="step"]').getByRole("heading", { name: "Halo Infinite" }),
   ).toBeVisible();
-  const upNext = page.getByRole("region", { name: "Up next" });
-  await expect(upNext.getByRole("listitem")).toHaveCount(1);
-  await expect(upNext.getByRole("listitem")).toContainText("Collector");
-  await expect(upNext.getByRole("listitem")).toContainText("Halo Infinite · 5.0% of gamers");
+  const upNext = page.locator(".journey");
+  await expect(upNext.locator(".stop.is-ahead")).toHaveCount(1);
+  await expect(upNext.locator(".stop.is-ahead")).toContainText("Collector");
+  await expect(upNext.locator(".stop.is-ahead")).toContainText("Halo Infinite · 5.0% of gamers");
   expect(errors).toEqual([]);
 });
 
@@ -94,19 +98,24 @@ test("finished goals collect below, and the rest can be put in order", async ({ 
   await openHunt(page);
 
   // Gears of War is complete and First Steps is unlocked: both finished, from Xbox's data.
-  const finished = page.getByRole("region", { name: "Finished" });
-  await expect(finished.getByRole("listitem")).toHaveText([/Gears of War/, /First Steps/]);
-  const now = page.getByRole("region", { name: "Now hunting" });
+  const finished = page.locator(".journey");
+  await expect(finished.locator(".stop.is-behind")).toHaveText([/Gears of War/, /First Steps/]);
+  const now = page.locator('[aria-current="step"]');
   await expect(now.getByRole("heading", { name: "Halo Infinite" })).toBeVisible();
-  const upNext = page.getByRole("region", { name: "Up next" });
-  await expect(upNext.locator(".hunt-row-name")).toHaveText(["Champion"]);
+  await expect(now.getByRole("heading", { name: "You are here" })).toBeVisible();
+  // Halo Infinite: 100 of its 200 gamerscore, so past the 25% and 50% checkpoints.
+  await expect(now.locator(".trail-note")).toHaveText(
+    "2 of 3 checkpoints passed. Next checkpoint: 75%, 50 gamerscore away.",
+  );
+  const upNext = page.locator(".journey");
+  await expect(upNext.locator(".stop.is-ahead .hunt-row-name")).toHaveText(["Champion"]);
 
   // Hunt Champion now: Halo Infinite moves to up next.
   await upNext.getByLabel("More options for Champion").click();
   await upNext.getByRole("button", { name: "Hunt this now" }).click();
   await expect(now.getByRole("heading", { name: "Champion" })).toBeVisible();
   await expect(now).toContainText("NASCAR 09");
-  await expect(upNext.locator(".hunt-row-name")).toHaveText(["Halo Infinite"]);
+  await expect(upNext.locator(".stop.is-ahead .hunt-row-name")).toHaveText(["Halo Infinite"]);
   await expect(page.locator("#hunt-reorder-hint ~ [aria-live]")).toHaveText(
     "Now hunting Champion.",
   );
@@ -115,21 +124,30 @@ test("finished goals collect below, and the rest can be put in order", async ({ 
   await page.getByRole("button", { name: "Add to hunt" }).click();
   await page.getByRole("button", { name: "Add NASCAR 09 to your hunt" }).click();
   await page.getByRole("button", { name: "Close" }).click();
-  await expect(upNext.locator(".hunt-row-name")).toHaveText(["Halo Infinite", "NASCAR 09"]);
+  await expect(upNext.locator(".stop.is-ahead .hunt-row-name")).toHaveText([
+    "Halo Infinite",
+    "NASCAR 09",
+  ]);
   await upNext.getByRole("button", { name: "Reorder NASCAR 09" }).focus();
   await page.keyboard.press("ArrowUp");
-  await expect(upNext.locator(".hunt-row-name")).toHaveText(["NASCAR 09", "Halo Infinite"]);
+  await expect(upNext.locator(".stop.is-ahead .hunt-row-name")).toHaveText([
+    "NASCAR 09",
+    "Halo Infinite",
+  ]);
   await expect(upNext.getByRole("button", { name: "Reorder NASCAR 09" })).toBeFocused();
   await expect(page.locator("#hunt-reorder-hint ~ [aria-live]")).toHaveText(
-    "NASCAR 09 moved to place 1 of 2 in up next.",
+    "NASCAR 09 moved to stop 1 of 2 ahead.",
   );
   await page.reload();
-  await expect(upNext.locator(".hunt-row-name")).toHaveText(["NASCAR 09", "Halo Infinite"]);
+  await expect(upNext.locator(".stop.is-ahead .hunt-row-name")).toHaveText([
+    "NASCAR 09",
+    "Halo Infinite",
+  ]);
 
   // Removing a finished one.
   await finished.getByLabel("More options for Gears of War").click();
   await finished.getByRole("button", { name: "Remove from hunt" }).click();
-  await expect(finished.getByRole("listitem")).toHaveText([/First Steps/]);
+  await expect(finished.locator(".stop.is-behind")).toHaveText([/First Steps/]);
   expect(errors).toEqual([]);
 });
 
@@ -140,10 +158,14 @@ test("dragging up next into a new order", async ({ page, isMobile }) => {
   await page.getByRole("button", { name: "Add to hunt" }).click();
   await page.getByRole("button", { name: "Add NASCAR 09 to your hunt" }).click();
   await page.getByRole("button", { name: "Close" }).click();
-  const upNext = page.getByRole("region", { name: "Up next" });
-  await expect(upNext.locator(".hunt-row-name")).toHaveText(["Champion", "NASCAR 09"]);
+  const upNext = page.locator(".journey");
+  await expect(upNext.locator(".stop.is-ahead .hunt-row-name")).toHaveText([
+    "Champion",
+    "NASCAR 09",
+  ]);
 
   const handle = upNext.getByRole("button", { name: "Reorder NASCAR 09" });
+  await handle.scrollIntoViewIfNeeded(); // the path's taller than the window
   const box = await handle.boundingBox();
   if (!box) throw new Error("No handle");
   const x = box.x + box.width / 2;
@@ -176,7 +198,10 @@ test("dragging up next into a new order", async ({ page, isMobile }) => {
     await page.mouse.move(x, y - 90, { steps: 5 });
     await page.mouse.up();
   }
-  await expect(upNext.locator(".hunt-row-name")).toHaveText(["NASCAR 09", "Champion"]);
+  await expect(upNext.locator(".stop.is-ahead .hunt-row-name")).toHaveText([
+    "NASCAR 09",
+    "Champion",
+  ]);
 });
 
 /** A made-up Microsoft Store: Moss Garden has achievements; Pocket Kettle has none. */
@@ -261,11 +286,9 @@ test("choosing single achievements from a game in the picker", async ({ page }) 
   await picker.getByRole("button", { name: "Close" }).click();
 
   await expect(
-    page
-      .getByRole("region", { name: "Now hunting" })
-      .getByRole("heading", { name: "Secret achievement" }),
+    page.locator('[aria-current="step"]').getByRole("heading", { name: "Secret achievement" }),
   ).toBeVisible();
-  await expect(page.getByRole("region", { name: "Up next" }).locator(".hunt-row-name")).toHaveText([
+  await expect(page.locator(".journey").locator(".stop.is-ahead .hunt-row-name")).toHaveText([
     "Collector",
     "Halo Infinite",
   ]);
@@ -293,7 +316,7 @@ test("adding a game you haven't played, found on the Microsoft Store", async ({ 
   );
   await picker.getByRole("button", { name: "Close" }).click();
 
-  const now = page.getByRole("region", { name: "Now hunting" });
+  const now = page.locator('[aria-current="step"]');
   await expect(now.getByRole("heading", { name: "Moss Garden" })).toBeVisible();
   await expect(now).toContainText("You haven't played this yet.");
   // Xbox lists what's in it, so there's a target before you start.
@@ -312,11 +335,50 @@ test("adding a game you haven't played, found on the Microsoft Store", async ({ 
   await picker.getByRole("searchbox", { name: "Search for a game" }).fill("halo");
   await picker.getByRole("button", { name: "Add Halo Infinite to your hunt" }).click();
   await picker.getByRole("button", { name: "Close" }).click();
-  const upNext = page.getByRole("region", { name: "Up next" });
+  const upNext = page.locator(".journey");
   await upNext.getByLabel("More options for Halo Infinite").click();
   await upNext.getByRole("button", { name: "Hunt this now" }).click();
   const moss = upNext.getByRole("listitem").filter({ hasText: "Moss Garden" });
   await expect(moss).toContainText("0 / 4 achievements");
   await expect(moss.locator(".gs")).toContainText("0 / 200");
   expect(errors).toEqual([]);
+});
+
+test("a long way behind you: only the last few finished goals show, until you ask", async ({
+  page,
+}) => {
+  await signIn(page);
+  // Two more finished goals than the usual example: Legendary and Rookie are unlocked too.
+  const backup = JSON.parse(HUNT_BACKUP.buffer.toString());
+  backup.hunt.push(
+    {
+      kind: "achievement",
+      titleId: "1",
+      titleName: "Halo Infinite",
+      achievement: { id: "2", name: "Legendary", gamerscore: 50 },
+      addedAt: "2026-10-02T09:00:00Z",
+    },
+    {
+      kind: "achievement",
+      titleId: "1161889913",
+      titleName: "NASCAR 09",
+      achievement: { id: "1", name: "Rookie", gamerscore: 10 },
+      addedAt: "2026-10-03T09:00:00Z",
+    },
+  );
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({ ...HUNT_BACKUP, buffer: Buffer.from(JSON.stringify(backup)) });
+  await expect(page.locator(".backup-outcome")).toContainText("Added 6 goals to your hunt.");
+  await openHunt(page);
+
+  const behind = page.locator(".journey .stop.is-behind .hunt-row-name");
+  await expect(behind).toHaveText(["First Steps", "Legendary", "Rookie"]);
+  const earlier = page.getByRole("button", { name: "Show 1 earlier finished goal" });
+  await expect(earlier).toHaveAttribute("aria-expanded", "false");
+  await earlier.click();
+  await expect(behind).toHaveText(["Gears of War", "First Steps", "Legendary", "Rookie"]);
+  await page.getByRole("button", { name: "Hide earlier finished goals" }).click();
+  await expect(behind).toHaveCount(3);
 });
