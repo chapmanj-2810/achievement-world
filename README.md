@@ -22,9 +22,9 @@ kept on your own device, and no server holds anyone's data.
   achievements, your hall of fame (the achievements you're proudest of), and a chart of your
   progress over time (the past month, year, 5 years or all time).
 - **Hunt:** plan what to go for next: whole games (even ones you haven't played, found on
-  the Microsoft Store), or single achievements, added from the Hunt page or a game's page.
-  It's laid out as a journey: the first goal still to finish is where you are, with what's
-  left, checkpoints at 25, 50 and 75% of a game's gamerscore, and the rarest achievement
+  the Microsoft Store), or single achievements, added from the Hunt page or with "Hunt" on a
+  game's page. It's laid out as a journey: the first goal still to finish is where you are,
+  with your progress, checkpoints at 25, 50 and 75% of a game's gamerscore, and the rarest achievement
   still to get; the rest lie ahead, in your order (drag, or use the arrow keys or the ⋯
   menu). Progress comes from your Xbox data, never ticked by hand, so finished goals are
   stamped and left behind you by themselves.
