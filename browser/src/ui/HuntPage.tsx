@@ -44,6 +44,7 @@ import {
   Meter,
   RarityBadge,
   scrolling,
+  useMediaQuery,
 } from "./components";
 import type { Loaded } from "./GamePage";
 import { useDragReorder } from "./useDragReorder";
@@ -733,41 +734,63 @@ function News({ news, onDismiss }: { news: readonly JournalEntry[]; onDismiss: (
   );
 }
 
+/** Wide enough for the summaries to sit beside the hunt (matches the stylesheet). */
+const SIDE_BY_SIDE = "(min-width: 1000px)";
 const JOURNAL_SHOWN = 5; // the newest, before you ask for the rest
 
 /** The moments along the way, newest first, with their dates. */
 function JournalList({ entries }: { entries: readonly JournalEntry[] }) {
   const [all, setAll] = useState(false);
+  // Beside the hunt there's room to show it; above it, on a phone, it's folded away.
+  const beside = useMediaQuery(SIDE_BY_SIDE);
+  const [opened, setOpened] = useState(false);
+  const open = beside || opened;
   const shown = all ? entries : entries.slice(0, JOURNAL_SHOWN);
   return (
     <section class="hunt-journal" aria-labelledby="hunt-journal-heading">
-      <h2 id="hunt-journal-heading">Journal</h2>
-      {entries.length === 0 ? (
-        <p class="muted">Goals you finish, and checkpoints you pass, are written here.</p>
-      ) : (
-        <ol class="journal-list">
-          {shown.map((entry) => (
-            <li key={`${entry.key} ${entry.kind === "checkpoint" ? entry.percent : "done"}`}>
-              <time class="muted" dateTime={entry.at}>
-                {formatDate(entry.at)}
-              </time>
-              <span>
-                <JournalText entry={entry} />
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-      {entries.length > JOURNAL_SHOWN && (
-        <button
-          type="button"
-          class="button-quiet journal-more"
-          aria-expanded={all}
-          onClick={() => setAll(!all)}
-        >
-          {all ? "Show less" : `Show the whole journal (${entries.length})`}
-        </button>
-      )}
+      <div class="hunt-journal-head">
+        <h2 id="hunt-journal-heading">Journal</h2>
+        {!beside && (
+          <button
+            type="button"
+            class="button-quiet"
+            aria-expanded={opened}
+            aria-controls="hunt-journal-body"
+            onClick={() => setOpened(!opened)}
+          >
+            {opened ? "Hide" : `Show (${entries.length})`}
+            <span class="visually-hidden"> the journal</span>
+          </button>
+        )}
+      </div>
+      <div id="hunt-journal-body" hidden={!open}>
+        {entries.length === 0 ? (
+          <p class="muted">Goals you finish, and checkpoints you pass, are written here.</p>
+        ) : (
+          <ol class="journal-list">
+            {shown.map((entry) => (
+              <li key={`${entry.key} ${entry.kind === "checkpoint" ? entry.percent : "done"}`}>
+                <time class="muted" dateTime={entry.at}>
+                  {formatDate(entry.at)}
+                </time>
+                <span>
+                  <JournalText entry={entry} />
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {entries.length > JOURNAL_SHOWN && (
+          <button
+            type="button"
+            class="button-quiet journal-more"
+            aria-expanded={all}
+            onClick={() => setAll(!all)}
+          >
+            {all ? "Show less" : `Show the whole journal (${entries.length})`}
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -1329,6 +1352,8 @@ export function HuntPage({
   const progress = progressOf(goals, titles, lists);
   const { news, journal, clearNews } = useJournal(library, progress, loaded, !!hunt.goals);
   const heading = useRef<HTMLHeadingElement>(null);
+  const showJournal = !!journal && (goals.length > 0 || journal.length > 0);
+  const showSide = news.length > 0 || showJournal;
 
   const addButton = (
     <button type="button" class="button-quiet hunt-add" onClick={() => setPicking(true)}>
@@ -1345,45 +1370,54 @@ export function HuntPage({
         Hunt
       </h1>
       {goals.length > 0 && <div class="hunt-head">{addButton}</div>}
-      {news.length > 0 && (
-        <News
-          news={news}
-          onDismiss={() => {
-            clearNews();
-            heading.current?.focus(); // the button's gone: start from the top
-          }}
-        />
-      )}
-      <p class="visually-hidden" aria-live="polite">
-        {newsSummary(news)}
-      </p>
-      {!hunt.goals ? (
-        <p class="muted">Loading your hunt…</p>
-      ) : goals.length === 0 ? (
-        <div class="hunt-empty">
-          <Icon name="target" className="hunt-empty-icon" />
-          <h2>Plan what to hunt next</h2>
-          <p class="muted">
-            Line up the games and achievements you're going for. Your progress comes straight from
-            Xbox, so it moves on by itself as you unlock things.
-          </p>
-          <p class="muted">
-            Add any game, even one you haven't played yet, or pick single achievements from your
-            games.
-          </p>
-          {addButton}
+      <div class={`hunt-layout${showSide ? " has-side" : ""}`}>
+        {/* The summaries come first, so you needn't pass every goal to reach them. */}
+        {showSide && (
+          <aside class="hunt-side" aria-label="How you're doing">
+            {news.length > 0 && (
+              <News
+                news={news}
+                onDismiss={() => {
+                  clearNews();
+                  heading.current?.focus(); // the button's gone: start from the top
+                }}
+              />
+            )}
+            {showJournal && journal && <JournalList entries={journal} />}
+          </aside>
+        )}
+        <p class="visually-hidden hunt-news-said" aria-live="polite">
+          {newsSummary(news)}
+        </p>
+        <div class="hunt-main">
+          {!hunt.goals ? (
+            <p class="muted">Loading your hunt…</p>
+          ) : goals.length === 0 ? (
+            <div class="hunt-empty">
+              <Icon name="target" className="hunt-empty-icon" />
+              <h2>Plan what to hunt next</h2>
+              <p class="muted">
+                Line up the games and achievements you're going for. Your progress comes straight
+                from Xbox, so it moves on by itself as you unlock things.
+              </p>
+              <p class="muted">
+                Add any game, even one you haven't played yet, or pick single achievements from your
+                games.
+              </p>
+              {addButton}
+            </div>
+          ) : (
+            <Journey
+              progress={progress}
+              lists={lists}
+              goals={goals}
+              hunt={hunt}
+              showSecrets={showSecrets}
+              onAdd={() => setPicking(true)}
+            />
+          )}
         </div>
-      ) : (
-        <Journey
-          progress={progress}
-          lists={lists}
-          goals={goals}
-          hunt={hunt}
-          showSecrets={showSecrets}
-          onAdd={() => setPicking(true)}
-        />
-      )}
-      {journal && (goals.length > 0 || journal.length > 0) && <JournalList entries={journal} />}
+      </div>
       <AddToHunt
         open={picking}
         onClose={() => setPicking(false)}

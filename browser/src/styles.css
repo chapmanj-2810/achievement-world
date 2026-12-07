@@ -712,15 +712,31 @@ button.picker-row:hover { border-color: var(--ink-2); }
 @keyframes news-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .hunt-news { animation: none; } }
 .hunt-news-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+.hunt-news-head .button-quiet, .hunt-journal-head .button-quiet { white-space: nowrap; flex-shrink: 0; }
 .hunt-news h2 { font-size: 1.05rem; margin: 0; display: inline-flex; align-items: center; gap: 0.5em; }
 .hunt-news h2 .heading-icon { color: var(--accent); }
 .hunt-news-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .hunt-news-list li { display: flex; align-items: center; gap: 0.6rem; }
 .hunt-news-list .icon { flex-shrink: 0; color: var(--accent-ink); }
 /* The journal: the moments along the way, with their dates. */
-.hunt-journal { margin: 2.5rem 0 2rem; }
-.hunt-journal h2 { font-size: 1.15rem; margin: 0 0 0.75rem; }
-.hunt-journal > p { margin: 0; }
+/* The summaries sit above the hunt on a phone, and beside it, kept in view, with room. */
+.hunt-side { display: flex; flex-direction: column; gap: 1.5rem; margin-bottom: 1.5rem; }
+.hunt-side .hunt-news { margin: 0; }
+@media (min-width: 1000px) {
+  .hunt-layout.has-side { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 2rem; align-items: start; }
+  .hunt-layout.has-side .hunt-side {
+    grid-column: 2; grid-row: 1; margin: 0; position: sticky; top: 5rem;
+    max-height: calc(100vh - 6rem); overflow-y: auto; overscroll-behavior: contain;
+  }
+  .hunt-layout.has-side .hunt-main { grid-column: 1; grid-row: 1; }
+  .hunt-side .journal-list li { grid-template-columns: 1fr; gap: 0.1rem; }
+}
+.hunt-journal { padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.hunt-journal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.hunt-journal h2 { font-size: 1.05rem; margin: 0; }
+.hunt-journal-head .button-quiet { font-size: 0.85rem; }
+#hunt-journal-body { margin-top: 0.75rem; }
+#hunt-journal-body > p { margin: 0; }
 .journal-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
 .journal-list li {
   display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.75rem; padding: 0.6rem 0;

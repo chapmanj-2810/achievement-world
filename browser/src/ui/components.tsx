@@ -1,6 +1,6 @@
 /** Small pieces shared by the app's pages. */
 import type { ComponentChildren } from "preact";
-import { useCallback, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { GameAchievement } from "../profile";
 import { TAG_LABELS, TAG_MEANINGS, TAGS, type Tag } from "../tags";
 import { formatPercent, RARITY_LABELS, type Rarity, rarity } from "../xbox/achievements";
@@ -45,6 +45,19 @@ export function Icon({
 /** How to scroll: smoothly, unless you've asked your device for less motion. */
 export const scrolling = (): ScrollBehavior =>
   matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+
+/** Whether a media query matches now, kept up to date as the window changes. */
+export function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const list = matchMedia(query);
+    const update = () => setMatches(list.matches);
+    update();
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, [query]);
+  return matches;
+}
 
 /** An achievement's picture (or a game's, in the picker), or a stand-in if it has none. */
 export function AchievementIcon({

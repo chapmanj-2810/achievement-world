@@ -406,7 +406,25 @@ test("since you were last here: what's moved on shows, and goes in the journal",
   await restoreHunt(page);
   await openHunt(page);
   const journal = page.getByRole("region", { name: "Journal" });
+  // Beside the hunt with room; on a phone, folded away above it until you ask.
+  const openJournal = async () => {
+    const width = page.viewportSize()?.width ?? 0;
+    const unfold = journal.getByRole("button", { name: /^Show \(\d+\) the journal$/ });
+    if (width >= 1000) return expect(unfold).toHaveCount(0);
+    await expect(journal.getByRole("listitem")).toHaveCount(0);
+    await unfold.click();
+    await expect(journal.getByRole("button", { name: "Hide the journal" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  };
+  await openJournal();
   await expect(journal).toContainText("Goals you finish, and checkpoints you pass, are written");
+  if ((page.viewportSize()?.width ?? 0) >= 1000) {
+    const side = await page.locator(".hunt-side").boundingBox();
+    const path = await page.locator(".journey").boundingBox();
+    expect(side?.x).toBeGreaterThan((path?.x ?? 0) + (path?.width ?? 0));
+  }
   // Where things stand is noted: Halo Infinite has 100 of its 200 gamerscore.
   await expect.poll(() => seen(page, "game/1")).toMatchObject({ earned: 100, total: 200 });
   const news = page.getByRole("region", { name: "Since you were last here" });
@@ -460,7 +478,7 @@ test("since you were last here: what's moved on shows, and goes in the journal",
   await expect(page.locator('[aria-current="step"]')).toContainText(
     "The rarest one left, a secret achievement, was unlocked by only 30.0% of gamers.",
   );
-  await expect(page.locator(".hunt-news ~ [aria-live]")).toHaveText(
+  await expect(page.locator(".hunt-news-said")).toHaveText(
     "Since you were last here, you finished 1 goal and passed 1 checkpoint.",
   );
   // In the journal, newest first: Champion with the day it was unlocked.
@@ -474,6 +492,7 @@ test("since you were last here: what's moved on shows, and goes in the journal",
 
   // Next time: nothing new to show, and the journal's kept.
   await page.reload();
+  await openJournal();
   await expect(journal.getByRole("listitem")).toHaveCount(2);
   await expect(news).toHaveCount(0);
   expect(errors).toEqual([]);
