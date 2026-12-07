@@ -181,7 +181,7 @@ export const MODERN_ACHIEVEMENTS = [
   }),
 ];
 
-const LEGACY_ACHIEVEMENTS = [
+export const LEGACY_ACHIEVEMENTS = [
   {
     id: 1,
     titleId: 1161889913,

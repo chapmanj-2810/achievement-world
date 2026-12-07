@@ -27,7 +27,9 @@ kept on your own device, and no server holds anyone's data.
   with your progress, checkpoints at 25, 50 and 75% of a game's gamerscore, and the rarest achievement
   still to get; the rest lie ahead, in your order (drag, or use the arrow keys or the ⋯
   menu). Progress comes from your Xbox data, never ticked by hand, so finished goals are
-  stamped and left behind you by themselves.
+  stamped and left behind you by themselves. Each visit starts with what's moved on since
+  you were last here (goals finished, checkpoints passed), and those moments go in a dated
+  journal, kept in your backups.
 - **Settings:** always show secret achievements (otherwise a locked secret is hidden until
   you click it), and when you got your first Xbox (for the progress chart).
 
@@ -125,6 +127,7 @@ browser/
   src/artwork.ts     Banners for games Xbox has no pictures of, found by name
   src/profile.ts     Profile stats, rarest achievements, and the hall of fame
   src/hunt.ts        Your hunt (games and achievements to go for next), and its progress
+  src/journal.ts     Your hunt's journal, and what's moved on since you were last here
   src/storeGames.ts  Finding games on the Microsoft Store, for hunting ones you haven't played
   src/timeline.ts    Your progress over time, including unlocks Xbox has no date for
   src/settings.ts    Your settings, kept on the device

@@ -19,6 +19,7 @@ import {
   titleFinder,
   unplayedTitle,
 } from "../hunt";
+import type { JournalEntry, Seen } from "../journal";
 import type { Library, Overview } from "../session";
 import {
   isProductId,
@@ -43,6 +44,7 @@ import {
   Meter,
   RarityBadge,
   scrolling,
+  useMediaQuery,
 } from "./components";
 import type { Loaded } from "./GamePage";
 import { useDragReorder } from "./useDragReorder";
@@ -371,7 +373,7 @@ function NowGame({
         <p class="muted hunt-rarest">
           The rarest one left
           {rarest.isSecret && !showSecrets ? (
-            " is a secret achievement"
+            ", a secret achievement,"
           ) : (
             <>
               , <strong>{rarest.name}</strong>,
@@ -675,6 +677,121 @@ function BehindStop({
         </div>
       </details>
     </li>
+  );
+}
+
+// --- Since you were last here, and the journal ----------------------------------------------
+
+function JournalText({ entry }: { entry: JournalEntry }) {
+  return entry.kind === "finished" ? (
+    <>
+      Finished <strong>{entry.name}</strong>
+    </>
+  ) : (
+    <>
+      Passed the <strong>{entry.percent}%</strong> checkpoint in <strong>{entry.name}</strong>
+    </>
+  );
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** "Finished 1 goal and passed 2 checkpoints", for screen readers to hear as it appears. */
+export function newsSummary(news: readonly JournalEntry[]): string {
+  const finished = news.filter((e) => e.kind === "finished").length;
+  const passed = news.length - finished;
+  const parts = [
+    finished > 0 && `finished ${plural(finished, "goal", "goals")}`,
+    passed > 0 && `passed ${plural(passed, "checkpoint", "checkpoints")}`,
+  ].filter(Boolean);
+  return parts.length ? `Since you were last here, you ${parts.join(" and ")}.` : "";
+}
+
+/** What's moved on since you were last here: a moment to enjoy before getting on. */
+function News({ news, onDismiss }: { news: readonly JournalEntry[]; onDismiss: () => void }) {
+  return (
+    <section class="hunt-news" aria-labelledby="hunt-news-heading">
+      <div class="hunt-news-head">
+        <h2 id="hunt-news-heading">
+          <Icon name="star" className="heading-icon" />
+          Since you were last here
+        </h2>
+        <button type="button" class="button-quiet" onClick={onDismiss}>
+          Got it
+        </button>
+      </div>
+      <ul class="hunt-news-list">
+        {news.map((entry) => (
+          <li key={`${entry.key} ${entry.kind === "checkpoint" ? entry.percent : "done"}`}>
+            <Icon name={entry.kind === "finished" ? "check" : "target"} />
+            <span>
+              <JournalText entry={entry} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Wide enough for the summaries to sit beside the hunt (matches the stylesheet). */
+const SIDE_BY_SIDE = "(min-width: 1000px)";
+const JOURNAL_SHOWN = 5; // the newest, before you ask for the rest
+
+/** The moments along the way, newest first, with their dates. */
+function JournalList({ entries }: { entries: readonly JournalEntry[] }) {
+  const [all, setAll] = useState(false);
+  // Beside the hunt there's room to show it; above it, on a phone, it's folded away.
+  const beside = useMediaQuery(SIDE_BY_SIDE);
+  const [opened, setOpened] = useState(false);
+  const open = beside || opened;
+  const shown = all ? entries : entries.slice(0, JOURNAL_SHOWN);
+  return (
+    <section class="hunt-journal" aria-labelledby="hunt-journal-heading">
+      <div class="hunt-journal-head">
+        <h2 id="hunt-journal-heading">Journal</h2>
+        {!beside && (
+          <button
+            type="button"
+            class="button-quiet"
+            aria-expanded={opened}
+            aria-controls="hunt-journal-body"
+            onClick={() => setOpened(!opened)}
+          >
+            {opened ? "Hide" : `Show (${entries.length})`}
+            <span class="visually-hidden"> the journal</span>
+          </button>
+        )}
+      </div>
+      <div id="hunt-journal-body" hidden={!open}>
+        {entries.length === 0 ? (
+          <p class="muted">Goals you finish, and checkpoints you pass, are written here.</p>
+        ) : (
+          <ol class="journal-list">
+            {shown.map((entry) => (
+              <li key={`${entry.key} ${entry.kind === "checkpoint" ? entry.percent : "done"}`}>
+                <time class="muted" dateTime={entry.at}>
+                  {formatDate(entry.at)}
+                </time>
+                <span>
+                  <JournalText entry={entry} />
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {entries.length > JOURNAL_SHOWN && (
+          <button
+            type="button"
+            class="button-quiet journal-more"
+            aria-expanded={all}
+            onClick={() => setAll(!all)}
+          >
+            {all ? "Show less" : `Show the whole journal (${entries.length})`}
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -1078,11 +1195,19 @@ function AddToHunt({
  * whether they're unlocked) and the game you're hunting now (for its rarest one left).
  * Loaded again when your games change, which is cheap: unchanged games are kept.
  */
+interface Lists {
+  lists: ReadonlyMap<string, readonly Achievement[]>; // by goal title ID
+  /** Every game wanted has been asked for; `failed` lists those that couldn't be loaded. */
+  settled: boolean;
+  failed: ReadonlySet<string>;
+}
+
 function useAchievementLists(
   library: Library,
   wanted: ReadonlyMap<string, Title>, // by goal title ID
-): ReadonlyMap<string, readonly Achievement[]> {
+): Lists {
   const [lists, setLists] = useState<ReadonlyMap<string, readonly Achievement[]>>(new Map());
+  const [done, setDone] = useState<{ key: string; failed: ReadonlySet<string> }>();
   // Each game's progress is in the key, so a new unlock loads its list again.
   const wantedKey = [...wanted]
     .map(([id, t]) => `${id}:${t.titleId}:${t.currentGamerscore}`)
@@ -1090,6 +1215,7 @@ function useAchievementLists(
   useEffect(() => {
     let current = true;
     (async () => {
+      const failed = new Set<string>();
       for (const [id, title] of wanted) {
         try {
           const list = await library.achievements(title);
@@ -1098,14 +1224,98 @@ function useAchievementLists(
         } catch {
           // Offline, say, or a game Xbox won't list before it's played: the copy kept with
           // the goal will do for now.
+          failed.add(id);
         }
       }
+      if (current) setDone({ key: wantedKey, failed });
     })();
     return () => {
       current = false;
     };
   }, [library, wantedKey]);
-  return lists;
+  return {
+    lists,
+    settled: done?.key === wantedKey,
+    failed: done?.failed ?? new Set(),
+  };
+}
+
+/** Where each goal has got to, to compare with next time. */
+function statesOf(
+  progress: readonly GoalProgress[],
+  lists: ReadonlyMap<string, readonly Achievement[]>,
+): Seen {
+  const seen: Seen = {};
+  for (const p of progress) {
+    if (p.kind === "achievement") {
+      seen[p.key] = { name: p.achievement.name, done: p.done };
+      continue;
+    }
+    const list = lists.get(p.goal.titleId);
+    const counts = p.title
+      ? countsOf(p.title, list)
+      : list?.length
+        ? countsOf(unplayedTitle(p.goal), list)
+        : undefined;
+    seen[p.key] = {
+      name: p.goal.name,
+      done: p.done,
+      ...(counts && counts.total > 0 ? { earned: counts.earned, total: counts.total } : {}),
+    };
+  }
+  return seen;
+}
+
+/**
+ * Notes where your goals have got to, once everything's loaded, and gives back what's moved
+ * on since you were last here (gathered up while you're on the page) and the journal.
+ */
+function useJournal(
+  library: Library,
+  progress: readonly GoalProgress[],
+  lists: Lists,
+  ready: boolean,
+): { news: JournalEntry[]; journal: JournalEntry[] | undefined; clearNews: () => void } {
+  const [news, setNews] = useState<JournalEntry[]>([]);
+  const [journal, setJournal] = useState<JournalEntry[]>();
+  const looking = useRef(Promise.resolve());
+  useEffect(() => {
+    library.journal().then(
+      (j) => j.entries().then(setJournal),
+      () => {},
+    );
+  }, [library]);
+  // Achievements are only known to be unlocked once their game's list loads: until every one
+  // that's needed has, a look could wrongly note them as locked.
+  const sure =
+    ready &&
+    lists.settled &&
+    progress.every((p) => p.kind !== "achievement" || !lists.failed.has(p.goal.titleId));
+  const states = statesOf(progress, lists.lists);
+  const statesKey = JSON.stringify(states);
+  useEffect(() => {
+    if (!sure) return;
+    const unlockedAt = new Map(
+      progress.flatMap((p) =>
+        p.kind === "achievement" && p.achievement.unlockedAt
+          ? [[p.key, p.achievement.unlockedAt] as const]
+          : [],
+      ),
+    );
+    looking.current = looking.current.then(async () => {
+      try {
+        const journal = await library.journal();
+        const { changes, entries } = await journal.look(states, new Date().toISOString(), (key) =>
+          unlockedAt.get(key),
+        );
+        setJournal(entries);
+        if (changes.length) setNews((before) => [...before, ...changes]);
+      } catch {
+        // Couldn't save: it'll be looked at again next time.
+      }
+    });
+  }, [library, sure, statesKey]);
+  return { news, journal, clearNews: () => setNews([]) };
 }
 
 export function HuntPage({
@@ -1137,8 +1347,13 @@ export function HuntPage({
     // Games you've not played yet aren't in your history: their lists say what's in them.
     if (!title && g.kind === "game") wanted.set(g.titleId, unplayedTitle(g));
   }
-  const lists = useAchievementLists(library, wanted);
+  const loaded = useAchievementLists(library, wanted);
+  const { lists } = loaded;
   const progress = progressOf(goals, titles, lists);
+  const { news, journal, clearNews } = useJournal(library, progress, loaded, !!hunt.goals);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const showJournal = !!journal && (goals.length > 0 || journal.length > 0);
+  const showSide = news.length > 0 || showJournal;
 
   const addButton = (
     <button type="button" class="button-quiet hunt-add" onClick={() => setPicking(true)}>
@@ -1151,34 +1366,58 @@ export function HuntPage({
   return (
     <>
       {/* The menu already says where you are, so the page's title is for screen readers. */}
-      <h1 class="visually-hidden">Hunt</h1>
+      <h1 class="visually-hidden" tabIndex={-1} ref={heading}>
+        Hunt
+      </h1>
       {goals.length > 0 && <div class="hunt-head">{addButton}</div>}
-      {!hunt.goals ? (
-        <p class="muted">Loading your hunt…</p>
-      ) : goals.length === 0 ? (
-        <div class="hunt-empty">
-          <Icon name="target" className="hunt-empty-icon" />
-          <h2>Plan what to hunt next</h2>
-          <p class="muted">
-            Line up the games and achievements you're going for. Your progress comes straight from
-            Xbox, so it moves on by itself as you unlock things.
-          </p>
-          <p class="muted">
-            Add any game, even one you haven't played yet, or pick single achievements from your
-            games.
-          </p>
-          {addButton}
+      <div class={`hunt-layout${showSide ? " has-side" : ""}`}>
+        {/* The summaries come first, so you needn't pass every goal to reach them. */}
+        {showSide && (
+          <aside class="hunt-side" aria-label="How you're doing">
+            {news.length > 0 && (
+              <News
+                news={news}
+                onDismiss={() => {
+                  clearNews();
+                  heading.current?.focus(); // the button's gone: start from the top
+                }}
+              />
+            )}
+            {showJournal && journal && <JournalList entries={journal} />}
+          </aside>
+        )}
+        <p class="visually-hidden hunt-news-said" aria-live="polite">
+          {newsSummary(news)}
+        </p>
+        <div class="hunt-main">
+          {!hunt.goals ? (
+            <p class="muted">Loading your hunt…</p>
+          ) : goals.length === 0 ? (
+            <div class="hunt-empty">
+              <Icon name="target" className="hunt-empty-icon" />
+              <h2>Plan what to hunt next</h2>
+              <p class="muted">
+                Line up the games and achievements you're going for. Your progress comes straight
+                from Xbox, so it moves on by itself as you unlock things.
+              </p>
+              <p class="muted">
+                Add any game, even one you haven't played yet, or pick single achievements from your
+                games.
+              </p>
+              {addButton}
+            </div>
+          ) : (
+            <Journey
+              progress={progress}
+              lists={lists}
+              goals={goals}
+              hunt={hunt}
+              showSecrets={showSecrets}
+              onAdd={() => setPicking(true)}
+            />
+          )}
         </div>
-      ) : (
-        <Journey
-          progress={progress}
-          lists={lists}
-          goals={goals}
-          hunt={hunt}
-          showSecrets={showSecrets}
-          onAdd={() => setPicking(true)}
-        />
-      )}
+      </div>
       <AddToHunt
         open={picking}
         onClose={() => setPicking(false)}

@@ -3,8 +3,10 @@ import {
   collectErrors,
   fakeMicrosoftAndXbox,
   HUNT_BACKUP,
+  LEGACY_ACHIEVEMENTS,
   MODERN_ACHIEVEMENTS,
   restoreHunt,
+  TITLE_HISTORY,
 } from "./fakes";
 
 async function signIn(page: Page) {
@@ -380,4 +382,118 @@ test("a long way behind you: only the last few finished goals show, until you as
   await expect(behind).toHaveText(["Gears of War", "First Steps", "Legendary", "Rookie"]);
   await page.getByRole("button", { name: "Hide earlier finished goals" }).click();
   await expect(behind).toHaveCount(3);
+});
+
+/** What the app last noted about a goal, from its database (idb-keyval's store). */
+const seen = (page: Page, key: string) =>
+  page.evaluate(
+    (key) =>
+      new Promise<unknown>((resolve) => {
+        const open = indexedDB.open("keyval-store");
+        open.onsuccess = () => {
+          const get = open.result.transaction("keyval").objectStore("keyval").get("huntSeen:2535");
+          get.onsuccess = () => resolve(get.result?.[key]);
+        };
+      }),
+    key,
+  );
+
+test("since you were last here: what's moved on shows, and goes in the journal", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await signIn(page);
+  await restoreHunt(page);
+  await openHunt(page);
+  const journal = page.getByRole("region", { name: "Journal" });
+  // Beside the hunt with room; on a phone, folded away above it until you ask.
+  const openJournal = async () => {
+    const width = page.viewportSize()?.width ?? 0;
+    const unfold = journal.getByRole("button", { name: /^Show \(\d+\) the journal$/ });
+    if (width >= 1000) return expect(unfold).toHaveCount(0);
+    await expect(journal.getByRole("listitem")).toHaveCount(0);
+    await unfold.click();
+    await expect(journal.getByRole("button", { name: "Hide the journal" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  };
+  await openJournal();
+  await expect(journal).toContainText("Goals you finish, and checkpoints you pass, are written");
+  if ((page.viewportSize()?.width ?? 0) >= 1000) {
+    const side = await page.locator(".hunt-side").boundingBox();
+    const path = await page.locator(".journey").boundingBox();
+    expect(side?.x).toBeGreaterThan((path?.x ?? 0) + (path?.width ?? 0));
+  }
+  // Where things stand is noted: Halo Infinite has 100 of its 200 gamerscore.
+  await expect.poll(() => seen(page, "game/1")).toMatchObject({ earned: 100, total: 200 });
+  const news = page.getByRole("region", { name: "Since you were last here" });
+  await expect(news).toHaveCount(0); // the first look: nothing to compare with
+
+  // Meanwhile, on Xbox: Collector is unlocked (taking Halo Infinite past 75%), and Champion.
+  const history = structuredClone(TITLE_HISTORY);
+  for (const t of history.titles as { titleId: string; achievement: Record<string, number> }[]) {
+    if (t.titleId === "1")
+      t.achievement.currentGamerscore = (t.achievement.currentGamerscore ?? 0) + 50;
+    if (t.titleId === "1161889913")
+      t.achievement.currentGamerscore = (t.achievement.currentGamerscore ?? 0) + 30;
+  }
+  await page.route("**/relay/titlehub.xboxlive.com/**/titlehistory/**", (route) =>
+    route.fulfill({ json: history }),
+  );
+  await page.route("**/relay/achievements.xboxlive.com/**", async (route) => {
+    const titleId = new URL(route.request().url()).searchParams.get("titleId");
+    if (titleId === "1")
+      return route.fulfill({
+        json: {
+          achievements: MODERN_ACHIEVEMENTS.map((a) =>
+            a.id === "3"
+              ? {
+                  ...a,
+                  progressState: "Achieved",
+                  progression: { timeUnlocked: "2026-12-06T20:00:00Z" },
+                }
+              : a,
+          ),
+        },
+      });
+    if (titleId === "1161889913") {
+      const all = LEGACY_ACHIEVEMENTS.map((a) =>
+        a.id === 2 ? { ...a, timeUnlocked: "2026-12-05T20:00:00Z" } : a,
+      );
+      const everything = new URL(route.request().url()).pathname.endsWith("/titleachievements");
+      return route.fulfill({
+        json: { achievements: everything ? all : all.filter((a) => a.timeUnlocked) },
+      });
+    }
+    return route.fallback();
+  });
+  await page.getByRole("button", { name: "Refresh" }).click();
+
+  await expect(news.getByRole("listitem")).toHaveText([
+    "Passed the 75% checkpoint in Halo Infinite",
+    "Finished Champion",
+  ]);
+  // Only the secret's left to get in Halo Infinite, so it's the rarest, and stays hidden.
+  await expect(page.locator('[aria-current="step"]')).toContainText(
+    "The rarest one left, a secret achievement, was unlocked by only 30.0% of gamers.",
+  );
+  await expect(page.locator(".hunt-news-said")).toHaveText(
+    "Since you were last here, you finished 1 goal and passed 1 checkpoint.",
+  );
+  // In the journal, newest first: Champion with the day it was unlocked.
+  await expect(journal.getByRole("listitem")).toHaveText([
+    /Passed the 75% checkpoint in Halo Infinite/,
+    /05 Dec 2026\s*Finished Champion/,
+  ]);
+  await news.getByRole("button", { name: "Got it" }).click();
+  await expect(news).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Hunt" })).toBeFocused();
+
+  // Next time: nothing new to show, and the journal's kept.
+  await page.reload();
+  await openJournal();
+  await expect(journal.getByRole("listitem")).toHaveCount(2);
+  await expect(news).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

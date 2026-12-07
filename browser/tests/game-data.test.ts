@@ -578,7 +578,7 @@ describe("profile", () => {
 
   it("won't restore someone else's backup", async () => {
     const { library } = await setUp({});
-    const theirs = makeBackup("9999", "Someone", DEFAULT_SETTINGS, [], {}, [], NOW);
+    const theirs = makeBackup("9999", "Someone", DEFAULT_SETTINGS, [], {}, [], [], NOW);
     await expect(library.restore(theirs)).rejects.toThrow(
       "This backup is for Someone's Xbox account. Sign in as them to restore it.",
     );

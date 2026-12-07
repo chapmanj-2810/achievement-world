@@ -1,9 +1,10 @@
 /**
- * A backup file of your settings, hall of fame, achievement tags and hunt. They're kept only on each device, so a
+ * A backup file of your settings, hall of fame, achievement tags, hunt and its journal. They're kept only on each device, so a
  * backup keeps them safe if the browser's data is cleared, and moves them to another device.
  * The retired Python app wrote the same file (its `export-backup` command), to move across.
  */
 import { cleanGoals, type Goal } from "./hunt";
+import { cleanJournal, type JournalEntry } from "./journal";
 import type { GameAchievement } from "./profile";
 import { cleanSettings, type Settings } from "./settings";
 import { cleanTags, type Tags } from "./tags";
@@ -25,6 +26,8 @@ export interface Backup {
   tags: Tags;
   /** Added later, the same way. */
   hunt: Goal[];
+  /** Added later, the same way. */
+  journal: JournalEntry[];
 }
 
 /** Something wrong with a backup file, said plainly. */
@@ -39,6 +42,7 @@ export function makeBackup(
   hallOfFame: GameAchievement[],
   tags: Tags,
   hunt: Goal[],
+  journal: JournalEntry[],
   now: number,
 ): Backup {
   return {
@@ -51,6 +55,7 @@ export function makeBackup(
     hallOfFame,
     tags,
     hunt,
+    journal,
   };
 }
 
@@ -89,6 +94,7 @@ export function readBackup(text: string): { backup: Backup; skipped: number } {
       hallOfFame,
       tags: cleanTags(data.tags),
       hunt: cleanGoals(data.hunt),
+      journal: cleanJournal(data.journal),
     },
     skipped: given.length - hallOfFame.length,
   };
