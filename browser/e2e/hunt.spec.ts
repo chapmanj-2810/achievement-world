@@ -3,6 +3,7 @@ import {
   collectErrors,
   fakeMicrosoftAndXbox,
   HUNT_BACKUP,
+  holdDatabase,
   LEGACY_ACHIEVEMENTS,
   MODERN_ACHIEVEMENTS,
   restoreHunt,
@@ -131,6 +132,7 @@ test("finished goals collect below, and the rest can be put in order", async ({ 
     "NASCAR 09",
   ]);
   await upNext.getByRole("button", { name: "Reorder NASCAR 09" }).focus();
+  await holdDatabase(page); // busy, as on a phone, so the new order can't be saved yet
   await page.keyboard.press("ArrowUp");
   await expect(upNext.locator(".stop.is-ahead .hunt-row-name")).toHaveText([
     "NASCAR 09",
@@ -140,6 +142,8 @@ test("finished goals collect below, and the rest can be put in order", async ({ 
   await expect(page.locator("#hunt-reorder-hint ~ [aria-live]")).toHaveText(
     "NASCAR 09 moved to stop 1 of 2 ahead.",
   );
+  // A reload straight after (pulling down to refresh, say) still finds the new order.
+  await expect(page.locator(".journey-section")).toHaveAttribute("aria-busy", "true");
   await page.reload();
   await expect(upNext.locator(".stop.is-ahead .hunt-row-name")).toHaveText([
     "NASCAR 09",

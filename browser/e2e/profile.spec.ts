@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { collectErrors, fakeMicrosoftAndXbox, MODERN_ACHIEVEMENTS } from "./fakes";
+import { collectErrors, fakeMicrosoftAndXbox, holdDatabase, MODERN_ACHIEVEMENTS } from "./fakes";
 
 async function openProfile(page: Page, fakes: Parameters<typeof fakeMicrosoftAndXbox>[1] = {}) {
   await fakeMicrosoftAndXbox(page, fakes);
@@ -11,26 +11,6 @@ async function openProfile(page: Page, fakes: Parameters<typeof fakeMicrosoftAnd
     .click();
   await expect(page).toHaveURL(/\/profile$/);
 }
-
-/**
- * Keeps the app's database busy, as on a phone saving lots of games, so a new order can't
- * be saved yet: it holds a change open (idb-keyval's store) until the page goes.
- */
-const holdDatabase = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        const open = indexedDB.open("keyval-store");
-        open.onsuccess = () => {
-          const store = open.result.transaction("keyval", "readwrite").objectStore("keyval");
-          const keepGoing = () => {
-            store.get("hold").onsuccess = keepGoing;
-          };
-          keepGoing();
-          resolve();
-        };
-      }),
-  );
 
 /**
  * With the save held up, reloads (as when you pull down to refresh on a phone), and `names`

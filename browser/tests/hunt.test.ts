@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   type AchievementGoal,
   achievementGoal,
@@ -7,10 +7,12 @@ import {
   type Goal,
   gameGoal,
   goalKey,
+  HUNT_KEY,
   HUNT_SIZE,
   Hunt,
   HuntFullError,
   moved,
+  noteHuntOrder,
   placeAmong,
   progressOf,
   storeGameGoal,
@@ -90,6 +92,67 @@ it("has a limit", async () => {
   await store.set("hunt:2535", full);
   await expect(hunt.add(gameGoal(HALO, NOW))).rejects.toThrow(HuntFullError);
   await expect(hunt.add(gameGoal(HALO, NOW))).rejects.toThrow("Your hunt is full (100 goals).");
+});
+
+describe("a new order noted at once, in case a reload cuts off its save", () => {
+  const notes = () => {
+    const values = new Map<string, string>();
+    return {
+      values,
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    };
+  };
+  const [halo, gears, nascar] = [gameGoal(HALO, NOW), gameGoal(GEARS, NOW), gameGoal(NASCAR, NOW)];
+  const filled = async (store: MemoryStore, kept: ReturnType<typeof notes>) => {
+    const hunt = new Hunt(store, "2535", kept);
+    for (const goal of [halo, gears, nascar]) await hunt.add(goal);
+    return hunt;
+  };
+  const saved = (store: MemoryStore) =>
+    (store.values.get(`${HUNT_KEY}2535`) as Goal[]).map(goalKey);
+
+  it("is used, and saved, if the save didn't happen", async () => {
+    const store = new MemoryStore();
+    const kept = notes();
+    await filled(store, kept);
+    noteHuntOrder("2535", [nascar, halo, gears], kept); // and then the page reloaded
+    const goals = await new Hunt(store, "2535", kept).goals();
+    expect(goals.map(goalKey)).toEqual(["game/13", "game/11", "game/12"]);
+    expect(saved(store)).toEqual(["game/13", "game/11", "game/12"]);
+    expect(kept.values.size).toBe(0); // saved now, so forgotten
+  });
+
+  it("is forgotten once saved, and quick moves save the newest order", async () => {
+    const store = new MemoryStore();
+    const kept = notes();
+    const hunt = await filled(store, kept);
+    noteHuntOrder("2535", [gears, halo, nascar], kept);
+    await hunt.move("game/12", 0);
+    expect(kept.values.size).toBe(0);
+    // Two quick moves, noted before either is saved: the first save takes in the second.
+    noteHuntOrder("2535", [halo, gears, nascar], kept);
+    noteHuntOrder("2535", [halo, nascar, gears], kept);
+    await hunt.move("game/11", 0);
+    expect(saved(store)).toEqual(["game/11", "game/13", "game/12"]);
+    await hunt.move("game/13", 1);
+    expect((await hunt.goals()).map(goalKey)).toEqual(["game/11", "game/13", "game/12"]);
+    expect(kept.values.size).toBe(0);
+  });
+
+  it("leaves out ones since removed, puts ones since added last, and skips a mangled note", async () => {
+    const store = new MemoryStore();
+    const kept = notes();
+    const hunt = await filled(store, kept);
+    noteHuntOrder("2535", [nascar, gears], kept);
+    expect((await hunt.goals()).map(goalKey)).toEqual(["game/13", "game/12", "game/11"]);
+    kept.values.set("hunt-order:2535", "{not json");
+    expect((await hunt.goals()).map(goalKey)).toEqual(["game/13", "game/12", "game/11"]);
+    // Another account's note isn't this one's.
+    noteHuntOrder("9999", [halo, gears, nascar], kept);
+    expect((await hunt.goals()).map(goalKey)).toEqual(["game/13", "game/12", "game/11"]);
+  });
 });
 
 it("adds a backup's goals after yours, skipping ones it has", async () => {

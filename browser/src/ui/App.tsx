@@ -4,7 +4,7 @@ import { beginSignIn } from "../auth/microsoft";
 import type { Backup } from "../backup";
 import { OfflineError } from "../errors";
 import { type GameFilters, NO_FILTERS } from "../games";
-import { type Goal, goalKey, moved } from "../hunt";
+import { type Goal, goalKey, moved, noteHuntOrder } from "../hunt";
 import { atNewAddress, isOldAddress } from "../moved";
 import { type GameAchievement, noteOrder } from "../profile";
 import { type AppState, EXPIRED_MESSAGE, explain, type Library, type Overview } from "../session";
@@ -521,7 +521,9 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
       move: async (key, to) => {
         const before = goals;
         if (!before) return;
-        setGoals(moved(before, key, to));
+        const after = moved(before, key, to);
+        setGoals(after);
+        if (xuid) noteHuntOrder(xuid, after); // kept at once, should a reload cut the save off
         // Saved one after another, so quick moves can't overwrite each other.
         const save = huntSaves.current.then(async () => (await library.hunt()).move(key, to));
         huntSaves.current = save.then(

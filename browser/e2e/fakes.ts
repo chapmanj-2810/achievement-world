@@ -283,3 +283,23 @@ export async function restoreHunt(page: Page) {
   await page.locator('input[type="file"]').setInputFiles(HUNT_BACKUP);
   await expect(page.locator(".backup-outcome")).toContainText("Added 4 goals to your hunt.");
 }
+
+/**
+ * Keeps the app's database busy, as on a phone saving lots of games, so a new order can't
+ * be saved yet: it holds a change open (idb-keyval's store) until the page goes.
+ */
+export const holdDatabase = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open("keyval-store");
+        open.onsuccess = () => {
+          const store = open.result.transaction("keyval", "readwrite").objectStore("keyval");
+          const keepGoing = () => {
+            store.get("hold").onsuccess = keepGoing;
+          };
+          keepGoing();
+          resolve();
+        };
+      }),
+  );
