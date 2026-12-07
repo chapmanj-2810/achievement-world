@@ -12,11 +12,11 @@ import { OfflineError } from "../src/errors";
 import { gameGoal, goalKey } from "../src/hunt";
 import { SHOWCASE_SIZE } from "../src/profile";
 import {
-  ACHIEVEMENTS_FOR_MS,
   DETAILS_FOR_MS,
   Library,
   MIN_MARKETPLACE_BACKGROUND_BYTES,
   PARALLEL_GAMES,
+  RARITY_FOR_MS,
 } from "../src/session";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { MemoryStore } from "../src/storage";
@@ -133,19 +133,48 @@ describe("achievements", () => {
     }
   });
 
-  it("are kept until the game's progress changes, or for a day", async () => {
+  it("are kept until the game's progress changes, or for a week, for their rarity", async () => {
     const { library, relayed, later } = await setUp({
       [`${XBOX}/achievements`]: () => json({ achievements: [modernAchievement("1", true)] }),
     });
     await library.achievements(HALO);
+    later(RARITY_FOR_MS.modern - 1);
     await library.achievements(HALO);
     expect(relayed()).toHaveLength(1);
 
     await library.achievements({ ...HALO, currentAchievements: HALO.currentAchievements + 1 });
     expect(relayed()).toHaveLength(2);
 
-    later(ACHIEVEMENTS_FOR_MS);
+    later(RARITY_FOR_MS.modern);
     await library.achievements({ ...HALO, currentAchievements: HALO.currentAchievements + 1 });
+    expect(relayed()).toHaveLength(3);
+  });
+
+  it("an Xbox 360 game's are kept for a month", async () => {
+    const { library, relayed, later } = await setUp({
+      [XBOX]: () => json({ achievements: [legacyAchievement(1)] }),
+    });
+    await library.achievements(NASCAR);
+    const asked = relayed().length;
+    later(RARITY_FOR_MS.xbox360 - 1);
+    await library.achievements(NASCAR);
+    expect(relayed()).toHaveLength(asked);
+    later(1);
+    await library.achievements(NASCAR);
+    expect(relayed()).toHaveLength(asked * 2);
+  });
+
+  it("are asked for again when achievements are added to a game", async () => {
+    const { library, relayed } = await setUp({
+      [`${XBOX}/achievements`]: () => json({ achievements: [modernAchievement("1", true)] }),
+    });
+    await library.achievements(HALO);
+    await library.achievements({ ...HALO, totalAchievements: HALO.totalAchievements + 10 });
+    await library.achievements({
+      ...HALO,
+      totalAchievements: HALO.totalAchievements + 10,
+      totalGamerscore: HALO.totalGamerscore + 250,
+    });
     expect(relayed()).toHaveLength(3);
   });
 
@@ -277,7 +306,7 @@ it("offline, what's kept is used however old it is, and you stay signed in", asy
   const details = await library.details(HALO);
   expect(details.description).toBe("Master Chief returns in the most expansive Halo yet.");
 
-  later(3 * ACHIEVEMENTS_FOR_MS); // everything kept is old, and both sign-ins have run out
+  later(3 * RARITY_FOR_MS.xbox360); // everything kept is old, and both sign-ins have run out
   fetcher.mockImplementation(async () => {
     throw new OfflineError();
   });
@@ -340,7 +369,7 @@ describe("profile", () => {
     });
     expect(await library.keptUnlocked(HALO)).toBeUndefined();
     await library.unlocked(HALO); // as the profile does
-    later(ACHIEVEMENTS_FOR_MS); // even once they're old
+    later(RARITY_FOR_MS.xbox360); // even once they're old
     const asked = relayed().length;
     expect((await library.keptUnlocked(HALO))?.map((a) => a.id)).toEqual(["1"]);
     expect(relayed()).toHaveLength(asked);
@@ -407,6 +436,31 @@ describe("profile", () => {
     ]);
     expect(relayed()).toHaveLength(2);
     expect(progress.timeline.series.achievements.at(-1)?.low).toBe(2);
+  });
+
+  it("the progress chart uses kept lists however old; rows showing rarity re-check them", async () => {
+    const { library, relayed, later } = await setUp({
+      [`${XBOX}/achievements`]: () => json({ achievements: [modernAchievement("1", true)] }),
+    });
+    await library.progress([HALO, NASCAR]);
+    expect(relayed()).toHaveLength(2);
+
+    later(RARITY_FOR_MS.xbox360 * 12); // a year on, nothing played
+    await library.progress([HALO, NASCAR]);
+    expect(relayed()).toHaveLength(2);
+
+    await library.rarest([HALO, NASCAR]);
+    expect(relayed()).toHaveLength(4);
+    await library.recent([HALO, NASCAR]);
+    await library.progress([HALO, NASCAR]);
+    expect(relayed()).toHaveLength(4); // all re-checked just now
+
+    // A week on, only the newer game's rarity is out of date; the Xbox 360 one has a month.
+    later(RARITY_FOR_MS.modern);
+    await library.recent([HALO, NASCAR]);
+    await library.rarest([HALO, NASCAR]);
+    expect(relayed()).toHaveLength(5);
+    expect(String(relayed()[4]?.[0])).toContain(`titleId=${HALO.titleId}`);
   });
 
   describe("recent unlocks", () => {

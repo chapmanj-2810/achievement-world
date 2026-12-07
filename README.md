@@ -41,8 +41,10 @@ reads backups made by the old Python app.
 
 Your games are kept on the device, so the app opens instantly; a copy over five minutes old
 is shown while a new one loads, and **Refresh** fetches one straight away. Each game's
-achievements are kept until its progress changes (or for a day), and its description and
-banner for a month.
+achievements are kept until its progress changes, or achievements are added to it. Rarity
+percentages drift, so lists that show them are checked again weekly (monthly for Xbox 360
+games); the progress chart doesn't need rarity, so it uses what's kept however old. A game's
+description and banner are kept for a month.
 
 **On a phone**, add it to the home screen (iPhone: Safari → Share → Add to Home Screen;
 Android: Chrome → Install app). It then opens full screen with its own icon, and Safari
