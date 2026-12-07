@@ -28,6 +28,15 @@ jobs:
       - run: npm run check
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
+      # Traces of any test that failed or needed a retry (flaky), to see what happened.
+      # Fake accounts only, so there's nothing private in them.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: test-traces
+          path: browser/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Publishes main plus every open PR that passes its checks, merged together, to the preview
   # address: all the changes waiting to merge can be tried at once (on a phone too). It keeps
