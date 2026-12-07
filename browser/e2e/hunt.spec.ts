@@ -123,6 +123,10 @@ test("finished goals collect below, and the rest can be put in order", async ({ 
   await expect(page.locator("#hunt-reorder-hint ~ [aria-live]")).toHaveText(
     "Now hunting Champion.",
   );
+  // A game ahead shows its figures, not just its bar.
+  const halo = upNext.locator(".stop.is-ahead", { hasText: "Halo Infinite" });
+  await expect(halo).toContainText("2 / 4 achievements");
+  await expect(halo).toContainText("100 / 200");
 
   // Add another, then reorder up next with the keyboard.
   await page.getByRole("button", { name: "Add to hunt" }).click();
