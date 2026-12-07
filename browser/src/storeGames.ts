@@ -27,6 +27,7 @@ export interface StoreGame {
 export interface StoreTitle {
   titleId: string | undefined; // its Xbox title ID; undefined if it has none
   hasAchievements: boolean;
+  is360: boolean; // an Xbox 360 game you can play on newer consoles: titleId is its 360 one
 }
 
 export class StoreError extends AppError {
@@ -112,9 +113,10 @@ export async function storeTitle(
   return withoutBundle(product);
 }
 
-const withoutBundle = ({ titleId, hasAchievements }: StoreProduct): StoreTitle => ({
+const withoutBundle = ({ titleId, hasAchievements, is360 }: StoreProduct): StoreTitle => ({
   titleId,
   hasAchievements,
+  is360,
 });
 
 async function storeProduct(productId: string, fetcher: typeof fetch): Promise<StoreProduct> {
@@ -127,7 +129,11 @@ async function storeProduct(productId: string, fetcher: typeof fetch): Promise<S
 interface RawCatalogueProduct {
   ProductType?: unknown;
   AlternateIds?: { IdType?: unknown; Value?: unknown }[];
-  Properties?: { Attributes?: { Name?: unknown }[] | null };
+  Properties?: {
+    Attributes?: { Name?: unknown }[] | null;
+    PackageIdentityName?: unknown;
+    ProductGroupName?: unknown;
+  };
   DisplaySkuAvailabilities?: {
     Sku?: { Properties?: { BundledSkus?: { BigId?: unknown; IsPrimary?: unknown }[] | null } };
   }[];
@@ -146,14 +152,32 @@ export function productOf(body: unknown): StoreProduct {
   const skus = product?.DisplaySkuAvailabilities?.[0]?.Sku?.Properties?.BundledSkus ?? [];
   const primary = skus.find((sku) => sku?.IsPrimary === true)?.BigId;
   const isGame = product?.ProductType === "Game";
+  const original = xbox360TitleId(product);
   return {
-    titleId: isGame ? titleId : undefined,
+    titleId: isGame ? (original ?? titleId) : undefined,
+    is360: isGame && original !== undefined,
     // Newer games say XblAchievements; older ones (Far Cry 4, say) only say XboxLive.
     hasAchievements: attributes.some(
       (a) => a?.Name === "XblAchievements" || a?.Name === "XboxLive",
     ),
     bundled: isGame && isProductId(primary) && primary !== productIdOf(body) ? primary : undefined,
   };
+}
+
+/**
+ * An Xbox 360 game you can play on newer consoles is sold wrapped in a newer package, with
+ * the package's own title ID. Your game history, and the game's achievements, use the
+ * original 360 one, which only shows in the catalogue's group name, in hexadecimal:
+ * "[Fission] Halo 3 (4D5307E6)".
+ */
+function xbox360TitleId(product: RawCatalogueProduct | undefined): string | undefined {
+  const properties = product?.Properties;
+  const wrapped =
+    typeof properties?.PackageIdentityName === "string" &&
+    properties.PackageIdentityName.startsWith("Xbox360BackwardCompatibil.");
+  const group = typeof properties?.ProductGroupName === "string" ? properties.ProductGroupName : "";
+  const hex = /\(([0-9A-F]{8})\)$/i.exec(group)?.[1];
+  return wrapped && hex ? String(Number.parseInt(hex, 16)) : undefined;
 }
 
 const productIdOf = (body: unknown) =>

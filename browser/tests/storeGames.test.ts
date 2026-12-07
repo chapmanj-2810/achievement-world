@@ -79,6 +79,7 @@ it("reads a game's Xbox title ID and whether it has achievements", async () => {
   expect(productOf(product("Game", ["XboxLive", "XblAchievements"]))).toEqual({
     titleId: "1234567890",
     hasAchievements: true,
+    is360: false,
     bundled: undefined,
   });
   // Older games only say they have Xbox Live, which comes with achievements.
@@ -87,11 +88,17 @@ it("reads a game's Xbox title ID and whether it has achievements", async () => {
   expect(productOf(product("Game", null))).toEqual({
     titleId: "1234567890",
     hasAchievements: false,
+    is360: false,
     bundled: undefined,
   });
   expect(productOf(product("Durable", ["XblAchievements"])).titleId).toBeUndefined(); // an add-on
   expect(productOf(product("Game", [], "12ab")).titleId).toBeUndefined();
-  expect(productOf({})).toEqual({ titleId: undefined, hasAchievements: false, bundled: undefined });
+  expect(productOf({})).toEqual({
+    titleId: undefined,
+    hasAchievements: false,
+    is360: false,
+    bundled: undefined,
+  });
 
   const fetcher = (async (url: string) => {
     expect(url).toBe(
@@ -100,6 +107,50 @@ it("reads a game's Xbox title ID and whether it has achievements", async () => {
     return Response.json(product("Game", ["XblAchievements"]));
   }) as typeof fetch;
   expect((await storeTitle("9AAAAAAAAAA1", fetcher)).titleId).toBe("1234567890");
+});
+
+it("uses an Xbox 360 game's own title ID, not its newer package's", () => {
+  // As the catalogue lists Halo 3, playable on newer consoles.
+  const wrapped = (
+    group: unknown,
+    packageName: unknown = "Xbox360BackwardCompatibil.PrimaryHalo3",
+  ) => ({
+    Products: [
+      {
+        ProductType: "Game",
+        AlternateIds: [{ IdType: "XboxTitleId", Value: "867765860" }],
+        Properties: {
+          Attributes: [{ Name: "XboxLive" }],
+          PackageIdentityName: packageName,
+          ProductGroupName: group,
+        },
+      },
+    ],
+  });
+  expect(productOf(wrapped("[Fission] Halo 3 (4D5307E6)"))).toEqual({
+    titleId: "1297287142", // 0x4D5307E6: the one your game history uses
+    hasAchievements: true,
+    is360: true,
+    bundled: undefined,
+  });
+  // Anything else keeps the package's own ID.
+  for (const odd of [
+    wrapped("Halo 3"),
+    wrapped("[Fission] Halo 3 (4D5307E)"),
+    wrapped(42),
+    wrapped("[Fission] Halo 3 (4D5307E6)", "Microsoft.Halo3"),
+  ]) {
+    expect(productOf(odd)).toMatchObject({ titleId: "867765860", is360: false });
+  }
+});
+
+it("makes a goal of an Xbox 360 game you've not played, so its list is asked for the 360 way", () => {
+  const game = { productId: "BSXZVK24CMR3", name: "Halo 3", imageUrl: undefined };
+  const goal = storeGameGoal("1297287142", game, Date.parse("2026-12-07T09:00:00Z"), true);
+  expect(goal.generation).toBe("xbox360");
+  expect(cleanGoals([goal])).toEqual([goal]);
+  expect(cleanGoals([{ ...goal, generation: "xbox" }])[0]).not.toHaveProperty("generation");
+  expect(unplayedTitle(goal).generation).toBe("xbox360");
 });
 
 it("makes a goal of a game you've not played, and keeps its Store ID", () => {
@@ -173,6 +224,7 @@ it("finds the game inside an edition, which has no title ID of its own", async (
   expect(await storeTitle("9AAAAAAAAAA7", fetcher)).toEqual({
     titleId: "1234567890",
     hasAchievements: true,
+    is360: false,
   });
   expect(asked).toEqual(["9AAAAAAAAAA7", "9AAAAAAAAAA1"]);
 });

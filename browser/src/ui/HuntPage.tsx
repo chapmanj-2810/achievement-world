@@ -914,7 +914,9 @@ function StoreRow({
     }
     setTitleId(found.titleId);
     await hunt.add(
-      yours ? gameGoal(yours, Date.now()) : storeGameGoal(found.titleId, game, Date.now()),
+      yours
+        ? gameGoal(yours, Date.now())
+        : storeGameGoal(found.titleId, game, Date.now(), found.is360),
     );
   };
   return (

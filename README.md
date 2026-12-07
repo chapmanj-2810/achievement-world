@@ -229,10 +229,14 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   of Xbox's. The search doesn't give the Xbox title ID, so the product catalogue
   (`displaycatalog.mp.microsoft.com/v7.0/products`, which lets other websites read it) is
   asked for the game being added: `AlternateIds` has `XboxTitleId`, and the `XblAchievements`
-  attribute (or, on older games, `XboxLive`) says it has achievements. That answer is large
-  (~40 KB compressed per game), so it's only fetched for that one game. A goal keyed by that
-  title ID becomes live progress as soon as the game shows up in your title history (or one
-  with the same name does: Xbox 360 games are sold under a different ID).
+  attribute (or, on older games, `XboxLive`) says it has achievements. An Xbox 360 game
+  playable on newer consoles is sold in a newer package (`PackageIdentityName` starting
+  `Xbox360BackwardCompatibil.`) with its own title ID; the original 360 one, which your
+  history and its achievements use, is only in `ProductGroupName`, in hexadecimal:
+  `[Fission] Halo 3 (4D5307E6)`. Such a goal remembers it's a 360 game, so its list is asked
+  for the 360 way. The catalogue answer is large (~40 KB compressed per game), so it's only
+  fetched for the game being added. A goal keyed by that title ID becomes live progress as
+  soon as the game shows up in your title history.
 
 ## Progress over time
 
