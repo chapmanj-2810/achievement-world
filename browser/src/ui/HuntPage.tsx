@@ -232,7 +232,7 @@ function GoalLine({
       if (!list?.length) return <span class="muted">Not played yet</span>;
       const counts = countsOf(unplayedTitle(progress.goal), list);
       return (
-        <span class="hunt-row-progress is-unplayed">
+        <span class="hunt-row-progress is-figures">
           <Meter percent={0} label={`${progress.goal.name}: progress`} />
           <span class="muted">0 / {formatNumber(counts.count ?? 0)} achievements</span>
           <Gamerscore value={0} total={counts.total} className="gs muted" />
@@ -240,10 +240,18 @@ function GoalLine({
       );
     }
     if (progress.done) return <span class="muted">Every achievement unlocked</span>;
+    const counts = countsOf(title, list);
+    // Like the trail: by gamerscore, so the bar agrees with the figures beside it.
+    const percent = counts.total ? (100 * counts.earned) / counts.total : title.progressPercentage;
     return (
-      <span class="hunt-row-progress">
-        <Meter percent={title.progressPercentage} label={`${progress.goal.name}: progress`} />
-        <span class="muted">{Math.floor(title.progressPercentage)}%</span>
+      <span class="hunt-row-progress is-figures">
+        <Meter percent={percent} label={`${progress.goal.name}: progress`} />
+        {counts.count !== undefined && counts.unlocked !== undefined && (
+          <span class="muted">
+            {formatNumber(counts.unlocked)} / {formatNumber(counts.count)} achievements
+          </span>
+        )}
+        <Gamerscore value={counts.earned} total={counts.total} className="gs muted" />
       </span>
     );
   }
@@ -1347,10 +1355,13 @@ export function HuntPage({
     return g.kind === "game" && !(title && isCompleted(title));
   });
   // Lists are kept under each goal's own title ID, whichever version of the game they're for.
+  // The one you're on comes first; games ahead follow, for their figures (kept, so quick).
   const wanted = new Map<string, Title>();
+  const firstTitle = firstGame && find(firstGame);
+  if (firstGame && firstTitle) wanted.set(firstGame.titleId, firstTitle);
   for (const g of goals) {
     const title = find(g);
-    if (title && (g.kind === "achievement" || g === firstGame)) wanted.set(g.titleId, title);
+    if (title && (g.kind === "achievement" || !isCompleted(title))) wanted.set(g.titleId, title);
     // Games you've not played yet aren't in your history: their lists say what's in them.
     if (!title && g.kind === "game") wanted.set(g.titleId, unplayedTitle(g));
   }
