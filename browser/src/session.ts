@@ -8,6 +8,7 @@ import type { XboxSession } from "./auth/xbox";
 import { type Backup, BackupError, makeBackup } from "./backup";
 import { OfflineError, SignInError, XboxApiError } from "./errors";
 import { type Goal, Hunt } from "./hunt";
+import { Journal } from "./journal";
 import { connected } from "./network";
 import {
   type GameAchievement,
@@ -303,7 +304,7 @@ export class Library {
     return saveTags(this.store, tags);
   }
 
-  /** Your settings, hall of fame, tags and hunt, to save as a file. */
+  /** Your settings, hall of fame, tags, hunt and journal, to save as a file. */
   async backup(): Promise<Backup> {
     const xuid = await this.xuid();
     const gamertag = (await this.saved(xuid))?.profile.gamertag ?? "";
@@ -315,6 +316,7 @@ export class Library {
       await hall.entries(),
       await this.tags(),
       await new Hunt(this.store, xuid).goals(),
+      await new Journal(this.store, xuid).entries(),
       this.now(),
     );
   }
@@ -339,6 +341,7 @@ export class Library {
     const merged = mergeTags(await this.tags(), backup.tags);
     const tags = merged.added ? await this.saveTags(merged.tags) : merged.tags;
     const hunt = await new Hunt(this.store, xuid).restore(backup.hunt);
+    await new Journal(this.store, xuid).restore(backup.journal);
     return {
       settings,
       hallOfFame: entries,
@@ -354,6 +357,11 @@ export class Library {
   /** Your hunt: what you're going for next. */
   async hunt(): Promise<Hunt> {
     return new Hunt(this.store, await this.xuid());
+  }
+
+  /** Your hunt's journal, and what's moved on since you last looked. */
+  async journal(): Promise<Journal> {
+    return new Journal(this.store, await this.xuid());
   }
 
   /** Your hall of fame. */

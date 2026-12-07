@@ -7,6 +7,7 @@ import {
   readBackup,
 } from "../src/backup";
 import type { Goal } from "../src/hunt";
+import type { JournalEntry } from "../src/journal";
 import type { GameAchievement } from "../src/profile";
 import type { Tags } from "../src/tags";
 import { restoredMessage } from "../src/ui/SettingsPage";
@@ -46,8 +47,12 @@ const HUNT: Goal[] = [
   },
 ];
 
+const JOURNAL: JournalEntry[] = [
+  { kind: "finished", key: "game/1", name: "Halo Infinite", at: "2026-12-03T09:00:00.000Z" },
+];
+
 it("reads back what it writes", () => {
-  const backup = makeBackup("2535", "Tester", SETTINGS, [ENTRY], TAGS, HUNT, NOW);
+  const backup = makeBackup("2535", "Tester", SETTINGS, [ENTRY], TAGS, HUNT, JOURNAL, NOW);
   expect(readBackup(JSON.stringify(backup))).toEqual({ backup, skipped: 0 });
   expect(backup.exportedAt).toBe("2026-12-04T09:30:00.000Z");
 });
@@ -96,7 +101,7 @@ it("reads the retired Python app's backups", () => {
 });
 
 describe("a file that isn't a good backup", () => {
-  const backup = makeBackup("2535", "Tester", SETTINGS, [ENTRY], TAGS, HUNT, NOW);
+  const backup = makeBackup("2535", "Tester", SETTINGS, [ENTRY], TAGS, HUNT, JOURNAL, NOW);
 
   it("is turned away, plainly", () => {
     for (const text of ["not json", "[]", "null", '{"format":"something-else","xuid":"1"}'])
@@ -114,11 +119,13 @@ describe("a file that isn't a good backup", () => {
       hallOfFame: [ENTRY, { titleId: 11 }, null, "nonsense"],
       tags: { "11": { "1": ["multiplayer", "speedrun", 7], "2": "coop", "3": [] }, "12": null },
       hunt: [HUNT[0], { kind: "game", titleId: "__proto__", name: "x" }, { kind: "boss" }, HUNT[0]],
+      journal: [JOURNAL[0], { kind: "finished", key: "../x", name: "x", at: "soon" }, 7],
     };
     const { backup: read, skipped } = readBackup(JSON.stringify(mangled));
     expect(read.tags).toEqual({ "11": { "1": ["multiplayer"] } });
     expect(read.hallOfFame).toEqual([ENTRY]);
     expect(read.hunt).toEqual([HUNT[0]]); // and only once
+    expect(read.journal).toEqual(JOURNAL);
     expect(skipped).toBe(3);
     expect(read.settings).toEqual({ alwaysShowSecrets: false, firstXbox: "" });
   });

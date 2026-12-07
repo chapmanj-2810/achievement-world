@@ -99,7 +99,7 @@ h1, h2, h3, .tile-value, .brand { font-family: var(--font-display); }
 .topbar {
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
   padding: 0.75rem 1.5rem; background: var(--surface); border-bottom: 1px solid var(--border);
-  position: sticky; top: 0; z-index: 1;
+  position: sticky; top: 0; z-index: 10;
 }
 .brand { font-weight: 700; text-decoration: none; gap: 0.4em; }
 .brand-icon { width: 1.35em; height: 1.35em; color: var(--accent); }
@@ -633,7 +633,9 @@ button.picker-row:hover { border-color: var(--ink-2); }
   display: flex; flex-direction: column; gap: var(--gap);
 }
 .journey.is-reordering { user-select: none; -webkit-user-select: none; }
-.stop { position: relative; --marker-y: 50%; --walked: var(--accent); }
+/* Its own layer: a marker sits over the path, but under the page's header as you scroll. */
+.stop { position: relative; isolation: isolate; --marker-y: 50%; --walked: var(--accent); }
+.stop:has(> details[open], .hunt-now-card > details[open]) { z-index: 3; } /* its open menu over the next stop */
 .stop::before, .stop::after, .journey-end::before {
   content: ""; position: absolute; left: calc(var(--path) / -2 - 1.5px); width: 0;
   border-left: 3px solid var(--walked);
@@ -677,7 +679,7 @@ button.picker-row:hover { border-color: var(--ink-2); }
 }
 .stop-next { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); font-weight: 600; }
 .stop.is-here + .stop { margin-top: 0.5rem; }
-.journey-end { position: relative; display: flex; align-items: center; margin: var(--gap) 0 0 var(--path); min-height: 2.5rem; --marker-y: 50%; }
+.journey-end { position: relative; isolation: isolate; display: flex; align-items: center; margin: var(--gap) 0 0 var(--path); min-height: 2.5rem; --marker-y: 50%; }
 .journey-end::before { top: calc(-1 * var(--gap)); height: calc(var(--gap) + 50%); }
 .stop-marker.is-end { background: var(--surface); color: var(--ink-2); border: 2px dashed var(--ink-2); }
 .journey-earlier { margin: 0 0 var(--gap) var(--path); font-size: 0.85rem; }
@@ -701,6 +703,34 @@ button.picker-row:hover { border-color: var(--ink-2); }
 }
 .trail-flag.is-passed .trail-flag-label { color: var(--accent-ink); font-weight: 700; }
 .trail-note { font-size: 0.9rem; }
+/* Since you were last here: a moment to enjoy, framed in the accent, before the path. */
+.hunt-news {
+  margin: 0 0 1.5rem; padding: 1rem 1.25rem; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--accent); box-shadow: inset 4px 0 0 var(--accent);
+  animation: news-in 0.35s ease-out;
+}
+@keyframes news-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .hunt-news { animation: none; } }
+.hunt-news-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+.hunt-news h2 { font-size: 1.05rem; margin: 0; display: inline-flex; align-items: center; gap: 0.5em; }
+.hunt-news h2 .heading-icon { color: var(--accent); }
+.hunt-news-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.hunt-news-list li { display: flex; align-items: center; gap: 0.6rem; }
+.hunt-news-list .icon { flex-shrink: 0; color: var(--accent-ink); }
+/* The journal: the moments along the way, with their dates. */
+.hunt-journal { margin: 2.5rem 0 2rem; }
+.hunt-journal h2 { font-size: 1.15rem; margin: 0 0 0.75rem; }
+.hunt-journal > p { margin: 0; }
+.journal-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.journal-list li {
+  display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.75rem; padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border); font-size: 0.95rem;
+}
+.journal-list time { font-variant-numeric: tabular-nums; }
+.journal-more { margin-top: 0.75rem; font-size: 0.85rem; }
+@media (max-width: 600px) {
+  .journal-list li { grid-template-columns: 1fr; gap: 0.1rem; }
+}
 .hunt-empty {
   max-width: 36rem; margin: 0 auto; padding: 3rem 1rem; text-align: center;
   display: flex; flex-direction: column; align-items: center; gap: 0.75rem;
