@@ -38,8 +38,8 @@ export const OVERVIEW_KEY = "overview";
 export const FRESH_FOR_MS = 5 * 60 * 1000;
 /** A game's achievements only change when its progress does; rarity drifts, so re-check daily. */
 export const ACHIEVEMENTS_FOR_MS = 24 * 60 * 60 * 1000;
-/** Store descriptions and screenshots rarely change. */
-export const DETAILS_FOR_MS = 24 * 60 * 60 * 1000;
+/** Store descriptions and screenshots rarely change, so they're re-checked monthly. */
+export const DETAILS_FOR_MS = 30 * 24 * 60 * 60 * 1000;
 const ACHIEVEMENTS_KEY = "achievements:";
 const DETAILS_KEY = "details:";
 const UNLOCKED_KEY = "unlocked:";

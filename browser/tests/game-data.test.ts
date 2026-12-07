@@ -234,12 +234,13 @@ describe("details", () => {
     );
   });
 
-  it("are kept for a day", async () => {
+  it("are kept for a month", async () => {
     const { library, relayed, later } = await setUp({ [DETAILS]: listing(true) });
     await library.details(HALO);
+    later(DETAILS_FOR_MS - 1);
     await library.details(HALO);
     expect(relayed()).toHaveLength(1);
-    later(DETAILS_FOR_MS);
+    later(1);
     await library.details(HALO);
     expect(relayed()).toHaveLength(2);
   });
