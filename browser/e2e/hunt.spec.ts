@@ -106,8 +106,9 @@ test("finished goals collect below, and the rest can be put in order", async ({ 
   await expect(now.getByRole("heading", { name: "Halo Infinite" })).toBeVisible();
   await expect(now.getByRole("heading", { name: "You are here" })).toBeVisible();
   // Halo Infinite: 100 of its 200 gamerscore, so past the 25% and 50% checkpoints.
+  // "50G away" is shown; screen readers hear the passed count and "50 gamerscore" instead.
   await expect(now.locator(".trail-note")).toHaveText(
-    "2 of 3 checkpoints passed. Next checkpoint: 75%, 50 gamerscore away.",
+    "2 of 3 checkpoints passed. 50G gamerscore away from the next checkpoint.",
   );
   const upNext = page.locator(".journey");
   await expect(upNext.locator(".stop.is-ahead .hunt-row-name")).toHaveText(["Champion"]);

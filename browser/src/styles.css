@@ -686,19 +686,23 @@ button.picker-row:hover { border-color: var(--ink-2); }
 .journey-earlier > span { display: inline-flex; align-items: center; gap: 0.4em; }
 /* Checkpoints: flags on the progress bar at 25, 50 and 75%. */
 .trail { display: flex; flex-direction: column; gap: 0.35rem; }
-.trail-track { position: relative; padding: 0.9rem 0 1.35rem; }
+.trail-track { position: relative; padding: 1.4rem 0 1.35rem; }
 .trail-track .meter { display: block; width: 100%; }
+/* Each flag stands on a pole above the bar, and notches the bar, so it shows filled or not. */
 .trail-flag {
-  position: absolute; top: 0.3rem; height: calc(0.6rem + 8px); width: 0; border-left: 2px solid var(--ink-2);
+  position: absolute; top: 0.15rem; height: 1.25rem; width: 0; border-left: 2px solid var(--ink-2);
 }
 .trail-flag::before {
-  content: ""; position: absolute; top: 0; left: 0; width: 10px; height: 8px;
+  content: ""; position: absolute; top: 0; left: 0; width: 11px; height: 9px;
   background: var(--surface); border: 2px solid var(--ink-2); border-left: 0; border-radius: 0 2px 2px 0;
+}
+.trail-flag::after {
+  content: ""; position: absolute; top: 1.25rem; left: -2px; width: 2px; height: 8px; background: var(--surface);
 }
 .trail-flag.is-passed { border-color: var(--accent); }
 .trail-flag.is-passed::before { background: var(--accent); border-color: var(--accent); }
 .trail-flag-label {
-  position: absolute; top: calc(0.6rem + 8px + 0.25rem); left: 0; transform: translateX(-50%);
+  position: absolute; top: calc(1.25rem + 8px + 0.25rem); left: 0; transform: translateX(-50%);
   font-size: 0.7rem; color: var(--ink-2); font-variant-numeric: tabular-nums;
 }
 .trail-flag.is-passed .trail-flag-label { color: var(--accent-ink); font-weight: 700; }
