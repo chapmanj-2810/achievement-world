@@ -581,10 +581,9 @@ button.picker-row:hover { border-color: var(--ink-2); }
 .picker-facts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.6em; font-size: 0.85rem; }
 
 /* Hunt: what you're going for next. The goal you're on now stands out, framed in the accent. */
-.hunt-head { align-items: center; }
+.hunt-head { display: flex; justify-content: flex-end; margin-bottom: 1rem; }
 .hunt-add > span, .hunt-toggle > span { display: inline-flex; align-items: center; gap: 0.5em; }
 .hunt-toggle { align-self: flex-start; margin-top: 0.75rem; }
-.hunt-intro { margin: 0 0 1.5rem; }
 .hunt-now-card {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1.25rem; align-items: start;
   padding: 1.25rem; background: var(--surface); border: 2px solid var(--accent); border-radius: var(--radius);
@@ -600,7 +599,6 @@ button.picker-row:hover { border-color: var(--ink-2); }
 .hunt-now-body h3 a, .hunt-row-name { color: inherit; text-decoration: none; }
 .hunt-now-body h3 a:hover, .hunt-row-name:hover { text-decoration: underline; }
 .hunt-now-body .figures { justify-content: flex-start; gap: 0.25rem 1.5rem; margin: 0; }
-.hunt-left { font-weight: 600; }
 .hunt-achievement-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .hunt-row {
   position: relative; display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.5rem 0.6rem 0.6rem;

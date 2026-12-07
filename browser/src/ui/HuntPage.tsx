@@ -59,17 +59,19 @@ export interface HuntControls {
   move: (key: string, to: number) => Promise<void>;
 }
 
-/** "Add to hunt" or "Remove from hunt", as a button or a menu item. Closes its menu once done. */
+/** "Hunt" or "Remove from hunt", as a button or a menu item. Closes its menu once done. */
 export function HuntButton({
   hunting,
   onToggle,
   className = "menu-item",
   label,
+  what,
 }: {
   hunting: boolean;
   onToggle: () => Promise<void>;
   className?: string;
   label?: string; // what screen readers hear instead, e.g. "Add Halo Infinite to your hunt"
+  what?: string; // said after "Hunt" for screen readers, e.g. "this game"
 }) {
   const [busy, setBusy] = useState(false);
   return (
@@ -91,7 +93,11 @@ export function HuntButton({
     >
       <span>
         <Icon name={hunting ? "cross" : "target"} />
-        {hunting ? "Remove from hunt" : "Add to hunt"}
+        {hunting ? (
+          "Remove from hunt"
+        ) : (
+          <>Hunt{what && <span class="visually-hidden"> {what}</span>}</>
+        )}
       </span>
     </button>
   );
@@ -355,24 +361,12 @@ function NowGame({
     : list?.length
       ? countsOf(unplayedTitle(goal), list)
       : undefined;
-  const notPlayed = !title && (
-    <p class="muted">
-      You haven't played this yet. Your progress shows here as soon as you do.
-      {goal.productId && (
-        <>
-          {" "}
-          <a href={storePage(goal.productId)}>See it on the Xbox website</a>.
-        </>
-      )}
-    </p>
-  );
-  if (!counts) return notPlayed || null;
+  // Until Xbox lists what's in a game you've not played, there's nothing to count.
+  if (!counts) return title ? null : <p class="muted">Not played yet</p>;
   return (
     <>
-      {notPlayed}
       <Trail counts={counts} />
       <GameFigures counts={counts} />
-      <p class="hunt-left">{leftIn(counts)}</p>
       {rarest?.unlockedByPercent !== undefined && (
         <p class="muted hunt-rarest">
           The rarest one left
@@ -1150,16 +1144,15 @@ export function HuntPage({
     <button type="button" class="button-quiet hunt-add" onClick={() => setPicking(true)}>
       <span>
         <Icon name="plus" />
-        Add to hunt
+        Add<span class="visually-hidden"> to hunt</span>
       </span>
     </button>
   );
   return (
     <>
-      <div class="section-head hunt-head">
-        <h1>Hunt</h1>
-        {goals.length > 0 && addButton}
-      </div>
+      {/* The menu already says where you are, so the page's title is for screen readers. */}
+      <h1 class="visually-hidden">Hunt</h1>
+      {goals.length > 0 && <div class="hunt-head">{addButton}</div>}
       {!hunt.goals ? (
         <p class="muted">Loading your hunt…</p>
       ) : goals.length === 0 ? (
@@ -1177,19 +1170,14 @@ export function HuntPage({
           {addButton}
         </div>
       ) : (
-        <>
-          <p class="muted hunt-intro">
-            Progress comes straight from Xbox, so it moves on by itself as you unlock things.
-          </p>
-          <Journey
-            progress={progress}
-            lists={lists}
-            goals={goals}
-            hunt={hunt}
-            showSecrets={showSecrets}
-            onAdd={() => setPicking(true)}
-          />
-        </>
+        <Journey
+          progress={progress}
+          lists={lists}
+          goals={goals}
+          hunt={hunt}
+          showSecrets={showSecrets}
+          onAdd={() => setPicking(true)}
+        />
       )}
       <AddToHunt
         open={picking}

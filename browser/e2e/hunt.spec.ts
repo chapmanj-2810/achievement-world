@@ -47,7 +47,7 @@ test("an empty hunt says how to start, and a game added from it becomes the one 
   const now = page.locator('[aria-current="step"]');
   await expect(now.getByRole("heading", { name: "Halo Infinite" })).toBeVisible();
   await expect(now).toContainText("2 / 4 achievements");
-  await expect(now).toContainText("2 achievements and 100 gamerscore to go");
+  await expect(page.getByRole("heading", { level: 1, name: "Hunt" })).toBeAttached();
   // Its rarest locked achievement, from the game's list.
   await expect(now).toContainText(
     "The rarest one left, Collector, was unlocked by only 5.0% of gamers.",
@@ -62,23 +62,23 @@ test("adding games and achievements from their pages", async ({ page }) => {
   const errors = collectErrors(page);
   await signIn(page);
   await openGame(page, "Halo Infinite");
-  await page.getByRole("button", { name: "Add to hunt" }).click();
+  await page.getByRole("button", { name: "Hunt this game" }).click();
   await expect(page.getByRole("button", { name: "Remove from hunt" })).toBeVisible();
 
   // A locked achievement, from its menu; unlocked ones have nothing left to hunt.
   const collector = page.locator(".achievement", { hasText: "Collector" });
   await collector.getByLabel("More options for Collector").click();
-  await collector.getByRole("button", { name: "Add to hunt" }).click();
+  await collector.getByRole("button", { name: "Hunt", exact: true }).click();
   await expect(collector.locator(".badge-hunting")).toHaveText("Hunting");
   const firstSteps = page.locator(".achievement", { hasText: "First Steps" });
   await firstSteps.getByLabel("More options for First Steps").click();
-  await expect(firstSteps.getByRole("button", { name: "Add to hunt" })).toHaveCount(0);
+  await expect(firstSteps.getByRole("button", { name: "Hunt", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // A finished game can't be added.
   await openGame(page, "Gears of War");
   await expect(page.getByRole("heading", { level: 1, name: "Gears of War" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add to hunt" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Hunt this game" })).toHaveCount(0);
 
   await openHunt(page);
   await expect(
@@ -318,11 +318,10 @@ test("adding a game you haven't played, found on the Microsoft Store", async ({ 
 
   const now = page.locator('[aria-current="step"]');
   await expect(now.getByRole("heading", { name: "Moss Garden" })).toBeVisible();
-  await expect(now).toContainText("You haven't played this yet.");
   // Xbox lists what's in it, so there's a target before you start.
   await expect(now).toContainText("0 / 4 achievements");
-  await expect(now).toContainText("4 achievements and 200 gamerscore to go");
-  await expect(now.getByRole("link", { name: "See it on the Xbox website" })).toHaveAttribute(
+  // Its name links to it on the Xbox website.
+  await expect(now.getByRole("link", { name: "Moss Garden" })).toHaveAttribute(
     "href",
     "https://www.xbox.com/en-GB/games/store/_/9AAAAAAAAAA1",
   );

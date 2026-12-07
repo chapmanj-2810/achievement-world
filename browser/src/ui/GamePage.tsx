@@ -595,6 +595,7 @@ function Hero({
           <HuntButton
             hunting={hunting}
             className="button-quiet hunt-toggle"
+            what="this game"
             onToggle={() =>
               hunting
                 ? hunt.remove(gameGoalKey(title.titleId))
