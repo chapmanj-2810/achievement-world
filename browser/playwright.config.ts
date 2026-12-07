@@ -6,9 +6,13 @@ export default defineConfig({
   testDir: "e2e",
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? "github" : "list",
+  // GitHub's machines are slower and busier, and now and then a test trips on timing there
+  // that never shows here. One retry there keeps that from failing a PR, but it's still
+  // reported as flaky, and the retry records a trace (kept with the run) to see why.
+  retries: process.env.CI ? 1 : 0,
   // The service worker is off except where a test turns it on (install.spec.ts): it would
   // fetch pictures itself, out of reach of the tests' fake Xbox.
-  use: { baseURL: `http://localhost:${PORT}`, serviceWorkers: "block" },
+  use: { baseURL: `http://localhost:${PORT}`, serviceWorkers: "block", trace: "on-first-retry" },
   projects: [
     {
       name: "desktop",

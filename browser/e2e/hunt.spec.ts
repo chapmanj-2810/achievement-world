@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   collectErrors,
   fakeMicrosoftAndXbox,
@@ -136,7 +136,9 @@ test("finished goals collect below, and the rest can be put in order", async ({ 
     "Halo Infinite",
     "NASCAR 09",
   ]);
-  await upNext.getByRole("button", { name: "Reorder NASCAR 09" }).focus();
+  const handle = upNext.getByRole("button", { name: "Reorder NASCAR 09" });
+  await handle.focus();
+  await expect(handle).toBeFocused(); // so the key below goes to it
   await holdDatabase(page); // busy, as on a phone, so the new order can't be saved yet
   await page.keyboard.press("ArrowUp");
   await expect(upNext.locator(".stop.is-ahead .hunt-row-name")).toHaveText([
@@ -177,8 +179,7 @@ test("dragging up next into a new order", async ({ page, isMobile }) => {
 
   const handle = upNext.getByRole("button", { name: "Reorder NASCAR 09" });
   await handle.scrollIntoViewIfNeeded(); // the path's taller than the window
-  const box = await handle.boundingBox();
-  if (!box) throw new Error("No handle");
+  const box = await settledBox(handle);
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
   if (isMobile) {
@@ -214,6 +215,21 @@ test("dragging up next into a new order", async ({ page, isMobile }) => {
     "Champion",
   ]);
 });
+
+/**
+ * Where something is once it's stopped moving: pictures and figures still loading can shift
+ * the rows, and a drag from where the handle was would miss it.
+ */
+async function settledBox(locator: Locator) {
+  let last: Awaited<ReturnType<Locator["boundingBox"]>> = null;
+  for (let tries = 0; tries < 50; tries++) {
+    const box = await locator.boundingBox();
+    if (box && JSON.stringify(box) === JSON.stringify(last)) return box;
+    last = box;
+    await locator.page().waitForTimeout(100);
+  }
+  throw new Error("It never stopped moving");
+}
 
 /**
  * A made-up Xbox store search, as the relay passes it back: Moss Garden has achievements;
