@@ -36,8 +36,13 @@ import { art, legacyMarketplaceImage, type Title } from "./xbox/titles";
 export const OVERVIEW_KEY = "overview";
 /** How long a saved copy counts as fresh. After that it's still shown, while a new one loads. */
 export const FRESH_FOR_MS = 5 * 60 * 1000;
-/** A game's achievements only change when its progress does; rarity drifts, so re-check daily. */
-export const ACHIEVEMENTS_FOR_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * A game's achievements only change when its progress does (see progressOf), but their rarity
+ * drifts, so lists showing rarity are re-checked: weekly for newer games, whose rarity still
+ * moves, and monthly for Xbox 360 games, whose players are long settled.
+ */
+export const RARITY_FOR_MS = { modern: 7 * DAY_MS, xbox360: 30 * DAY_MS } as const;
 /** Store descriptions and screenshots rarely change, so they're re-checked monthly. */
 export const DETAILS_FOR_MS = 30 * 24 * 60 * 60 * 1000;
 const ACHIEVEMENTS_KEY = "achievements:";
@@ -63,8 +68,15 @@ interface Kept<T> {
   value: T;
 }
 
-/** What a game's progress is, so its kept achievements are dropped when it changes. */
-const progressOf = (title: Title) => `${title.currentAchievements}/${title.currentGamerscore}`;
+/**
+ * What a game's progress is, so its kept achievements are dropped when it changes. The totals
+ * are in it too, so achievements added to a game (new content) show without waiting.
+ */
+const progressOf = (title: Title) =>
+  `${title.currentAchievements}/${title.currentGamerscore}/${title.totalAchievements}/${title.totalGamerscore}`;
+
+/** How long a game's achievement list can be kept while it's shown with rarity. */
+const rarityFor = (title: Title) => RARITY_FOR_MS[title.generation];
 
 /** A game page's banner and description. The banner is a store screenshot if there is one. */
 export interface GameDetails {
@@ -166,10 +178,16 @@ export class Library {
     return overview;
   }
 
-  /** Every achievement in a game, kept until the game's progress changes (or for a day). */
+  /**
+   * Every achievement in a game, kept until the game's progress changes, or for as long as
+   * its rarity can be (a week, or a month for Xbox 360 games).
+   */
   achievements(title: Title): Promise<Achievement[]> {
-    return this.keptOrFetched(`${ACHIEVEMENTS_KEY}${title.titleId}`, title, (api) =>
-      api.achievements(title),
+    return this.keptOrFetched(
+      `${ACHIEVEMENTS_KEY}${title.titleId}`,
+      title,
+      rarityFor(title),
+      (api) => api.achievements(title),
     );
   }
 
@@ -189,15 +207,16 @@ export class Library {
   }
 
   /**
-   * Just the achievements you've unlocked in a game, for the profile page. Taken from the
-   * game's full list if that's kept; otherwise one smaller request, kept the same way.
+   * Just the achievements you've unlocked in a game, with their rarity, for the profile page.
+   * Taken from the game's full list if that's kept; otherwise one smaller request, kept the
+   * same way.
    */
   async unlocked(title: Title): Promise<Achievement[]> {
     const xuid = await this.xuid();
     const all = await this.keptAchievements(`${ACHIEVEMENTS_KEY}${title.titleId}`, title, xuid);
-    if (all?.fresh) return all.value.filter((a) => a.isUnlocked);
+    if (all && this.isRecent(all, rarityFor(title))) return all.value.filter((a) => a.isUnlocked);
     try {
-      return await this.inUnlockOrder(title);
+      return await this.inUnlockOrder(title, rarityFor(title));
     } catch (error) {
       if (all && error instanceof OfflineError) return all.value.filter((a) => a.isUnlocked);
       throw error;
@@ -209,14 +228,22 @@ export class Library {
    * `unlocked`, never taken from the full list: for Xbox 360 games that's in the game's own
    * order, and the progress chart needs the unlock order. The profile asks for the same
    * games twice at once (rarest and progress), so each game is only fetched once.
+   *
+   * Without a limit, a kept list is used however old it is, as long as the game's progress
+   * hasn't changed: which you've unlocked, and when, can't have changed either. That's all
+   * the progress chart needs. Only rarity goes out of date, so `keptFor` is for when it's
+   * shown (see rarityFor).
    */
-  inUnlockOrder(title: Title): Promise<Achievement[]> {
+  async inUnlockOrder(title: Title, keptFor = Number.POSITIVE_INFINITY): Promise<Achievement[]> {
     const key = `${UNLOCKED_KEY}${title.titleId}`;
+    const xuid = await this.xuid();
+    const kept = await this.keptAchievements(key, title, xuid);
+    if (kept && this.isRecent(kept, keptFor)) return kept.value;
     let pending = this.loading.get(key);
     if (!pending) {
-      pending = this.keptOrFetched(key, title, (api) => api.unlockedAchievements(title)).finally(
-        () => this.loading.delete(key),
-      );
+      pending = this.fetchedAndKept(key, title, xuid, kept, (api) =>
+        api.unlockedAchievements(title),
+      ).finally(() => this.loading.delete(key));
       this.loading.set(key, pending);
     }
     return pending;
@@ -251,7 +278,9 @@ export class Library {
     let shown: GameAchievement[] = [];
     for (let i = 0; i < played.length; i += PARALLEL_GAMES) {
       const batch = played.slice(i, i + PARALLEL_GAMES);
-      const lists = await Promise.all(batch.map((t) => this.inUnlockOrder(t).catch(() => [])));
+      const lists = await Promise.all(
+        batch.map((t) => this.inUnlockOrder(t, rarityFor(t)).catch(() => [])),
+      );
       read.push(...batch.map((title, j) => ({ title, unlocked: lists[j] ?? [] })));
       shown = recent(read);
       const next = played[i + PARALLEL_GAMES];
@@ -394,26 +423,42 @@ export class Library {
     return new HallOfFame(this.store, await this.xuid());
   }
 
-  /** A game's kept achievements, if they're still for its progress; `fresh` if under a day old. */
+  /** A game's kept achievements, if they're still for its progress (however old). */
   private async keptAchievements(
     key: string,
     title: Title,
     xuid: string,
-  ): Promise<{ value: Achievement[]; fresh: boolean } | undefined> {
+  ): Promise<Kept<Achievement[]> | undefined> {
     const kept = await this.store.get<Kept<Achievement[]>>(key);
     if (kept?.xuid !== xuid || kept.progress !== progressOf(title)) return undefined;
-    return { value: kept.value, fresh: this.now() - kept.fetchedAt < ACHIEVEMENTS_FOR_MS };
+    return kept;
   }
 
-  /** The kept copy if it's fresh; otherwise a new one from Xbox, or the old copy offline. */
+  private isRecent(kept: Kept<unknown>, keptFor: number): boolean {
+    return this.now() - kept.fetchedAt < keptFor;
+  }
+
+  /** The kept copy if it's recent enough; otherwise a new one from Xbox, or the old copy offline. */
   private async keptOrFetched(
     key: string,
     title: Title,
+    keptFor: number,
     fetch: (api: XboxApi) => Promise<Achievement[]>,
   ): Promise<Achievement[]> {
     const xuid = await this.xuid();
     const kept = await this.keptAchievements(key, title, xuid);
-    if (kept?.fresh) return kept.value;
+    if (kept && this.isRecent(kept, keptFor)) return kept.value;
+    return this.fetchedAndKept(key, title, xuid, kept, fetch);
+  }
+
+  /** A new copy from Xbox, kept for next time. Offline, the old copy if there is one. */
+  private async fetchedAndKept(
+    key: string,
+    title: Title,
+    xuid: string,
+    kept: Kept<Achievement[]> | undefined,
+    fetch: (api: XboxApi) => Promise<Achievement[]>,
+  ): Promise<Achievement[]> {
     try {
       const { api } = await this.api();
       const value = await fetch(api);
