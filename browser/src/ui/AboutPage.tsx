@@ -45,8 +45,8 @@ export function AboutPage() {
           under its own <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>. To
           find artwork for games Xbox has no pictures of, a game's name (never anything about you)
           is looked up on the Microsoft Store, Steam and Wikipedia. When you search for a game to
-          add to your hunt, what you type is sent to the Microsoft Store's search (through the
-          relay), and the game you add is looked up there too. Like any website, the servers that
+          add to your hunt, what you type is sent to xbox.com's game search (through the relay), and
+          the game you add is looked up on the Microsoft Store. Like any website, the servers that
           pictures come from see your IP address.
         </p>
         <p>

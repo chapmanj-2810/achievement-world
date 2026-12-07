@@ -94,6 +94,10 @@ export async function fakeMicrosoftAndXbox(
       },
     });
   });
+  // Searching for games to hunt finds nothing, unless a test says otherwise.
+  await page.route("**/relay/emerald.xboxservices.com/**", (route) =>
+    route.fulfill({ json: { products: [] } }),
+  );
   // Searching by name for art: only Steam knows Gears of War, which has no Xbox pictures.
   await page.route("**/relay/storeedgefd.dsx.mp.microsoft.com/**", (route) =>
     route.fulfill({ json: { Payload: { SearchResults: [] } } }),

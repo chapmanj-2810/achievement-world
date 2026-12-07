@@ -44,6 +44,11 @@ const PUBLIC_SEARCHES: Record<string, RegExp> = {
   "store.steampowered.com": /^\/api\/(?:storesearch|appdetails)\/?$/,
 };
 const SEARCH_CACHE = "public, max-age=86400"; // a day
+// xbox.com's own game search, for finding games to hunt: unlike the Store's, it has console
+// versions and older games. It wants a correlation ID (any random one will do) and its
+// answers are big (about 300 KB), so the relay passes back only what the app shows.
+const XBOX_SEARCH = { host: "emerald.xboxservices.com", path: /^\/xboxcomfd\/search\/games$/ };
+const XBOX_SEARCH_FIELDS = 300; // characters: longer than any name or picture address
 const FORWARDED_REQUEST_HEADERS = [
   "accept",
   "accept-language",
@@ -84,6 +89,10 @@ async function answer(request: Request, fetcher: typeof fetch): Promise<Response
   const pictures = PICTURES[host];
   if (pictures) return picture(pictures, path, url.search, fetcher);
   const target = `https://${host}${path}${url.search}`;
+  if (host === XBOX_SEARCH.host) {
+    if (!XBOX_SEARCH.path.test(path)) return refuse(400, "The relay can't reach that service.");
+    return xboxSearch(target, fetcher);
+  }
   const search = PUBLIC_SEARCHES[host];
   if (search?.test(path)) {
     return json(target, { accept: "application/json" }, SEARCH_CACHE, "That service", fetcher);
@@ -119,6 +128,68 @@ async function json(
   returned.set("Content-Type", "application/json");
   returned.set("Cache-Control", cache);
   return new Response(upstream.body, { headers: returned });
+}
+
+/** A random correlation ID, as xbox.com's search wants: it ties nothing to anyone. */
+function correlationId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return `${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}.0`;
+}
+
+/** Asks xbox.com's search, and passes back just each product's ID, name, kind, consoles and picture. */
+async function xboxSearch(target: string, fetcher: typeof fetch): Promise<Response> {
+  const upstream = await fetcher(target, {
+    headers: { accept: "application/json", "ms-cv": correlationId() },
+    redirect: "manual",
+  });
+  const returned = new Headers({ "Cache-Control": "no-store" });
+  const wait = upstream.headers.get("retry-after");
+  if (wait) returned.set("Retry-After", wait);
+  if (!upstream.ok) return new Response(null, { status: upstream.status, headers: returned });
+  let body: unknown;
+  try {
+    body = (upstream.headers.get("content-type") ?? "").includes("json")
+      ? await upstream.json()
+      : undefined;
+  } catch {
+    body = undefined;
+  }
+  if (body === undefined) return refuse(502, "xbox.com didn't answer with data.");
+  returned.set("Content-Type", "application/json");
+  returned.set("Cache-Control", SEARCH_CACHE);
+  return new Response(JSON.stringify({ products: xboxProducts(body) }), { headers: returned });
+}
+
+const text = (value: unknown) =>
+  typeof value === "string" && value.length <= XBOX_SEARCH_FIELDS ? value : undefined;
+
+interface RawSummary {
+  productId?: unknown;
+  title?: unknown;
+  productKind?: unknown;
+  availableOn?: unknown;
+  images?: { boxArt?: { url?: unknown }; poster?: { url?: unknown } };
+}
+
+/** The products in xbox.com's answer, in its order, with only the fields the app reads. */
+export function xboxProducts(body: unknown) {
+  const summaries = (body as { productSummaries?: unknown } | null)?.productSummaries;
+  if (!Array.isArray(summaries)) return [];
+  return (summaries as RawSummary[]).flatMap((p) => {
+    const productId = text(p?.productId);
+    const title = text(p?.title);
+    if (!productId || !title) return [];
+    const on = Array.isArray(p.availableOn) ? p.availableOn : [];
+    return [
+      {
+        productId,
+        title,
+        kind: text(p.productKind),
+        availableOn: on.map(text).filter((d): d is string => d !== undefined),
+        image: text(p.images?.boxArt?.url) ?? text(p.images?.poster?.url),
+      },
+    ];
+  });
 }
 
 async function picture(

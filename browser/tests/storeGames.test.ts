@@ -10,29 +10,27 @@ import {
   storeTitle,
 } from "../src/storeGames";
 
-const card = (ProductId: string, Title: string, extra: object = {}) => ({
-  ProductId,
-  Title,
-  GamingOptionsXboxLive: true,
-  Images: [
-    { ImageType: "Poster", Url: `https://store-images.s-microsoft.com/image/poster-${ProductId}` },
-    { ImageType: "BoxArt", Url: `https://store-images.s-microsoft.com/image/box-${ProductId}` },
-  ],
+const product = (productId: string, title: string, extra: object = {}) => ({
+  productId,
+  title,
+  kind: "Game",
+  availableOn: ["XboxOne", "XboxSeriesX"],
+  image: `https://store-images.s-microsoft.com/image/box-${productId}`,
   ...extra,
 });
 
-it("finds whole games with Xbox features, each name once", () => {
+it("finds whole games on Xbox consoles, each name once", () => {
   const found = storeGames({
-    Payload: {
-      SearchResults: [
-        card("9AAAAAAAAAA1", "Moss Garden™"),
-        card("9AAAAAAAAAA2", "Moss Garden"), // the same game, sold again
-        card("9AAAAAAAAAA3", "Moss Garden: Night Bloom", { ParentId: "9AAAAAAAAAA1" }), // add-on
-        card("9AAAAAAAAAA4", "Pocket Kettle", { GamingOptionsXboxLive: false }),
-        card("bad id", "Odd"),
-        card("9AAAAAAAAAA5", "Lantern Fox", { Images: [] }),
-      ],
-    },
+    products: [
+      product("9AAAAAAAAAA1", "Moss Garden™"),
+      product("9AAAAAAAAAA2", "Moss Garden"), // the same game, sold again
+      product("9AAAAAAAAAA3", "Moss Garden: Night Bloom", { kind: "Durable" }), // add-on
+      product("9AAAAAAAAAA4", "Pocket Kettle", { availableOn: ["PC"] }), // PC only
+      product("9AAAAAAAAAA6", "Pocket Kettle Demo"),
+      product("9AAAAAAAAAA7", "Cloud Kettle", { availableOn: ["XCloud"] }), // streamed only
+      product("bad id", "Odd"),
+      product("9AAAAAAAAAA5", "Lantern Fox", { availableOn: ["Xbox360"], image: "http://x" }),
+    ],
   });
   expect(found).toEqual([
     {
@@ -43,7 +41,7 @@ it("finds whole games with Xbox features, each name once", () => {
     { productId: "9AAAAAAAAAA5", name: "Lantern Fox", imageUrl: undefined },
   ]);
   expect(storeGames(null)).toEqual([]);
-  expect(storeGames({ Payload: {} })).toEqual([]);
+  expect(storeGames({ products: "no" })).toEqual([]);
 });
 
 it("tells names apart only by what matters", () => {
@@ -54,12 +52,12 @@ it("searches through the relay, sending only what you typed", async () => {
   const asked: string[] = [];
   const fetcher = (async (url: string) => {
     asked.push(url);
-    return Response.json({ Payload: { SearchResults: [card("9AAAAAAAAAA1", "Moss Garden")] } });
+    return Response.json({ products: [product("9AAAAAAAAAA1", "Moss Garden")] });
   }) as typeof fetch;
   const found = await searchStore("  moss  ", fetcher);
   expect(found.map((g) => g.name)).toEqual(["Moss Garden"]);
   expect(asked).toEqual([
-    "/relay/storeedgefd.dsx.mp.microsoft.com/v9.0/search?market=GB&locale=en-GB&query=moss&mediaType=games",
+    "/relay/emerald.xboxservices.com/xboxcomfd/search/games?locale=en-GB&query=moss",
   ]);
   const down = (async () => new Response(null, { status: 503 })) as typeof fetch;
   await expect(searchStore("moss", down)).rejects.toThrow(StoreError);
@@ -81,6 +79,7 @@ it("reads a game's Xbox title ID and whether it has achievements", async () => {
   expect(productOf(product("Game", ["XboxLive", "XblAchievements"]))).toEqual({
     titleId: "1234567890",
     hasAchievements: true,
+    is360: false,
     bundled: undefined,
   });
   // Older games only say they have Xbox Live, which comes with achievements.
@@ -89,11 +88,17 @@ it("reads a game's Xbox title ID and whether it has achievements", async () => {
   expect(productOf(product("Game", null))).toEqual({
     titleId: "1234567890",
     hasAchievements: false,
+    is360: false,
     bundled: undefined,
   });
   expect(productOf(product("Durable", ["XblAchievements"])).titleId).toBeUndefined(); // an add-on
   expect(productOf(product("Game", [], "12ab")).titleId).toBeUndefined();
-  expect(productOf({})).toEqual({ titleId: undefined, hasAchievements: false, bundled: undefined });
+  expect(productOf({})).toEqual({
+    titleId: undefined,
+    hasAchievements: false,
+    is360: false,
+    bundled: undefined,
+  });
 
   const fetcher = (async (url: string) => {
     expect(url).toBe(
@@ -102,6 +107,50 @@ it("reads a game's Xbox title ID and whether it has achievements", async () => {
     return Response.json(product("Game", ["XblAchievements"]));
   }) as typeof fetch;
   expect((await storeTitle("9AAAAAAAAAA1", fetcher)).titleId).toBe("1234567890");
+});
+
+it("uses an Xbox 360 game's own title ID, not its newer package's", () => {
+  // As the catalogue lists Halo 3, playable on newer consoles.
+  const wrapped = (
+    group: unknown,
+    packageName: unknown = "Xbox360BackwardCompatibil.PrimaryHalo3",
+  ) => ({
+    Products: [
+      {
+        ProductType: "Game",
+        AlternateIds: [{ IdType: "XboxTitleId", Value: "867765860" }],
+        Properties: {
+          Attributes: [{ Name: "XboxLive" }],
+          PackageIdentityName: packageName,
+          ProductGroupName: group,
+        },
+      },
+    ],
+  });
+  expect(productOf(wrapped("[Fission] Halo 3 (4D5307E6)"))).toEqual({
+    titleId: "1297287142", // 0x4D5307E6: the one your game history uses
+    hasAchievements: true,
+    is360: true,
+    bundled: undefined,
+  });
+  // Anything else keeps the package's own ID.
+  for (const odd of [
+    wrapped("Halo 3"),
+    wrapped("[Fission] Halo 3 (4D5307E)"),
+    wrapped(42),
+    wrapped("[Fission] Halo 3 (4D5307E6)", "Microsoft.Halo3"),
+  ]) {
+    expect(productOf(odd)).toMatchObject({ titleId: "867765860", is360: false });
+  }
+});
+
+it("makes a goal of an Xbox 360 game you've not played, so its list is asked for the 360 way", () => {
+  const game = { productId: "BSXZVK24CMR3", name: "Halo 3", imageUrl: undefined };
+  const goal = storeGameGoal("1297287142", game, Date.parse("2026-12-07T09:00:00Z"), true);
+  expect(goal.generation).toBe("xbox360");
+  expect(cleanGoals([goal])).toEqual([goal]);
+  expect(cleanGoals([{ ...goal, generation: "xbox" }])[0]).not.toHaveProperty("generation");
+  expect(unplayedTitle(goal).generation).toBe("xbox360");
 });
 
 it("makes a goal of a game you've not played, and keeps its Store ID", () => {
@@ -175,6 +224,7 @@ it("finds the game inside an edition, which has no title ID of its own", async (
   expect(await storeTitle("9AAAAAAAAAA7", fetcher)).toEqual({
     titleId: "1234567890",
     hasAchievements: true,
+    is360: false,
   });
   expect(asked).toEqual(["9AAAAAAAAAA7", "9AAAAAAAAAA1"]);
 });

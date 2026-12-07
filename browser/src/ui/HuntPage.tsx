@@ -821,7 +821,7 @@ type StoreSearch =
   | { kind: "failed" }
   | { kind: "ready"; games: StoreGame[] };
 
-/** Searches the Microsoft Store as you type, once you pause. */
+/** Searches the Xbox store as you type, once you pause. */
 function useStoreSearch(query: string, open: boolean): StoreSearch {
   const [found, setFound] = useState<StoreSearch>({ kind: "idle" });
   useEffect(() => {
@@ -900,7 +900,7 @@ function StoreRow({
     try {
       found = await storeTitle(game.productId);
     } catch {
-      setNote("Couldn't reach the Microsoft Store. Try again in a moment.");
+      setNote("Couldn't reach the Xbox store. Try again in a moment.");
       return;
     }
     if (!found.titleId || !found.hasAchievements) {
@@ -914,7 +914,9 @@ function StoreRow({
     }
     setTitleId(found.titleId);
     await hunt.add(
-      yours ? gameGoal(yours, Date.now()) : storeGameGoal(found.titleId, game, Date.now()),
+      yours
+        ? gameGoal(yours, Date.now())
+        : storeGameGoal(found.titleId, game, Date.now(), found.is360),
     );
   };
   return (
@@ -923,7 +925,7 @@ function StoreRow({
       <span class="picker-row-text">
         <strong>{game.name}</strong>
         <span class="muted" aria-live="polite">
-          {note || "On the Microsoft Store"}
+          {note || "On the Xbox store"}
         </span>
       </span>
       {titleId && hunt.has(gameGoalKey(titleId)) ? (
@@ -1024,7 +1026,7 @@ function AchievementChoices({
 
 /**
  * Adding to the hunt: search your games (add one, or choose from its achievements), and the
- * Microsoft Store for games you haven't played.
+ * Xbox store for games you haven't played.
  */
 function AddToHunt({
   open,
@@ -1187,13 +1189,13 @@ function AddToHunt({
             )}
             <p class="muted" aria-live="polite">
               {query.length < STORE_SEARCH_MIN
-                ? "Type a name to find games you haven't played yet on the Microsoft Store."
+                ? "Type a name to find games you haven't played yet on the Xbox store."
                 : store.kind === "searching"
-                  ? "Searching the Microsoft Store…"
+                  ? "Searching the Xbox store…"
                   : store.kind === "failed"
-                    ? "Couldn't search the Microsoft Store. Check your connection and try again."
+                    ? "Couldn't search the Xbox store. Check your connection and try again."
                     : fromStore.length === 0
-                      ? "No other games with achievements match on the Microsoft Store."
+                      ? "No other games with achievements match on the Xbox store."
                       : ""}
             </p>
           </>

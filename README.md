@@ -22,7 +22,7 @@ kept on your own device, and no server holds anyone's data.
   achievements, your hall of fame (the achievements you're proudest of), and a chart of your
   progress over time (the past month, year, 5 years or all time).
 - **Hunt:** plan what to go for next: whole games (even ones you haven't played, found on
-  the Microsoft Store), or single achievements, added from the Hunt page or with "Hunt" on a
+  the Xbox store), or single achievements, added from the Hunt page or with "Hunt" on a
   game's page. It's laid out as a journey: the first goal still to finish is where you are,
   with your progress, checkpoints at 25, 50 and 75% of a game's gamerscore, and the rarest achievement
   still to get; the rest lie ahead, in your order (drag, or use the arrow keys or the ⋯
@@ -128,14 +128,14 @@ browser/
   src/profile.ts     Profile stats, rarest achievements, and the hall of fame
   src/hunt.ts        Your hunt (games and achievements to go for next), and its progress
   src/journal.ts     Your hunt's journal, and what's moved on since you were last here
-  src/storeGames.ts  Finding games on the Microsoft Store, for hunting ones you haven't played
+  src/storeGames.ts  Finding games on the Xbox store, for hunting ones you haven't played
   src/timeline.ts    Your progress over time, including unlocks Xbox has no date for
   src/settings.ts    Your settings, kept on the device
   src/tags.ts        Your achievement tags (Multiplayer, Offline Co-op, Missable, DLC), kept on the device
   src/backup.ts      Backup files of your settings, hall of fame, tags and hunt
   src/ui/            Screens (Preact), and the icons (icons.svg, built into the page)
   functions/relay/   The relay (a Cloudflare Pages Function): passes requests on to Xbox,
-                     and to Microsoft Store and Steam searches (public JSON only)
+                     and to xbox.com, Microsoft Store and Steam searches (public JSON only)
   src/styles.css     The styles (bundled, so each version's has its own name)
   public/            Fonts, app icons and security headers
   public/sw.js       The service worker: the app's files and pictures, for offline use
@@ -219,14 +219,24 @@ These Xbox Live endpoints aren't officially documented for third-party use. Quir
   days. Games with no match get a blurred box-art backdrop.
 - **Image hosts:** `images-eds.xboxlive.com` only works over plain http, but
   `images-eds-ssl.xboxlive.com` serves the same images over https.
-- **Games you haven't played** come from the Microsoft Store's search
-  (`storeedgefd.dsx.mp.microsoft.com/v9.0/search`, through the relay). Add-ons have a
-  `ParentId`; `GamingOptionsXboxLive` marks games with Xbox features. The search doesn't give
-  the Xbox title ID, so the product catalogue (`displaycatalog.mp.microsoft.com/v7.0/products`,
-  which lets other websites read it) is asked for the game being added: `AlternateIds` has
-  `XboxTitleId`, and the `XblAchievements` attribute says it has achievements. That answer is
-  large (~40 KB compressed per game), so it's only fetched for that one game. A goal keyed by
-  that title ID becomes live progress as soon as the game shows up in your title history.
+- **Games you haven't played** come from xbox.com's game search
+  (`emerald.xboxservices.com/xboxcomfd/search/games`, through the relay). Unlike the Microsoft
+  Store's own search, which only lists PC versions, it has console versions and backward
+  compatible Xbox 360 games. It wants an `MS-CV` correlation ID, which the relay makes up fresh
+  for each search, and its answers are about 300 KB, so the relay passes back only each
+  product's ID, name, kind, consoles and picture. Add-ons are `Durable` rather than `Game`;
+  games only on PC are left out, as a PC version can have its publisher's achievements instead
+  of Xbox's. The search doesn't give the Xbox title ID, so the product catalogue
+  (`displaycatalog.mp.microsoft.com/v7.0/products`, which lets other websites read it) is
+  asked for the game being added: `AlternateIds` has `XboxTitleId`, and the `XblAchievements`
+  attribute (or, on older games, `XboxLive`) says it has achievements. An Xbox 360 game
+  playable on newer consoles is sold in a newer package (`PackageIdentityName` starting
+  `Xbox360BackwardCompatibil.`) with its own title ID; the original 360 one, which your
+  history and its achievements use, is only in `ProductGroupName`, in hexadecimal:
+  `[Fission] Halo 3 (4D5307E6)`. Such a goal remembers it's a 360 game, so its list is asked
+  for the 360 way. The catalogue answer is large (~40 KB compressed per game), so it's only
+  fetched for the game being added. A goal keyed by that title ID becomes live progress as
+  soon as the game shows up in your title history.
 
 ## Progress over time
 

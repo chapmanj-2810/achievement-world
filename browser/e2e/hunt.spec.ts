@@ -215,31 +215,52 @@ test("dragging up next into a new order", async ({ page, isMobile }) => {
   ]);
 });
 
-/** A made-up Microsoft Store: Moss Garden has achievements; Pocket Kettle has none. */
+/**
+ * A made-up Xbox store search, as the relay passes it back: Moss Garden has achievements;
+ * Pocket Kettle has none. The rest shouldn't be offered.
+ */
 async function fakeStore(page: Page) {
-  const card = (ProductId: string, Title: string) => ({
-    ProductId,
-    Title,
-    GamingOptionsXboxLive: true,
-    Images: [
-      { ImageType: "BoxArt", Url: `https://store-images.s-microsoft.com/image/${ProductId}` },
-    ],
+  const product = (productId: string, title: string, extra: object = {}) => ({
+    productId,
+    title,
+    kind: "Game",
+    availableOn: ["XboxOne", "XboxSeriesX"],
+    image: `https://store-images.s-microsoft.com/image/${productId}`,
+    ...extra,
   });
-  await page.route("**/relay/storeedgefd.dsx.mp.microsoft.com/**", (route) =>
+  await page.route("**/relay/emerald.xboxservices.com/xboxcomfd/search/games?**", (route) =>
     route.fulfill({
       json: {
-        Payload: {
-          SearchResults: [
-            card("9AAAAAAAAAA1", "Moss Garden"),
-            card("9AAAAAAAAAA2", "Pocket Kettle"),
-            card("9AAAAAAAAAA3", "Halo Infinite"), // yours: listed with your games instead
-          ],
-        },
+        products: [
+          product("9AAAAAAAAAA1", "Moss Garden"),
+          product("9AAAAAAAAAA6", "Moss Garden: Night Bloom", { kind: "Durable" }), // add-on
+          product("9AAAAAAAAAA7", "Moss Garden Demo"),
+          product("9AAAAAAAAAA8", "Moss Garden PC", { availableOn: ["PC"] }), // its publisher's
+          product("9AAAAAAAAAA2", "Pocket Kettle", { availableOn: ["Xbox360", "XboxOne"] }),
+          product("9AAAAAAAAAA3", "Halo Infinite"), // yours: listed with your games instead
+          product("9AAAAAAAAAA9", "Lantern Fox"), // an Xbox 360 game, on newer consoles
+        ],
       },
     }),
   );
   await page.route("https://displaycatalog.mp.microsoft.com/**", (route) => {
     const id = new URL(route.request().url()).searchParams.get("bigIds");
+    if (id === "9AAAAAAAAAA9")
+      return route.fulfill({
+        json: {
+          Products: [
+            {
+              ProductType: "Game",
+              AlternateIds: [{ IdType: "XboxTitleId", Value: "779" }], // its package's
+              Properties: {
+                Attributes: [{ Name: "XboxLive" }],
+                PackageIdentityName: "Xbox360BackwardCompatibil.PrimaryLanternFox",
+                ProductGroupName: "[Fission] Lantern Fox (4C460001)", // 1279655937 on the 360
+              },
+            },
+          ],
+        },
+      });
     return route.fulfill({
       json: {
         Products: [
@@ -252,6 +273,16 @@ async function fakeStore(page: Page) {
       },
     });
   });
+  // Lantern Fox's list, asked for the Xbox 360 way, under its 360 title ID.
+  await page.route("**/relay/achievements.xboxlive.com/**titleId=1279655937**", (route) =>
+    route.fulfill({
+      json: {
+        achievements: new URL(route.request().url()).pathname.endsWith("/titleachievements")
+          ? LEGACY_ACHIEVEMENTS.map(({ timeUnlocked: _, ...a }) => ({ ...a, titleId: 1279655937 }))
+          : [],
+      },
+    }),
+  );
   // Moss Garden isn't played yet: nothing in it is unlocked.
   await page.route("**/relay/achievements.xboxlive.com/**titleId=777**", (route) =>
     route.fulfill({
@@ -265,6 +296,27 @@ async function fakeStore(page: Page) {
     }),
   );
 }
+
+test("adding an Xbox 360 game you haven't played, which newer consoles can play", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await signIn(page);
+  await fakeStore(page);
+  await openHunt(page);
+  await page.getByRole("button", { name: "Add to hunt" }).click();
+  const picker = page.getByRole("dialog", { name: "Add to your hunt" });
+  await picker.getByRole("searchbox", { name: "Search for a game" }).fill("lantern");
+  await picker.getByRole("button", { name: "Add Lantern Fox to your hunt" }).click();
+  await expect(picker.locator(".picker-row", { hasText: "Lantern Fox" })).toContainText("Added");
+  await picker.getByRole("button", { name: "Close" }).click();
+  // Xbox lists what's in it under its 360 title ID, not its newer package's.
+  const now = page.locator('[aria-current="step"]');
+  await expect(now.getByRole("heading", { name: "Lantern Fox" })).toBeVisible();
+  await expect(now).toContainText("0 / 2 achievements");
+  await expect(now).toContainText("0 / 40");
+  expect(errors).toEqual([]);
+});
 
 test("choosing single achievements from a game in the picker", async ({ page }) => {
   const errors = collectErrors(page);
@@ -306,7 +358,7 @@ test("choosing single achievements from a game in the picker", async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test("adding a game you haven't played, found on the Microsoft Store", async ({ page }) => {
+test("adding a game you haven't played, found on the Xbox store", async ({ page }) => {
   const errors = collectErrors(page);
   await signIn(page);
   await fakeStore(page);
@@ -315,7 +367,12 @@ test("adding a game you haven't played, found on the Microsoft Store", async ({ 
   const picker = page.getByRole("dialog", { name: "Add to your hunt" });
   await expect(picker).toContainText("Type a name to find games you haven't played yet");
   await picker.getByRole("searchbox", { name: "Search for a game" }).fill("garden");
-  await expect(picker.locator(".picker-row strong")).toHaveText(["Moss Garden", "Pocket Kettle"]);
+  // The made-up store answers every search the same way.
+  await expect(picker.locator(".picker-row strong")).toHaveText([
+    "Moss Garden",
+    "Pocket Kettle",
+    "Lantern Fox",
+  ]);
 
   // One with no achievements can't be hunted.
   await picker.getByRole("button", { name: "Add Pocket Kettle to your hunt" }).click();
