@@ -287,9 +287,16 @@ function Trail({ counts }: { counts: Counts }) {
         <p class="trail-note">
           {next ? (
             <>
-              {passed > 0 && `${passed} of ${CHECKPOINTS.length} checkpoints passed. `}
-              Next checkpoint: <strong>{next.percent}%</strong>, {formatNumber(next.gamerscore)}{" "}
-              gamerscore away.
+              {/* The flags say how many are passed, to those who can see them. */}
+              <span class="visually-hidden">
+                {passed} of {CHECKPOINTS.length} checkpoints passed.{" "}
+              </span>
+              <strong>
+                {formatNumber(next.gamerscore)}
+                <span aria-hidden="true">G</span>
+                <span class="visually-hidden"> gamerscore</span>
+              </strong>{" "}
+              away from the next checkpoint.
             </>
           ) : (
             `All ${CHECKPOINTS.length} checkpoints passed. On to the finish!`
@@ -1369,7 +1376,6 @@ export function HuntPage({
       <h1 class="visually-hidden" tabIndex={-1} ref={heading}>
         Hunt
       </h1>
-      {goals.length > 0 && <div class="hunt-head">{addButton}</div>}
       <div class={`hunt-layout${showSide ? " has-side" : ""}`}>
         {/* The summaries come first, so you needn't pass every goal to reach them. */}
         {showSide && (
@@ -1390,6 +1396,7 @@ export function HuntPage({
           {newsSummary(news)}
         </p>
         <div class="hunt-main">
+          {goals.length > 0 && <div class="hunt-head">{addButton}</div>}
           {!hunt.goals ? (
             <p class="muted">Loading your hunt…</p>
           ) : goals.length === 0 ? (
