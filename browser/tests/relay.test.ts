@@ -208,6 +208,96 @@ describe("relay", () => {
     });
   });
 
+  describe("xbox.com's game search", () => {
+    const SEARCH = "/relay/emerald.xboxservices.com/xboxcomfd/search/games?locale=en-GB&query=moss";
+    const answer = {
+      searchResults: { moss: { products: [{ productId: "9AAAAAAAAAA1" }] } },
+      productSummaries: [
+        {
+          productId: "9AAAAAAAAAA1",
+          title: "Moss Garden",
+          productKind: "Game",
+          availableOn: ["XboxOne", "XboxSeriesX", 7],
+          images: {
+            boxArt: { url: "https://store-images.s-microsoft.com/image/box" },
+            poster: { url: "https://store-images.s-microsoft.com/image/poster" },
+          },
+          description: "A very long description the app never shows.",
+          specificPrices: { purchaseable: [{ listPrice: 19.99 }] },
+        },
+        { productId: "9AAAAAAAAAA2", title: "Pocket Kettle", images: {} },
+        { productId: "9AAAAAAAAAA3", title: "x".repeat(301) }, // too long to be a real name
+        { title: "No ID" },
+        null,
+      ],
+    };
+
+    it("sends a random correlation ID and nothing from the browser, and passes back only what's shown", async () => {
+      const upstream = fakeUpstream(JSON.stringify(answer), {
+        headers: { "Content-Type": "application/json; charset=utf-8", "Set-Cookie": "t=1" },
+      });
+      const response = await relay(
+        request(SEARCH, {
+          headers: { Authorization: "XBL3.0 x=hash;token", Cookie: "secret=1" },
+        }),
+        upstream,
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("public, max-age=86400");
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect(await response.json()).toEqual({
+        products: [
+          {
+            productId: "9AAAAAAAAAA1",
+            title: "Moss Garden",
+            kind: "Game",
+            availableOn: ["XboxOne", "XboxSeriesX"],
+            image: "https://store-images.s-microsoft.com/image/box",
+          },
+          { productId: "9AAAAAAAAAA2", title: "Pocket Kettle", availableOn: [] },
+        ],
+      });
+      const [url, init] = upstream.mock.calls[0] ?? [];
+      expect(url).toBe(
+        "https://emerald.xboxservices.com/xboxcomfd/search/games?locale=en-GB&query=moss",
+      );
+      const sent = new Headers(init?.headers);
+      expect([...sent.keys()].sort()).toEqual(["accept", "ms-cv"]);
+      expect(sent.get("ms-cv")).toMatch(/^[0-9a-f]{16}\.0$/);
+      // A new one each time: nothing to tie searches together.
+      await relay(request(SEARCH), upstream);
+      const again = new Headers(upstream.mock.calls[1]?.[1]?.headers).get("ms-cv");
+      expect(again).not.toBe(sent.get("ms-cv"));
+    });
+
+    it("refuses anything but the search, and anything but JSON", async () => {
+      const html = fakeUpstream("<html>", { headers: { "Content-Type": "text/html" } });
+      expect((await relay(request(SEARCH), html)).status).toBe(502);
+      const broken = fakeUpstream("{not json", { headers: { "Content-Type": "application/json" } });
+      expect((await relay(request(SEARCH), broken)).status).toBe(502);
+      for (const path of [
+        "/relay/emerald.xboxservices.com/xboxcomfd/browse",
+        "/relay/emerald.xboxservices.com/xboxcomfd/search/games/../../users",
+        "/relay/emerald.xboxservices.com/",
+      ]) {
+        expect((await relay(request(path), html)).status).toBe(400);
+      }
+      expect(html).toHaveBeenCalledTimes(1);
+    });
+
+    it("passes on a failure's status and when to retry, and nothing else", async () => {
+      const upstream = fakeUpstream('{"MissingHeader":["x"]}', {
+        status: 429,
+        headers: { "Retry-After": "3", "Content-Type": "application/json" },
+      });
+      const response = await relay(request(SEARCH), upstream);
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBe("3");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.text()).toBe("");
+    });
+  });
+
   describe("searches for cover art", () => {
     const STEAM = "/relay/store.steampowered.com/api/storesearch/?term=l.a.%20noire&cc=gb";
     const MS = "/relay/storeedgefd.dsx.mp.microsoft.com/v9.0/search?query=skyrim";

@@ -215,26 +215,30 @@ test("dragging up next into a new order", async ({ page, isMobile }) => {
   ]);
 });
 
-/** A made-up Microsoft Store: Moss Garden has achievements; Pocket Kettle has none. */
+/**
+ * A made-up Xbox store search, as the relay passes it back: Moss Garden has achievements;
+ * Pocket Kettle has none. The rest shouldn't be offered.
+ */
 async function fakeStore(page: Page) {
-  const card = (ProductId: string, Title: string) => ({
-    ProductId,
-    Title,
-    GamingOptionsXboxLive: true,
-    Images: [
-      { ImageType: "BoxArt", Url: `https://store-images.s-microsoft.com/image/${ProductId}` },
-    ],
+  const product = (productId: string, title: string, extra: object = {}) => ({
+    productId,
+    title,
+    kind: "Game",
+    availableOn: ["XboxOne", "XboxSeriesX"],
+    image: `https://store-images.s-microsoft.com/image/${productId}`,
+    ...extra,
   });
-  await page.route("**/relay/storeedgefd.dsx.mp.microsoft.com/**", (route) =>
+  await page.route("**/relay/emerald.xboxservices.com/xboxcomfd/search/games?**", (route) =>
     route.fulfill({
       json: {
-        Payload: {
-          SearchResults: [
-            card("9AAAAAAAAAA1", "Moss Garden"),
-            card("9AAAAAAAAAA2", "Pocket Kettle"),
-            card("9AAAAAAAAAA3", "Halo Infinite"), // yours: listed with your games instead
-          ],
-        },
+        products: [
+          product("9AAAAAAAAAA1", "Moss Garden"),
+          product("9AAAAAAAAAA6", "Moss Garden: Night Bloom", { kind: "Durable" }), // add-on
+          product("9AAAAAAAAAA7", "Moss Garden Demo"),
+          product("9AAAAAAAAAA8", "Moss Garden PC", { availableOn: ["PC"] }), // its publisher's
+          product("9AAAAAAAAAA2", "Pocket Kettle", { availableOn: ["Xbox360", "XboxOne"] }),
+          product("9AAAAAAAAAA3", "Halo Infinite"), // yours: listed with your games instead
+        ],
       },
     }),
   );
@@ -306,7 +310,7 @@ test("choosing single achievements from a game in the picker", async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test("adding a game you haven't played, found on the Microsoft Store", async ({ page }) => {
+test("adding a game you haven't played, found on the Xbox store", async ({ page }) => {
   const errors = collectErrors(page);
   await signIn(page);
   await fakeStore(page);

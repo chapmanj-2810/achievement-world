@@ -10,29 +10,27 @@ import {
   storeTitle,
 } from "../src/storeGames";
 
-const card = (ProductId: string, Title: string, extra: object = {}) => ({
-  ProductId,
-  Title,
-  GamingOptionsXboxLive: true,
-  Images: [
-    { ImageType: "Poster", Url: `https://store-images.s-microsoft.com/image/poster-${ProductId}` },
-    { ImageType: "BoxArt", Url: `https://store-images.s-microsoft.com/image/box-${ProductId}` },
-  ],
+const product = (productId: string, title: string, extra: object = {}) => ({
+  productId,
+  title,
+  kind: "Game",
+  availableOn: ["XboxOne", "XboxSeriesX"],
+  image: `https://store-images.s-microsoft.com/image/box-${productId}`,
   ...extra,
 });
 
-it("finds whole games with Xbox features, each name once", () => {
+it("finds whole games on Xbox consoles, each name once", () => {
   const found = storeGames({
-    Payload: {
-      SearchResults: [
-        card("9AAAAAAAAAA1", "Moss Garden™"),
-        card("9AAAAAAAAAA2", "Moss Garden"), // the same game, sold again
-        card("9AAAAAAAAAA3", "Moss Garden: Night Bloom", { ParentId: "9AAAAAAAAAA1" }), // add-on
-        card("9AAAAAAAAAA4", "Pocket Kettle", { GamingOptionsXboxLive: false }),
-        card("bad id", "Odd"),
-        card("9AAAAAAAAAA5", "Lantern Fox", { Images: [] }),
-      ],
-    },
+    products: [
+      product("9AAAAAAAAAA1", "Moss Garden™"),
+      product("9AAAAAAAAAA2", "Moss Garden"), // the same game, sold again
+      product("9AAAAAAAAAA3", "Moss Garden: Night Bloom", { kind: "Durable" }), // add-on
+      product("9AAAAAAAAAA4", "Pocket Kettle", { availableOn: ["PC"] }), // PC only
+      product("9AAAAAAAAAA6", "Pocket Kettle Demo"),
+      product("9AAAAAAAAAA7", "Cloud Kettle", { availableOn: ["XCloud"] }), // streamed only
+      product("bad id", "Odd"),
+      product("9AAAAAAAAAA5", "Lantern Fox", { availableOn: ["Xbox360"], image: "http://x" }),
+    ],
   });
   expect(found).toEqual([
     {
@@ -43,7 +41,7 @@ it("finds whole games with Xbox features, each name once", () => {
     { productId: "9AAAAAAAAAA5", name: "Lantern Fox", imageUrl: undefined },
   ]);
   expect(storeGames(null)).toEqual([]);
-  expect(storeGames({ Payload: {} })).toEqual([]);
+  expect(storeGames({ products: "no" })).toEqual([]);
 });
 
 it("tells names apart only by what matters", () => {
@@ -54,12 +52,12 @@ it("searches through the relay, sending only what you typed", async () => {
   const asked: string[] = [];
   const fetcher = (async (url: string) => {
     asked.push(url);
-    return Response.json({ Payload: { SearchResults: [card("9AAAAAAAAAA1", "Moss Garden")] } });
+    return Response.json({ products: [product("9AAAAAAAAAA1", "Moss Garden")] });
   }) as typeof fetch;
   const found = await searchStore("  moss  ", fetcher);
   expect(found.map((g) => g.name)).toEqual(["Moss Garden"]);
   expect(asked).toEqual([
-    "/relay/storeedgefd.dsx.mp.microsoft.com/v9.0/search?market=GB&locale=en-GB&query=moss&mediaType=games",
+    "/relay/emerald.xboxservices.com/xboxcomfd/search/games?locale=en-GB&query=moss",
   ]);
   const down = (async () => new Response(null, { status: 503 })) as typeof fetch;
   await expect(searchStore("moss", down)).rejects.toThrow(StoreError);

@@ -1,16 +1,18 @@
 /**
- * Finding games on the Microsoft Store, so you can hunt games you haven't played yet.
+ * Finding games on the Xbox store, so you can hunt games you haven't played yet.
  *
- * Searching uses the Store's own search, which doesn't let other websites read its answers,
- * so it goes through the relay. Only what you type is sent: nothing about you. A game's Xbox
- * title ID (the same one your game history uses) is only in its full catalogue entry, which
- * is big, so that's looked up just for the game you add.
+ * Searching uses xbox.com's own search, which finds console versions and older games
+ * (Xbox 360 ones you can still play) that the Microsoft Store's search, PC games only,
+ * doesn't. It doesn't let other websites read its answers, so it goes through the relay,
+ * which passes back only what's shown. Only what you type is sent: nothing about you. A
+ * game's Xbox title ID (the same one your game history uses) is only in its full catalogue
+ * entry, which is big, so that's looked up just for the game you add.
  */
 import { AppError } from "./errors";
 import { connected } from "./network";
 import { relayUrl } from "./xbox/api";
 
-export const STORE_SEARCH_URL = "https://storeedgefd.dsx.mp.microsoft.com/v9.0/search";
+export const STORE_SEARCH_URL = "https://emerald.xboxservices.com/xboxcomfd/search/games";
 export const STORE_PRODUCTS_URL = "https://displaycatalog.mp.microsoft.com/v7.0/products";
 export const STORE_RESULTS = 10;
 
@@ -30,7 +32,7 @@ export interface StoreTitle {
 export class StoreError extends AppError {
   override name = "StoreError";
   constructor(readonly status: number) {
-    super(`The Microsoft Store didn't answer (${status}).`);
+    super(`The Xbox store didn't answer (${status}).`);
   }
 }
 
@@ -46,18 +48,13 @@ export const sameName = (name: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/** Games on the Store matching what you typed: whole games with Xbox features, not add-ons. */
+/** Games on the Xbox store matching what you typed: whole games on Xbox consoles. */
 export async function searchStore(
   query: string,
   fetcher: typeof fetch = connected,
   signal?: AbortSignal,
 ): Promise<StoreGame[]> {
-  const params = new URLSearchParams({
-    market: "GB",
-    locale: "en-GB",
-    query: query.trim(),
-    mediaType: "games",
-  });
+  const params = new URLSearchParams({ locale: "en-GB", query: query.trim() });
   const response = await fetcher(relayUrl(`${STORE_SEARCH_URL}?${params}`), {
     signal: signal ?? null,
   });
@@ -65,32 +62,36 @@ export async function searchStore(
   return storeGames(await response.json());
 }
 
-interface RawCard {
-  ProductId?: unknown;
-  Title?: unknown;
-  ParentId?: unknown; // add-ons (DLC) belong to a game
-  GamingOptionsXboxLive?: unknown;
-  Images?: { ImageType?: unknown; Url?: unknown }[];
+// Xbox consoles, as xbox.com names them. Games only on PC (or only streamed) are left out:
+// a PC version can have its publisher's achievements rather than Xbox's.
+const CONSOLES = new Set(["Xbox360", "XboxOne", "XboxSeriesX"]);
+
+interface RawProduct {
+  productId?: unknown;
+  title?: unknown;
+  kind?: unknown;
+  availableOn?: unknown;
+  image?: unknown;
 }
 
-/** The games in a Store search's answer, in its order, each name once. */
+/** The games in a search's answer (as the relay passes it back), in its order, each name once. */
 export function storeGames(body: unknown): StoreGame[] {
-  const cards = (body as { Payload?: { SearchResults?: unknown } } | null)?.Payload?.SearchResults;
-  if (!Array.isArray(cards)) return [];
+  const products = (body as { products?: unknown } | null)?.products;
+  if (!Array.isArray(products)) return [];
   const seen = new Set<string>();
   const games: StoreGame[] = [];
-  for (const card of cards as RawCard[]) {
-    if (!isProductId(card?.ProductId) || typeof card.Title !== "string") continue;
-    // Add-ons, and things without Xbox features (so no achievements), are left out.
-    if (card.ParentId || card.GamingOptionsXboxLive !== true) continue;
-    const name = sameName(card.Title);
-    if (seen.has(name)) continue; // the same game sold twice (PC and console, say)
+  for (const p of products as RawProduct[]) {
+    if (!isProductId(p?.productId) || typeof p.title !== "string") continue;
+    // Add-ons ("Durable"), demos, and games not on Xbox consoles are left out.
+    if (p.kind !== "Game" || /\bdemo\b/i.test(p.title)) continue;
+    const on = Array.isArray(p.availableOn) ? p.availableOn : [];
+    if (!on.some((device) => CONSOLES.has(device))) continue;
+    const name = sameName(p.title);
+    if (seen.has(name)) continue; // the same game sold twice (another edition's own listing, say)
     seen.add(name);
-    const images = Array.isArray(card.Images) ? card.Images : [];
-    const picture = ["BoxArt", "Poster"]
-      .map((type) => images.find((image) => image?.ImageType === type)?.Url)
-      .find((url): url is string => typeof url === "string" && url.startsWith("https://"));
-    games.push({ productId: card.ProductId, name: card.Title, imageUrl: picture });
+    const picture =
+      typeof p.image === "string" && p.image.startsWith("https://") ? p.image : undefined;
+    games.push({ productId: p.productId, name: p.title, imageUrl: picture });
     if (games.length === STORE_RESULTS) break;
   }
   return games;
@@ -123,7 +124,7 @@ async function storeProduct(productId: string, fetcher: typeof fetch): Promise<S
   return productOf(await response.json());
 }
 
-interface RawProduct {
+interface RawCatalogueProduct {
   ProductType?: unknown;
   AlternateIds?: { IdType?: unknown; Value?: unknown }[];
   Properties?: { Attributes?: { Name?: unknown }[] | null };
@@ -138,7 +139,7 @@ export interface StoreProduct extends StoreTitle {
 }
 
 export function productOf(body: unknown): StoreProduct {
-  const product = (body as { Products?: RawProduct[] } | null)?.Products?.[0];
+  const product = (body as { Products?: RawCatalogueProduct[] } | null)?.Products?.[0];
   const id = product?.AlternateIds?.find((alt) => alt?.IdType === "XboxTitleId")?.Value;
   const titleId = typeof id === "string" && /^\d{1,12}$/.test(id) ? id : undefined;
   const attributes = product?.Properties?.Attributes ?? [];
