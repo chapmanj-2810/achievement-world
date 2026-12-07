@@ -1170,16 +1170,14 @@ export function HuntPage({
           {addButton}
         </div>
       ) : (
-        <>
-          <Journey
-            progress={progress}
-            lists={lists}
-            goals={goals}
-            hunt={hunt}
-            showSecrets={showSecrets}
-            onAdd={() => setPicking(true)}
-          />
-        </>
+        <Journey
+          progress={progress}
+          lists={lists}
+          goals={goals}
+          hunt={hunt}
+          showSecrets={showSecrets}
+          onAdd={() => setPicking(true)}
+        />
       )}
       <AddToHunt
         open={picking}
