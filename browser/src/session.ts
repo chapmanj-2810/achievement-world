@@ -101,6 +101,31 @@ export interface Overview {
   fetchedAt: number; // ms since 1970
 }
 
+/**
+ * A new copy, but holding on to the games list showing now if Xbox sent the same one back.
+ * Pages rebuild what they work out from the list when they're handed a different one (the
+ * profile's rows and chart read every game), so an unchanged refresh mustn't look changed.
+ */
+export function keepingUnchanged(showing: AppState, next: Overview): Overview {
+  if (showing.kind !== "signed-in") return next;
+  const { titles } = showing.overview;
+  const same =
+    showing.overview.xuid === next.xuid &&
+    titles.length === next.titles.length &&
+    titles.every((title, i) => sameTitle(title, next.titles[i]));
+  return same ? { ...next, titles } : next;
+}
+
+/** Every detail the same (a saved copy's keys may be in a different order). */
+function sameTitle(a: Title, b: Title | undefined): boolean {
+  if (!b) return false;
+  const keys = Object.keys(a) as (keyof Title)[];
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key]))
+  );
+}
+
 export type AppState =
   | { kind: "loading" }
   | { kind: "signed-out"; message?: string }

@@ -7,7 +7,14 @@ import { type GameFilters, NO_FILTERS } from "../games";
 import { type Goal, goalKey, moved, noteHuntOrder } from "../hunt";
 import { atNewAddress, isOldAddress } from "../moved";
 import { type GameAchievement, noteOrder } from "../profile";
-import { type AppState, EXPIRED_MESSAGE, explain, type Library, type Overview } from "../session";
+import {
+  type AppState,
+  EXPIRED_MESSAGE,
+  explain,
+  keepingUnchanged,
+  type Library,
+  type Overview,
+} from "../session";
 import { DEFAULT_SETTINGS, type Settings } from "../settings";
 import { type Tags, tagsOf, withTag } from "../tags";
 import type { Achievement } from "../xbox/achievements";
@@ -323,9 +330,9 @@ export function App({ library, initial }: { library: Library; initial: Promise<A
     setRefreshing(true);
     try {
       const overview = await library.refresh();
-      setState(
+      setState((showing) =>
         overview
-          ? { kind: "signed-in", overview }
+          ? { kind: "signed-in", overview: keepingUnchanged(showing, overview) }
           : { kind: "signed-out", message: EXPIRED_MESSAGE },
       );
     } catch (error) {
