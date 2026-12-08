@@ -106,6 +106,14 @@ test("finished goals collect below, and the rest can be put in order", async ({ 
   const now = page.locator('[aria-current="step"]');
   await expect(now.getByRole("heading", { name: "Halo Infinite" })).toBeVisible();
   await expect(now.getByRole("heading", { name: "You are here" })).toBeVisible();
+  // Behind it, the game's store screenshot, as on its page; a row's is asked for smaller.
+  await expect(now.locator(".tile-backdrop.is-loaded img")).toHaveAttribute(
+    "src",
+    "https://store-images.s-microsoft.com/image/shot?w=1600",
+  );
+  await expect(
+    finished.locator(".stop", { hasText: "First Steps" }).locator(".tile-backdrop img"),
+  ).toHaveAttribute("src", "https://store-images.s-microsoft.com/image/shot?w=800");
   // Halo Infinite: 100 of its 200 gamerscore, so past the 25% and 50% checkpoints.
   // "50G away" is shown; screen readers hear the passed count and "50 gamerscore" instead.
   await expect(now.locator(".trail-note")).toHaveText(

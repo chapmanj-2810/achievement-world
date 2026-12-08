@@ -593,6 +593,46 @@ button.picker-row:hover { border-color: var(--ink-2); }
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1.25rem; align-items: start;
   padding: 1.25rem; background: var(--surface); border: 2px solid var(--accent); border-radius: var(--radius);
 }
+/*
+ * A goal's game screenshot behind its card, faded into the card's own colour: faintest behind
+ * the words, strongest at the far right, so the text keeps its contrast in light and dark mode.
+ * Its own clipped layer, so the card's menu can still open past the card's edge.
+ */
+.hunt-now-card, .hunt-row { isolation: isolate; }
+.hunt-now-card { position: relative; }
+.tile-backdrop {
+  position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit;
+  pointer-events: none; opacity: 0; transition: opacity 0.4s ease;
+  --fade: linear-gradient(90deg, rgb(0 0 0 / 0.06) 0%, rgb(0 0 0 / 0.1) 50%, rgb(0 0 0 / 0.38) 100%);
+}
+.hunt-row > .tile-backdrop {
+  --fade: linear-gradient(90deg, transparent 30%, rgb(0 0 0 / 0.12) 55%, rgb(0 0 0 / 0.42) 100%);
+}
+.tile-backdrop.is-loaded { opacity: 1; }
+.tile-backdrop img {
+  display: block; width: 100%; height: 100%; object-fit: cover;
+  -webkit-mask-image: var(--fade); mask-image: var(--fade);
+}
+/* No screenshot: the box art, blurred into a wash of its colours. */
+.tile-backdrop.is-blurred img { filter: blur(24px) saturate(1.2); transform: scale(1.3); }
+@media (prefers-reduced-motion: reduce) { .tile-backdrop { transition: none; } }
+/* Over a picture, words get a soft glow of the card's colour, and the menu button a disc of
+   it, so a dark corner of a screenshot (or a bright one, in dark mode) can't swallow them. */
+:is(.hunt-now-card, .hunt-row):has(> .tile-backdrop.is-loaded) :is(.hunt-now-body, .hunt-row-text) {
+  text-shadow: 0 0 2px var(--surface), 0 0 6px var(--surface);
+}
+:is(.hunt-now-card, .hunt-row):has(> .tile-backdrop.is-loaded) .menu-button {
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+}
+/* Phones: the words run the card's full width, over more of the picture, so it's fainter. */
+@media (max-width: 600px) {
+  .tile-backdrop {
+    --fade: linear-gradient(90deg, rgb(0 0 0 / 0.05) 0%, rgb(0 0 0 / 0.08) 50%, rgb(0 0 0 / 0.26) 100%);
+  }
+  .hunt-row > .tile-backdrop {
+    --fade: linear-gradient(90deg, transparent 40%, rgb(0 0 0 / 0.1) 65%, rgb(0 0 0 / 0.3) 100%);
+  }
+}
 .hunt-now-art img, .hunt-now-art .icon-placeholder {
   display: grid; place-items: center; width: 160px; aspect-ratio: 1; border-radius: 10px; object-fit: cover;
   background: var(--accent-track); font-size: 2rem;
