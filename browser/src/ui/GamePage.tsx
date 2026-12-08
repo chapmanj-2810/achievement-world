@@ -5,6 +5,7 @@ import { achievementGoal, achievementGoalKey, gameGoal, gameGoalKey } from "../h
 import type { GameDetails, Library } from "../session";
 import {
   matchesTagFilter,
+  TAG_FILTER_GROUPS,
   TAG_FILTER_LABELS,
   TAG_FILTERS,
   TAG_LABELS,
@@ -70,13 +71,23 @@ export function summary(count: number, show: Show, hidden: readonly TagFilter[])
   return `${count}${which} ${count === 1 ? "achievement" : "achievements"}${hiding}`;
 }
 
-/** The tag filter's button: "All tags", "Only Multiplayer", "Hiding DLC", "Hiding 2 tags". */
+/**
+ * The tag filter's button: "All tags", "Only DLC", "Only Multiplayer", "Multiplayer · DLC",
+ * "DLC · No Offline Co-op". Each group that isn't all ticked says what's left of it, with any
+ * "No…" last, so it can't read as "No Offline Co-op or DLC".
+ */
 export function tagFilterSummary(hidden: readonly TagFilter[]): string {
-  const ticked = TAG_FILTERS.filter((filter) => !hidden.includes(filter));
-  if (hidden.length === 0) return "All tags";
-  if (ticked.length === 1) return `Only ${TAG_FILTER_LABELS[ticked[0] as TagFilter]}`;
-  if (hidden.length === 1) return `Hiding ${TAG_FILTER_LABELS[hidden[0] as TagFilter]}`;
-  return `Hiding ${hidden.length} tags`;
+  const parts = TAG_FILTER_GROUPS.flatMap(({ filters }) => {
+    const ticked = filters.filter((filter) => !hidden.includes(filter));
+    const unticked = filters.filter((filter) => hidden.includes(filter));
+    if (unticked.length === 0) return [];
+    if (ticked.length === 1) return [TAG_FILTER_LABELS[ticked[0] as TagFilter]];
+    return [`No ${listOf(unticked)}`];
+  });
+  parts.sort((a, b) => Number(a.startsWith("No ")) - Number(b.startsWith("No ")));
+  if (parts.length === 0) return "All tags";
+  if (parts.length === 1 && !parts[0]?.startsWith("No ")) return `Only ${parts[0]}`;
+  return parts.join(" · ");
 }
 type AchievementSort = "default" | "rarest" | "common";
 const SORT_OPTIONS = [
@@ -650,7 +661,9 @@ export function GamePage({
   tags?: TagControls;
   showSecrets?: boolean;
 }) {
-  const [achievements, setAchievements] = useState<Loaded<Achievement[]>>({ kind: "loading" });
+  const [achievements, setAchievements] = useState<Loaded<Achievement[]>>({
+    kind: "loading",
+  });
   // Arriving at an achievement from a card, the unlocked ones already on this device are
   // shown (and scrolled to) while the full list loads from Xbox. Unlocked ones come first,
   // so the locked ones then join underneath without moving anything above them.
@@ -771,11 +784,11 @@ export function GamePage({
               {tagged && (
                 <CheckDropdown
                   label="Filter by your tags"
-                  heading="Show achievements that are"
                   summary={tagFilterSummary(hidden)}
-                  options={TAG_FILTERS.map(
-                    (filter) => [filter, TAG_FILTER_LABELS[filter]] as const,
-                  )}
+                  groups={TAG_FILTER_GROUPS.map(({ heading, filters }) => ({
+                    heading,
+                    options: filters.map((filter) => [filter, TAG_FILTER_LABELS[filter]] as const),
+                  }))}
                   ticked={TAG_FILTERS.filter((filter) => !hidden.includes(filter))}
                   onChange={(shown) =>
                     setHiddenTags(TAG_FILTERS.filter((filter) => !shown.includes(filter)))
@@ -815,7 +828,10 @@ export function GamePage({
                 tags={tags}
                 picking={
                   picked && list
-                    ? { picked: picked.has(a.id), onPick: (on) => pick([a.id], on) }
+                    ? {
+                        picked: picked.has(a.id),
+                        onPick: (on) => pick([a.id], on),
+                      }
                     : undefined
                 }
                 isTarget={a.id === target}

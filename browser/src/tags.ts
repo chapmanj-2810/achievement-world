@@ -17,26 +17,41 @@ export const TAG_LABELS: Record<Tag, string> = {
 };
 
 /**
- * What a game's achievements can be filtered by: the tags you can hide them by (Missable is
- * for planning, not for hiding), and Single player, the ones tagged neither Multiplayer nor
- * Offline Co-op. Single player isn't a tag itself: untagged achievements count as single player.
+ * What a game's achievements can be filtered by, in two groups. How you play: Single player
+ * (tagged neither Multiplayer nor Offline Co-op), Multiplayer, Offline Co-op. Content: Base game
+ * (not tagged DLC) and DLC. Single player and Base game aren't tags themselves: an untagged
+ * achievement is single player, in the base game. Missable is for planning, not for hiding.
+ *
+ * Within a group, ticks add up (Multiplayer and Offline Co-op: either); across groups, both
+ * must match (Multiplayer and DLC: multiplayer DLC achievements). Every achievement is in
+ * each group somewhere, so a group always keeps at least one tick.
  */
-export const TAG_FILTERS = ["single", "multiplayer", "coop", "dlc"] as const;
+export const TAG_FILTER_GROUPS = [
+  { heading: "How you play", filters: ["single", "multiplayer", "coop"] },
+  { heading: "Content", filters: ["base", "dlc"] },
+] as const;
+export const TAG_FILTERS = TAG_FILTER_GROUPS.flatMap((group) => group.filters);
 export type TagFilter = (typeof TAG_FILTERS)[number];
 
 export const TAG_FILTER_LABELS: Record<TagFilter, string> = {
   single: "Single player",
   multiplayer: TAG_LABELS.multiplayer,
   coop: TAG_LABELS.coop,
+  base: "Base game",
   dlc: TAG_LABELS.dlc,
 };
 
-/** Shown unless it has a tag you've chosen to hide, or is single player and you've hidden that. */
+/** Which of a group's filters an achievement with these tags falls under. */
+function filtersOf(tags: readonly Tag[]): TagFilter[] {
+  const play: TagFilter[] = tags.filter((tag) => tag === "multiplayer" || tag === "coop");
+  return [...(play.length ? play : ["single" as const]), tags.includes("dlc") ? "dlc" : "base"];
+}
+
+/** Shown when, in each group, it falls under at least one filter you haven't hidden. */
 export function matchesTagFilter(tags: readonly Tag[], hidden: readonly TagFilter[]): boolean {
-  const single = !tags.includes("multiplayer") && !tags.includes("coop");
-  return (
-    !tags.some((tag) => (hidden as readonly string[]).includes(tag)) &&
-    !(single && hidden.includes("single"))
+  const its = filtersOf(tags);
+  return TAG_FILTER_GROUPS.every((group) =>
+    group.filters.some((filter) => its.includes(filter) && !hidden.includes(filter)),
   );
 }
 
