@@ -29,7 +29,7 @@ import {
   reachedAt,
   type Seen,
 } from "../journal";
-import type { Library, Overview } from "../session";
+import { type Library, type Overview, SCREENSHOT_WIDTH } from "../session";
 import {
   isProductId,
   type StoreGame,
@@ -144,6 +144,90 @@ const isHiddenSecret = (p: GoalProgress, showSecrets: boolean) =>
 
 function shownName(p: GoalProgress, showSecrets: boolean) {
   return isHiddenSecret(p, showSecrets) ? "Secret achievement" : nameOf(p);
+}
+
+/**
+ * A goal's game, for its backdrop: the one you've played, or the one you added.
+ * Achievement goals in a game you've not played have nothing to look up.
+ */
+function gameOf(p: GoalProgress): Title | undefined {
+  return p.title ?? (p.kind === "game" ? unplayedTitle(p.goal) : undefined);
+}
+
+/** A backdrop: the game's screenshot (as on its page), or failing that its box art, blurred. */
+interface Backdrop {
+  url: string;
+  blurred: boolean;
+}
+
+/**
+ * The backdrops for the goals shown, by title ID, loaded one at a time in the order shown.
+ * They're the game pages' banners, kept on the device for a month, so quick after once.
+ */
+function useBackdrops(library: Library, shown: readonly GoalProgress[]) {
+  const [backdrops, setBackdrops] = useState<ReadonlyMap<string, Backdrop>>(new Map());
+  const games = new Map<string, Title>();
+  for (const p of shown) {
+    const title = gameOf(p);
+    if (title) games.set(title.titleId, title);
+  }
+  const key = [...games.keys()].join(",");
+  useEffect(() => {
+    let current = true;
+    (async () => {
+      for (const [id, title] of games) {
+        const { bannerUrl } = await library.details(title);
+        const boxArt = art(title.imageUrl, TILE_ART_WIDTH);
+        const url = bannerUrl ?? boxArt;
+        if (!current) return;
+        if (url) setBackdrops((before) => new Map(before).set(id, { url, blurred: !bannerUrl }));
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [library, key]);
+  return backdrops;
+}
+
+const ROW_BACKDROP_WIDTH = 800; // px: the picture shows across a row's right half
+
+/** Store art can be asked for at any size: a row's backdrop needs only half a banner's. */
+function sized(url: string, width: number): string {
+  const parsed = new URL(url, location.href);
+  if (!parsed.searchParams.has("w")) return url;
+  parsed.searchParams.set("w", String(width));
+  return parsed.toString();
+}
+
+/**
+ * A goal's game screenshot, washed out behind its card so the words on top stay readable.
+ * It fades in once loaded, and is left out if it won't load.
+ */
+function TileBackdrop({ backdrop, width }: { backdrop: Backdrop | undefined; width: number }) {
+  // Which picture loaded or failed, so a new one starts hidden again.
+  const [loaded, setLoaded] = useState<string>();
+  const [failed, setFailed] = useState<string>();
+  const url = backdrop && sized(backdrop.url, width);
+  if (!backdrop || !url || failed === url) return null;
+  return (
+    <span
+      class={`tile-backdrop${backdrop.blurred ? " is-blurred" : ""}${loaded === url ? " is-loaded" : ""}`}
+      aria-hidden="true"
+    >
+      <img
+        src={url}
+        alt=""
+        decoding="async"
+        // A picture already in the browser's cache may be complete before this is listening.
+        ref={(img) => {
+          if (img?.complete && img.naturalWidth > 0 && loaded !== url) setLoaded(url);
+        }}
+        onLoad={() => setLoaded(url)}
+        onError={() => setFailed(url)}
+      />
+    </span>
+  );
 }
 
 function GoalPicture({ progress, width }: { progress: GoalProgress; width: number }) {
@@ -331,11 +415,13 @@ function HereStop({
   list,
   hunt,
   showSecrets,
+  backdrop,
 }: {
   progress: GoalProgress;
   list: readonly Achievement[] | undefined;
   hunt: HuntControls;
   showSecrets: boolean;
+  backdrop: Backdrop | undefined;
 }) {
   const name = shownName(progress, showSecrets);
   const href = hrefOf(progress);
@@ -344,6 +430,7 @@ function HereStop({
       <StopMarker kind="here" />
       <h2 class="stop-label">You are here</h2>
       <div class={`hunt-now-card${progress.kind === "achievement" ? " is-achievement" : ""}`}>
+        <TileBackdrop backdrop={backdrop} width={SCREENSHOT_WIDTH} />
         <div class="hunt-now-art">
           <GoalPicture progress={progress} width={TILE_ART_WIDTH} />
         </div>
@@ -465,6 +552,7 @@ function Journey({
   hunt,
   showSecrets,
   onAdd,
+  library,
 }: {
   progress: readonly GoalProgress[];
   lists: ReadonlyMap<string, readonly Achievement[]>;
@@ -472,6 +560,7 @@ function Journey({
   hunt: HuntControls;
   showSecrets: boolean;
   onAdd: () => void;
+  library: Library;
 }) {
   const active = progress.filter((p) => !p.done);
   const finished = progress.filter((p) => p.done);
@@ -479,6 +568,12 @@ function Journey({
   const [allBehind, setAllBehind] = useState(false);
   const behind = allBehind ? finished : finished.slice(-BEHIND_SHOWN);
   const earlier = finished.length - Math.min(finished.length, BEHIND_SHOWN);
+  // The one you're on first: its backdrop is the biggest.
+  const backdrops = useBackdrops(library, [...active, ...behind]);
+  const backdropOf = (p: GoalProgress) => {
+    const id = gameOf(p)?.titleId;
+    return id === undefined ? undefined : backdrops.get(id);
+  };
 
   const [said, say] = useState("");
   const refocus = useRef<string | undefined>(undefined);
@@ -540,7 +635,13 @@ function Journey({
       )}
       <ol class="journey">
         {behind.map((p) => (
-          <BehindStop key={p.key} progress={p} hunt={hunt} showSecrets={showSecrets} />
+          <BehindStop
+            key={p.key}
+            progress={p}
+            hunt={hunt}
+            showSecrets={showSecrets}
+            backdrop={backdropOf(p)}
+          />
         ))}
         {current ? (
           <HereStop
@@ -548,6 +649,7 @@ function Journey({
             list={lists.get(current.goal.titleId)}
             hunt={hunt}
             showSecrets={showSecrets}
+            backdrop={backdropOf(current)}
           />
         ) : (
           <li class="stop is-here is-all-done" aria-current="step">
@@ -568,6 +670,7 @@ function Journey({
               data-goal={p.key}
               style={transform ? { transform } : undefined}
             >
+              <TileBackdrop backdrop={backdropOf(p)} width={ROW_BACKDROP_WIDTH} />
               <StopMarker kind="ahead" number={i + 2} />
               <GoalPicture progress={p} width={TILE_ART_WIDTH} />
               <div class="hunt-row-text">
@@ -675,14 +778,17 @@ function BehindStop({
   progress,
   hunt,
   showSecrets,
+  backdrop,
 }: {
   progress: GoalProgress;
   hunt: HuntControls;
   showSecrets: boolean;
+  backdrop: Backdrop | undefined;
 }) {
   const name = shownName(progress, showSecrets);
   return (
     <li class="stop is-behind hunt-row is-finished">
+      <TileBackdrop backdrop={backdrop} width={ROW_BACKDROP_WIDTH} />
       <StopMarker kind="behind" />
       <GoalPicture progress={progress} width={TILE_ART_WIDTH} />
       <div class="hunt-row-text">
@@ -1525,6 +1631,7 @@ export function HuntPage({
               hunt={hunt}
               showSecrets={showSecrets}
               onAdd={() => setPicking(true)}
+              library={library}
             />
           )}
         </div>
