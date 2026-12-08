@@ -19,7 +19,7 @@ import {
   titleFinder,
   unplayedTitle,
 } from "../hunt";
-import type { JournalEntry, Seen } from "../journal";
+import { daysOf, entryId, type JournalEntry, type Seen } from "../journal";
 import type { Library, Overview } from "../session";
 import {
   isProductId,
@@ -697,29 +697,66 @@ function BehindStop({
 
 // --- Since you were last here, and the journal ----------------------------------------------
 
+const plural = (n: number, one: string, many: string) =>
+  `${formatNumber(n)} ${n === 1 ? one : many}`;
+
 function JournalText({ entry }: { entry: JournalEntry }) {
-  return entry.kind === "finished" ? (
+  if (entry.kind === "finished")
+    return (
+      <>
+        Finished <strong>{entry.name}</strong>
+      </>
+    );
+  if (entry.kind === "checkpoint")
+    return (
+      <>
+        Passed the <strong>{entry.percent}%</strong> checkpoint in <strong>{entry.name}</strong>
+      </>
+    );
+  return (
     <>
-      Finished <strong>{entry.name}</strong>
-    </>
-  ) : (
-    <>
-      Passed the <strong>{entry.percent}%</strong> checkpoint in <strong>{entry.name}</strong>
+      Unlocked <strong>{plural(entry.count, "achievement", "achievements")}</strong> in{" "}
+      <strong>{entry.name}</strong>
+      {entry.gamerscore > 0 && `, worth ${plural(entry.gamerscore, "gamerscore", "gamerscore")}`}
     </>
   );
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const ENTRY_ICONS = { finished: "check", checkpoint: "target", day: "trophy" } as const;
 
-/** "Finished 1 goal and passed 2 checkpoints", for screen readers to hear as it appears. */
+/**
+ * "Unlocked 3 achievements, finished 1 goal and passed 2 checkpoints", for screen readers to
+ * hear as it appears.
+ */
 export function newsSummary(news: readonly JournalEntry[]): string {
-  const finished = news.filter((e) => e.kind === "finished").length;
-  const passed = news.length - finished;
+  const count = (kind: JournalEntry["kind"]) => news.filter((e) => e.kind === kind).length;
+  const unlocked = news.reduce((sum, e) => sum + (e.kind === "day" ? e.count : 0), 0);
+  const finished = count("finished");
+  const passed = count("checkpoint");
   const parts = [
+    unlocked > 0 && `unlocked ${plural(unlocked, "achievement", "achievements")}`,
     finished > 0 && `finished ${plural(finished, "goal", "goals")}`,
     passed > 0 && `passed ${plural(passed, "checkpoint", "checkpoints")}`,
-  ].filter(Boolean);
-  return parts.length ? `Since you were last here, you ${parts.join(" and ")}.` : "";
+  ].filter((part): part is string => !!part);
+  const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+  return said ? `Since you were last here, you ${said}.` : "";
+}
+
+/** For the news: a game's days, together. ("Unlocked 3 achievements in…", not a line a day.) */
+export function byGame(news: readonly JournalEntry[]): JournalEntry[] {
+  const merged: JournalEntry[] = [];
+  for (const entry of news) {
+    const i = merged.findIndex((e) => e.kind === "day" && e.key === entry.key);
+    const same = merged[i];
+    if (entry.kind !== "day" || same?.kind !== "day") merged.push(entry);
+    else
+      merged[i] = {
+        ...same,
+        count: same.count + entry.count,
+        gamerscore: same.gamerscore + entry.gamerscore,
+      };
+  }
+  return merged;
 }
 
 /** What's moved on since you were last here: a moment to enjoy before getting on. */
@@ -736,9 +773,9 @@ function News({ news, onDismiss }: { news: readonly JournalEntry[]; onDismiss: (
         </button>
       </div>
       <ul class="hunt-news-list">
-        {news.map((entry) => (
-          <li key={`${entry.key} ${entry.kind === "checkpoint" ? entry.percent : "done"}`}>
-            <Icon name={entry.kind === "finished" ? "check" : "target"} />
+        {byGame(news).map((entry) => (
+          <li key={entryId(entry)}>
+            <Icon name={ENTRY_ICONS[entry.kind]} />
             <span>
               <JournalText entry={entry} />
             </span>
@@ -780,11 +817,14 @@ function JournalList({ entries }: { entries: readonly JournalEntry[] }) {
       </div>
       <div id="hunt-journal-body" hidden={!open}>
         {entries.length === 0 ? (
-          <p class="muted">Goals you finish, and checkpoints you pass, are written here.</p>
+          <p class="muted">
+            Each day you unlock achievements in a game you're hunting is written here, along with
+            the goals you finish and the checkpoints you pass.
+          </p>
         ) : (
           <ol class="journal-list">
             {shown.map((entry) => (
-              <li key={`${entry.key} ${entry.kind === "checkpoint" ? entry.percent : "done"}`}>
+              <li key={entryId(entry)}>
                 <time class="muted" dateTime={entry.at}>
                   {formatDate(entry.at)}
                 </time>
@@ -1309,7 +1349,16 @@ function useJournal(
     lists.settled &&
     progress.every((p) => p.kind !== "achievement" || !lists.failed.has(p.goal.titleId));
   const states = statesOf(progress, lists.lists);
-  const statesKey = JSON.stringify(states);
+  // Only whole games: finishing a single achievement you're hunting is said already.
+  const days = daysOf(
+    progress.flatMap((p) => {
+      const achievements = lists.lists.get(p.goal.titleId);
+      return p.kind === "game" && achievements
+        ? [{ key: p.key, name: p.goal.name, addedAt: p.goal.addedAt, achievements }]
+        : [];
+    }),
+  );
+  const statesKey = JSON.stringify([states, days]);
   useEffect(() => {
     if (!sure) return;
     const unlockedAt = new Map(
@@ -1322,11 +1371,17 @@ function useJournal(
     looking.current = looking.current.then(async () => {
       try {
         const journal = await library.journal();
-        const { changes, entries } = await journal.look(states, new Date().toISOString(), (key) =>
-          unlockedAt.get(key),
+        const { changes, entries } = await journal.look(
+          states,
+          new Date().toISOString(),
+          (key) => unlockedAt.get(key),
+          days,
         );
         setJournal(entries);
-        if (changes.length) setNews((before) => [...before, ...changes]);
+        // A day you've unlocked more on since takes the place of what was said about it.
+        const ids = new Set(changes.map(entryId));
+        if (changes.length)
+          setNews((before) => [...before.filter((e) => !ids.has(entryId(e))), ...changes]);
       } catch {
         // Couldn't save: it'll be looked at again next time.
       }

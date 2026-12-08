@@ -666,15 +666,19 @@ button.picker-row:hover { border-color: var(--ink-2); }
   outline: 2px dashed var(--accent-fill); outline-offset: 2px;
 }
 /* Where you are: a pin, gently pulsing. */
-.stop.is-here { --marker-y: 0.75rem; }
+.stop.is-here { --marker-y: 0.75rem; --marker: 38px; --pulse: 1.5; }
+/* Its label clears the pulse at its widest (the pin and its ring, grown), with a little room. */
+.stop.is-here > .stop-label {
+  padding-left: max(0px, calc((var(--marker) / 2 + 4px) * var(--pulse) - var(--path) / 2 + 0.4rem));
+}
 .stop-marker.is-here {
-  --marker: 38px; background: var(--surface); color: var(--accent-ink); border: 3px solid var(--accent);
+  background: var(--surface); color: var(--accent-ink); border: 3px solid var(--accent);
 }
 .stop-marker.is-here::after {
   content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent);
   animation: here-pulse 2.4s ease-out infinite;
 }
-@keyframes here-pulse { from { transform: scale(1); opacity: 0.8; } to { transform: scale(1.7); opacity: 0; } }
+@keyframes here-pulse { from { transform: scale(1); opacity: 0.8; } to { transform: scale(var(--pulse)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .stop-marker.is-here::after { animation: none; opacity: 0; } }
 /* Ahead: numbered, in the order you'll get to them. */
 .stop-marker.is-ahead { background: var(--surface); color: var(--ink-2); border: 2px solid var(--ink-2); }
@@ -773,7 +777,7 @@ button.picker-row:hover { border-color: var(--ink-2); }
   .hunt-now-card > .menu { grid-column: 3; grid-row: 1; }
   .hunt-now-body h3 { font-size: 1.2rem; }
   .journey-section { --path: 2.25rem; --marker: 26px; }
-  .stop-marker.is-here { --marker: 32px; }
+  .stop.is-here { --marker: 32px; }
 }
 
 /* Offline: what's showing is what was saved. */

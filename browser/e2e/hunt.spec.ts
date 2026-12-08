@@ -484,6 +484,8 @@ test("since you were last here: what's moved on shows, and goes in the journal",
   page,
 }) => {
   const errors = collectErrors(page);
+  // A fixed "now", so the unlocks below stay recent enough to be news.
+  await page.clock.setFixedTime(new Date("2026-12-08T12:00:00Z"));
   await signIn(page);
   await restoreHunt(page);
   await openHunt(page);
@@ -501,7 +503,7 @@ test("since you were last here: what's moved on shows, and goes in the journal",
     );
   };
   await openJournal();
-  await expect(journal).toContainText("Goals you finish, and checkpoints you pass, are written");
+  await expect(journal).toContainText("Each day you unlock achievements in a game you're hunting");
   if ((page.viewportSize()?.width ?? 0) >= 1000) {
     const side = await page.locator(".hunt-side").boundingBox();
     const path = await page.locator(".journey").boundingBox();
@@ -555,17 +557,19 @@ test("since you were last here: what's moved on shows, and goes in the journal",
   await expect(news.getByRole("listitem")).toHaveText([
     "Passed the 75% checkpoint in Halo Infinite",
     "Finished Champion",
+    "Unlocked 1 achievement in Halo Infinite, worth 50 gamerscore",
   ]);
   // Only the secret's left to get in Halo Infinite, so it's the rarest, and stays hidden.
   await expect(page.locator('[aria-current="step"]')).toContainText(
     "The rarest one left, a secret achievement, was unlocked by only 30.0% of gamers.",
   );
   await expect(page.locator(".hunt-news-said")).toHaveText(
-    "Since you were last here, you finished 1 goal and passed 1 checkpoint.",
+    "Since you were last here, you unlocked 1 achievement, finished 1 goal and passed 1 checkpoint.",
   );
-  // In the journal, newest first: Champion with the day it was unlocked.
+  // In the journal, newest first: the day Collector was unlocked, and Champion with its day.
   await expect(journal.getByRole("listitem")).toHaveText([
     /Passed the 75% checkpoint in Halo Infinite/,
+    /06 Dec 2026\s*Unlocked 1 achievement in Halo Infinite, worth 50 gamerscore/,
     /05 Dec 2026\s*Finished Champion/,
   ]);
   await news.getByRole("button", { name: "Got it" }).click();
@@ -575,7 +579,7 @@ test("since you were last here: what's moved on shows, and goes in the journal",
   // Next time: nothing new to show, and the journal's kept.
   await page.reload();
   await openJournal();
-  await expect(journal.getByRole("listitem")).toHaveCount(2);
+  await expect(journal.getByRole("listitem")).toHaveCount(3);
   await expect(news).toHaveCount(0);
   expect(errors).toEqual([]);
 });

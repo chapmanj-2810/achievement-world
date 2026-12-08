@@ -29,8 +29,9 @@ kept on your own device, and no server holds anyone's data.
   still to get; the rest lie ahead, in your order (drag, or use the arrow keys or the ⋯
   menu). Progress comes from your Xbox data, never ticked by hand, so finished goals are
   stamped and left behind you by themselves. Each visit starts with what's moved on since
-  you were last here (goals finished, checkpoints passed), and those moments go in a dated
-  journal, kept in your backups.
+  you were last here (achievements unlocked in games you're hunting, goals finished,
+  checkpoints passed), and those moments go in a dated journal, kept in your backups: one
+  entry for each day you unlocked something in a game you're hunting.
 - **Settings:** always show secret achievements (otherwise a locked secret is hidden until
   you click it), and when you got your first Xbox (for the progress chart).
 
