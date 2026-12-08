@@ -83,6 +83,34 @@ export function daysOf(games: readonly HuntedGame[]): DayEntry[] {
 }
 
 /**
+ * When a goal was finished (or a game's checkpoint passed, given its percent), if that's
+ * known: otherwise it's dated when it was noticed.
+ */
+export type WhenReached = (key: string, percent?: number) => string | undefined;
+
+/**
+ * When a game's achievements reached a checkpoint, or all of them were unlocked (no percent):
+ * the unlock that took you there.
+ */
+export function reachedAt(
+  achievements: readonly Achievement[],
+  percent?: number,
+): string | undefined {
+  const total = achievements.reduce((sum, a) => sum + a.gamerscore, 0);
+  const unlocks = achievements
+    .filter((a) => a.isUnlocked && a.unlockedAt && Number.isFinite(Date.parse(a.unlockedAt)))
+    .sort((a, b) => Date.parse(a.unlockedAt as string) - Date.parse(b.unlockedAt as string));
+  if (percent === undefined) return unlocks.at(-1)?.unlockedAt;
+  const needed = Math.ceil((total * percent) / 100);
+  let earned = 0;
+  for (const a of unlocks) {
+    earned += a.gamerscore;
+    if (total > 0 && earned >= needed) return a.unlockedAt;
+  }
+  return undefined;
+}
+
+/**
  * What's moved on between two looks at your hunt. Goals new since last time have nothing to
  * compare with, so they're just noted; so is everything, the first time. A checkpoint counts
  * only if the game's total was known last time too: otherwise every checkpoint already
@@ -92,7 +120,7 @@ export function changesSince(
   before: Seen | undefined,
   now: Seen,
   at: string,
-  doneAt: (key: string) => string | undefined = () => undefined,
+  doneAt: WhenReached = () => undefined,
 ): JournalEntry[] {
   if (!before) return [];
   const changes: JournalEntry[] = [];
@@ -107,9 +135,65 @@ export function changesSince(
     const passed = checkpointsOf(state.earned ?? 0, state.total).passed;
     const wasPassed = checkpointsOf(was.earned ?? 0, was.total).passed;
     for (const percent of CHECKPOINTS.slice(wasPassed, passed))
-      changes.push({ kind: "checkpoint", key, name: state.name, percent, at });
+      changes.push({
+        kind: "checkpoint",
+        key,
+        name: state.name,
+        percent,
+        at: doneAt(key, percent) ?? at,
+      });
   }
   return changes;
+}
+
+// --- Telling it ----------------------------------------------------------------------------
+
+/** What happened in one game (or to one achievement): its entries, told together. */
+export interface Line {
+  key: string;
+  name: string;
+  at: string; // the latest of them
+  unlocked: { count: number; gamerscore: number } | undefined;
+  percents: number[]; // checkpoints passed, lowest first
+  finished: boolean;
+}
+
+/** Entries told a line per goal, newest first: "Unlocked 2 in Halo Infinite… and finished it". */
+export function linesOf(entries: readonly JournalEntry[]): Line[] {
+  const lines = new Map<string, Line>();
+  for (const e of entries) {
+    const line = lines.get(e.key) ?? {
+      key: e.key,
+      name: e.name,
+      at: e.at,
+      unlocked: undefined,
+      percents: [],
+      finished: false,
+    };
+    if (Date.parse(e.at) > Date.parse(line.at)) line.at = e.at;
+    if (e.kind === "finished") line.finished = true;
+    else if (e.kind === "checkpoint") line.percents.push(e.percent);
+    else
+      line.unlocked = {
+        count: (line.unlocked?.count ?? 0) + e.count,
+        gamerscore: (line.unlocked?.gamerscore ?? 0) + e.gamerscore,
+      };
+    lines.set(e.key, line);
+  }
+  for (const line of lines.values()) line.percents.sort((a, b) => a - b);
+  return [...lines.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+
+/** The journal a day at a time, newest first: each date once, then what happened that day. */
+export function journalDays(entries: readonly JournalEntry[]): { day: string; lines: Line[] }[] {
+  const days = new Map<string, JournalEntry[]>();
+  for (const e of entries) {
+    const day = e.kind === "day" ? e.day : dayOf(e.at);
+    days.set(day, [...(days.get(day) ?? []), e]);
+  }
+  return [...days]
+    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .map(([day, those]) => ({ day, lines: linesOf(those) }));
 }
 
 // --- Reading saved copies ----------------------------------------------------------------
@@ -207,7 +291,7 @@ export class Journal {
   async look(
     now: Seen,
     at: string,
-    doneAt?: (key: string) => string | undefined,
+    doneAt?: WhenReached,
     days: readonly DayEntry[] = [],
   ): Promise<{ changes: JournalEntry[]; entries: JournalEntry[] }> {
     const before = cleanSeen(await this.store.get<unknown>(`${SEEN_KEY}${this.xuid}`));

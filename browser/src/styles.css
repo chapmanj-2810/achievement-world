@@ -742,7 +742,7 @@ button.picker-row:hover { border-color: var(--ink-2); }
     max-height: calc(100vh - 6rem); overflow-y: auto; overscroll-behavior: contain;
   }
   .hunt-layout.has-side .hunt-main { grid-column: 1; grid-row: 1; }
-  .hunt-side .journal-list li { grid-template-columns: 1fr; gap: 0.1rem; }
+  .hunt-side .journal-list > li { grid-template-columns: 1fr; gap: 0.2rem; }
 }
 .hunt-journal { padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .hunt-journal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
@@ -750,15 +750,17 @@ button.picker-row:hover { border-color: var(--ink-2); }
 .hunt-journal-head .button-quiet { font-size: 0.85rem; }
 #hunt-journal-body { margin-top: 0.75rem; }
 #hunt-journal-body > p { margin: 0; }
+/* A day at a time: its date, then what happened that day. */
 .journal-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
-.journal-list li {
+.journal-list > li {
   display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.75rem; padding: 0.6rem 0;
   border-bottom: 1px solid var(--border); font-size: 0.95rem;
 }
-.journal-list time { font-variant-numeric: tabular-nums; }
+.journal-list h3 { margin: 0; font-size: inherit; font-weight: 400; font-variant-numeric: tabular-nums; }
+.journal-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
 .journal-more { margin-top: 0.75rem; font-size: 0.85rem; }
 @media (max-width: 600px) {
-  .journal-list li { grid-template-columns: 1fr; gap: 0.1rem; }
+  .journal-list > li { grid-template-columns: 1fr; gap: 0.2rem; }
 }
 .hunt-empty {
   max-width: 36rem; margin: 0 auto; padding: 3rem 1rem; text-align: center;
