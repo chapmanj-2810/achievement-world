@@ -484,6 +484,8 @@ test("since you were last here: what's moved on shows, and goes in the journal",
   page,
 }) => {
   const errors = collectErrors(page);
+  // A fixed "now", so the unlocks below stay recent enough to be news.
+  await page.clock.setFixedTime(new Date("2026-12-08T12:00:00Z"));
   await signIn(page);
   await restoreHunt(page);
   await openHunt(page);
@@ -501,7 +503,7 @@ test("since you were last here: what's moved on shows, and goes in the journal",
     );
   };
   await openJournal();
-  await expect(journal).toContainText("Goals you finish, and checkpoints you pass, are written");
+  await expect(journal).toContainText("Each day you unlock achievements in a game you're hunting");
   if ((page.viewportSize()?.width ?? 0) >= 1000) {
     const side = await page.locator(".hunt-side").boundingBox();
     const path = await page.locator(".journey").boundingBox();
@@ -552,8 +554,9 @@ test("since you were last here: what's moved on shows, and goes in the journal",
   });
   await page.getByRole("button", { name: "Refresh" }).click();
 
+  // A line a goal: Collector, and the checkpoint it took Halo Infinite past, together.
   await expect(news.getByRole("listitem")).toHaveText([
-    "Passed the 75% checkpoint in Halo Infinite",
+    "Unlocked 1 achievement in Halo Infinite, worth 50 gamerscore, passing the 75% checkpoint",
     "Finished Champion",
   ]);
   // Only the secret's left to get in Halo Infinite, so it's the rarest, and stays hidden.
@@ -561,12 +564,17 @@ test("since you were last here: what's moved on shows, and goes in the journal",
     "The rarest one left, a secret achievement, was unlocked by only 30.0% of gamers.",
   );
   await expect(page.locator(".hunt-news-said")).toHaveText(
-    "Since you were last here, you finished 1 goal and passed 1 checkpoint.",
+    "Since you were last here, you unlocked 1 achievement, finished 1 goal and passed 1 checkpoint.",
   );
-  // In the journal, newest first: Champion with the day it was unlocked.
-  await expect(journal.getByRole("listitem")).toHaveText([
-    /Passed the 75% checkpoint in Halo Infinite/,
+  // In the journal, a day at a time, newest first: each dated by the unlock that did it.
+  const days = journal.locator(".journal-list > li");
+  await expect(days).toHaveText([
+    /06 Dec 2026\s*Unlocked 1 achievement in Halo Infinite, worth 50 gamerscore, passing the 75% checkpoint/,
     /05 Dec 2026\s*Finished Champion/,
+  ]);
+  await expect(journal.getByRole("heading", { level: 3 })).toHaveText([
+    "06 Dec 2026",
+    "05 Dec 2026",
   ]);
   await news.getByRole("button", { name: "Got it" }).click();
   await expect(news).toHaveCount(0);
@@ -575,7 +583,116 @@ test("since you were last here: what's moved on shows, and goes in the journal",
   // Next time: nothing new to show, and the journal's kept.
   await page.reload();
   await openJournal();
-  await expect(journal.getByRole("listitem")).toHaveCount(2);
+  await expect(days).toHaveCount(2);
   await expect(news).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+// Halo Infinite on the hunt, then Speedway (made up) after it.
+type Title = { titleId: string; name: string; achievement: Record<string, number> };
+
+const TWO_GAMES = {
+  name: "backup.json",
+  mimeType: "application/json",
+  buffer: Buffer.from(
+    JSON.stringify({
+      format: "achievement-world-backup",
+      version: 1,
+      exportedAt: "2026-12-06T09:30:00Z",
+      xuid: "2535",
+      gamertag: "Tester",
+      settings: { alwaysShowSecrets: false, firstXbox: "" },
+      hallOfFame: [],
+      tags: {},
+      hunt: [
+        { kind: "game", titleId: "1", name: "Halo Infinite", addedAt: "2026-12-01T09:00:00Z" },
+        { kind: "game", titleId: "5", name: "Speedway", addedAt: "2026-12-01T09:00:00Z" },
+      ],
+    }),
+  ),
+};
+
+const speedway = (unlocked: boolean) =>
+  ["Green Flag", "Pole Position", "Photo Finish", "Champion of the Track"].map((name, i) => ({
+    ...MODERN_ACHIEVEMENTS[2],
+    id: `s${i}`,
+    name,
+    description: `${name}: done.`,
+    ...(unlocked && i < 2
+      ? { progressState: "Achieved", progression: { timeUnlocked: `2026-12-08T1${8 + i}:00:00Z` } }
+      : {}),
+  }));
+
+async function twoGames(page: Page, later: boolean) {
+  const history = structuredClone(TITLE_HISTORY) as { titles: Title[] };
+  const halo = history.titles.find((t) => t.titleId === "1") as Title;
+  history.titles.push({ ...structuredClone(halo), titleId: "5", name: "Speedway" });
+  const sw = history.titles.at(-1) as Title;
+  sw.achievement = {
+    ...sw.achievement,
+    currentGamerscore: 0,
+    totalGamerscore: 200,
+    progressPercentage: 0,
+  };
+  if (later) {
+    halo.achievement = { ...halo.achievement, currentGamerscore: 1000, progressPercentage: 100 };
+    sw.achievement = { ...sw.achievement, currentGamerscore: 100, progressPercentage: 50 };
+  }
+  await page.route("**/relay/titlehub.xboxlive.com/**/titlehistory/**", (route) =>
+    route.fulfill({ json: history }),
+  );
+  await page.route("**/relay/achievements.xboxlive.com/**", (route) => {
+    const titleId = new URL(route.request().url()).searchParams.get("titleId");
+    if (titleId === "1")
+      return route.fulfill({
+        json: {
+          achievements: MODERN_ACHIEVEMENTS.map((a, i) =>
+            later && !a.progression.timeUnlocked
+              ? {
+                  ...a,
+                  progressState: "Achieved",
+                  progression: { timeUnlocked: `2026-12-08T1${4 + i}:00:00Z` },
+                }
+              : a,
+          ),
+        },
+      });
+    if (titleId === "5") return route.fulfill({ json: { achievements: speedway(later) } });
+    return route.fallback();
+  });
+}
+
+test("finishing one game and starting the next the same day: a line for each", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.clock.setFixedTime(new Date("2026-12-08T21:00:00Z"));
+  await fakeMicrosoftAndXbox(page);
+  await twoGames(page, false);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).first().click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.locator('input[type="file"]').setInputFiles(TWO_GAMES);
+  await expect(page.locator(".backup-outcome")).toContainText("Added 2 goals to your hunt.");
+  await openHunt(page);
+  await expect.poll(() => seen(page, "game/5")).toMatchObject({ earned: 0, total: 200 });
+
+  // Then Halo Infinite's last two achievements, and Speedway's first two, the same evening.
+  await twoGames(page, true);
+  await page.getByRole("button", { name: "Refresh" }).click();
+  const news = page.getByRole("region", { name: "Since you were last here" });
+  // Newest first: Halo Infinite was finished that afternoon, Speedway played after.
+  const lines = [
+    "Unlocked 2 achievements in Speedway, worth 100 gamerscore, passing the 25% and 50% checkpoints",
+    "Unlocked 2 achievements in Halo Infinite, worth 100 gamerscore, and finished it",
+  ];
+  await expect(news.getByRole("listitem")).toHaveText(lines);
+  await expect(page.locator(".hunt-news-said")).toHaveText(
+    "Since you were last here, you unlocked 4 achievements, finished 1 goal and passed 2 checkpoints.",
+  );
+  const journal = page.getByRole("region", { name: "Journal" });
+  if ((page.viewportSize()?.width ?? 0) < 1000)
+    await journal.getByRole("button", { name: "Show (1) the journal" }).click();
+  // The date once, then the day's lines.
+  await expect(journal.getByRole("heading", { level: 3 })).toHaveText(["08 Dec 2026"]);
+  await expect(journal.locator(".journal-lines li")).toHaveText(lines);
   expect(errors).toEqual([]);
 });

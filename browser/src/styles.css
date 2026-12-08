@@ -666,15 +666,19 @@ button.picker-row:hover { border-color: var(--ink-2); }
   outline: 2px dashed var(--accent-fill); outline-offset: 2px;
 }
 /* Where you are: a pin, gently pulsing. */
-.stop.is-here { --marker-y: 0.75rem; }
+.stop.is-here { --marker-y: 0.75rem; --marker: 38px; --pulse: 1.5; }
+/* Its label clears the pulse at its widest (the pin and its ring, grown), with a little room. */
+.stop.is-here > .stop-label {
+  padding-left: max(0px, calc((var(--marker) / 2 + 4px) * var(--pulse) - var(--path) / 2 + 0.4rem));
+}
 .stop-marker.is-here {
-  --marker: 38px; background: var(--surface); color: var(--accent-ink); border: 3px solid var(--accent);
+  background: var(--surface); color: var(--accent-ink); border: 3px solid var(--accent);
 }
 .stop-marker.is-here::after {
   content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent);
   animation: here-pulse 2.4s ease-out infinite;
 }
-@keyframes here-pulse { from { transform: scale(1); opacity: 0.8; } to { transform: scale(1.7); opacity: 0; } }
+@keyframes here-pulse { from { transform: scale(1); opacity: 0.8; } to { transform: scale(var(--pulse)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .stop-marker.is-here::after { animation: none; opacity: 0; } }
 /* Ahead: numbered, in the order you'll get to them. */
 .stop-marker.is-ahead { background: var(--surface); color: var(--ink-2); border: 2px solid var(--ink-2); }
@@ -738,7 +742,7 @@ button.picker-row:hover { border-color: var(--ink-2); }
     max-height: calc(100vh - 6rem); overflow-y: auto; overscroll-behavior: contain;
   }
   .hunt-layout.has-side .hunt-main { grid-column: 1; grid-row: 1; }
-  .hunt-side .journal-list li { grid-template-columns: 1fr; gap: 0.1rem; }
+  .hunt-side .journal-list > li { grid-template-columns: 1fr; gap: 0.2rem; }
 }
 .hunt-journal { padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .hunt-journal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
@@ -746,15 +750,17 @@ button.picker-row:hover { border-color: var(--ink-2); }
 .hunt-journal-head .button-quiet { font-size: 0.85rem; }
 #hunt-journal-body { margin-top: 0.75rem; }
 #hunt-journal-body > p { margin: 0; }
+/* A day at a time: its date, then what happened that day. */
 .journal-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
-.journal-list li {
+.journal-list > li {
   display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.75rem; padding: 0.6rem 0;
   border-bottom: 1px solid var(--border); font-size: 0.95rem;
 }
-.journal-list time { font-variant-numeric: tabular-nums; }
+.journal-list h3 { margin: 0; font-size: inherit; font-weight: 400; font-variant-numeric: tabular-nums; }
+.journal-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
 .journal-more { margin-top: 0.75rem; font-size: 0.85rem; }
 @media (max-width: 600px) {
-  .journal-list li { grid-template-columns: 1fr; gap: 0.1rem; }
+  .journal-list > li { grid-template-columns: 1fr; gap: 0.2rem; }
 }
 .hunt-empty {
   max-width: 36rem; margin: 0 auto; padding: 3rem 1rem; text-align: center;
@@ -773,7 +779,7 @@ button.picker-row:hover { border-color: var(--ink-2); }
   .hunt-now-card > .menu { grid-column: 3; grid-row: 1; }
   .hunt-now-body h3 { font-size: 1.2rem; }
   .journey-section { --path: 2.25rem; --marker: 26px; }
-  .stop-marker.is-here { --marker: 32px; }
+  .stop.is-here { --marker: 32px; }
 }
 
 /* Offline: what's showing is what was saved. */

@@ -19,7 +19,16 @@ import {
   titleFinder,
   unplayedTitle,
 } from "../hunt";
-import type { JournalEntry, Seen } from "../journal";
+import {
+  daysOf,
+  entryId,
+  type JournalEntry,
+  journalDays,
+  type Line,
+  linesOf,
+  reachedAt,
+  type Seen,
+} from "../journal";
 import type { Library, Overview } from "../session";
 import {
   isProductId,
@@ -697,29 +706,66 @@ function BehindStop({
 
 // --- Since you were last here, and the journal ----------------------------------------------
 
-function JournalText({ entry }: { entry: JournalEntry }) {
-  return entry.kind === "finished" ? (
+const plural = (n: number, one: string, many: string) =>
+  `${formatNumber(n)} ${n === 1 ? one : many}`;
+
+const listed = (items: readonly string[]) =>
+  items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : (items[0] ?? "");
+
+/**
+ * One goal's moments, told together: "Unlocked 2 achievements in Halo Infinite, worth 100
+ * gamerscore, and finished it", or "Passed the 25% and 50% checkpoints in Speedway".
+ */
+function LineText({ line }: { line: Line }) {
+  const name = <strong>{line.name}</strong>;
+  // Finishing says it all: no need for the checkpoints on the way.
+  const percents = line.finished ? [] : line.percents;
+  const checkpoints = (
     <>
-      Finished <strong>{entry.name}</strong>
+      the <strong>{listed(percents.map((p) => `${p}%`))}</strong>{" "}
+      {percents.length === 1 ? "checkpoint" : "checkpoints"}
     </>
-  ) : (
+  );
+  if (!line.unlocked && !percents.length) return <>Finished {name}</>;
+  return (
     <>
-      Passed the <strong>{entry.percent}%</strong> checkpoint in <strong>{entry.name}</strong>
+      {line.unlocked ? (
+        <>
+          Unlocked <strong>{plural(line.unlocked.count, "achievement", "achievements")}</strong> in{" "}
+          {name}
+          {line.unlocked.gamerscore > 0 &&
+            `, worth ${plural(line.unlocked.gamerscore, "gamerscore", "gamerscore")}`}
+          {percents.length > 0 && <>, passing {checkpoints}</>}
+        </>
+      ) : (
+        <>
+          Passed {checkpoints} in {name}
+        </>
+      )}
+      {line.finished && ", and finished it"}
     </>
   );
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const iconOf = (line: Line) =>
+  line.finished ? "check" : line.percents.length ? "target" : "trophy";
 
-/** "Finished 1 goal and passed 2 checkpoints", for screen readers to hear as it appears. */
+/**
+ * "Unlocked 3 achievements, finished 1 goal and passed 2 checkpoints", for screen readers to
+ * hear as it appears.
+ */
 export function newsSummary(news: readonly JournalEntry[]): string {
-  const finished = news.filter((e) => e.kind === "finished").length;
-  const passed = news.length - finished;
+  const count = (kind: JournalEntry["kind"]) => news.filter((e) => e.kind === kind).length;
+  const unlocked = news.reduce((sum, e) => sum + (e.kind === "day" ? e.count : 0), 0);
+  const finished = count("finished");
+  const passed = count("checkpoint");
   const parts = [
+    unlocked > 0 && `unlocked ${plural(unlocked, "achievement", "achievements")}`,
     finished > 0 && `finished ${plural(finished, "goal", "goals")}`,
     passed > 0 && `passed ${plural(passed, "checkpoint", "checkpoints")}`,
-  ].filter(Boolean);
-  return parts.length ? `Since you were last here, you ${parts.join(" and ")}.` : "";
+  ].filter((part): part is string => !!part);
+  const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+  return said ? `Since you were last here, you ${said}.` : "";
 }
 
 /** What's moved on since you were last here: a moment to enjoy before getting on. */
@@ -736,11 +782,11 @@ function News({ news, onDismiss }: { news: readonly JournalEntry[]; onDismiss: (
         </button>
       </div>
       <ul class="hunt-news-list">
-        {news.map((entry) => (
-          <li key={`${entry.key} ${entry.kind === "checkpoint" ? entry.percent : "done"}`}>
-            <Icon name={entry.kind === "finished" ? "check" : "target"} />
+        {linesOf(news).map((line) => (
+          <li key={line.key}>
+            <Icon name={iconOf(line)} />
             <span>
-              <JournalText entry={entry} />
+              <LineText line={line} />
             </span>
           </li>
         ))}
@@ -751,16 +797,20 @@ function News({ news, onDismiss }: { news: readonly JournalEntry[]; onDismiss: (
 
 /** Wide enough for the summaries to sit beside the hunt (matches the stylesheet). */
 const SIDE_BY_SIDE = "(min-width: 1000px)";
-const JOURNAL_SHOWN = 5; // the newest, before you ask for the rest
+const JOURNAL_SHOWN = 5; // the newest days, before you ask for the rest
 
-/** The moments along the way, newest first, with their dates. */
+/** "2026-12-08", shown as this device shows dates (midday: the same day wherever you are). */
+const formatDay = (day: string) => formatDate(new Date(`${day}T12:00:00`).toISOString());
+
+/** The moments along the way, a day at a time, newest first. */
 function JournalList({ entries }: { entries: readonly JournalEntry[] }) {
   const [all, setAll] = useState(false);
   // Beside the hunt there's room to show it; above it, on a phone, it's folded away.
   const beside = useMediaQuery(SIDE_BY_SIDE);
   const [opened, setOpened] = useState(false);
   const open = beside || opened;
-  const shown = all ? entries : entries.slice(0, JOURNAL_SHOWN);
+  const days = journalDays(entries);
+  const shown = all ? days : days.slice(0, JOURNAL_SHOWN);
   return (
     <section class="hunt-journal" aria-labelledby="hunt-journal-heading">
       <div class="hunt-journal-head">
@@ -773,36 +823,43 @@ function JournalList({ entries }: { entries: readonly JournalEntry[] }) {
             aria-controls="hunt-journal-body"
             onClick={() => setOpened(!opened)}
           >
-            {opened ? "Hide" : `Show (${entries.length})`}
+            {opened ? "Hide" : `Show (${days.length})`}
             <span class="visually-hidden"> the journal</span>
           </button>
         )}
       </div>
       <div id="hunt-journal-body" hidden={!open}>
         {entries.length === 0 ? (
-          <p class="muted">Goals you finish, and checkpoints you pass, are written here.</p>
+          <p class="muted">
+            Each day you unlock achievements in a game you're hunting is written here, along with
+            the goals you finish and the checkpoints you pass.
+          </p>
         ) : (
           <ol class="journal-list">
-            {shown.map((entry) => (
-              <li key={`${entry.key} ${entry.kind === "checkpoint" ? entry.percent : "done"}`}>
-                <time class="muted" dateTime={entry.at}>
-                  {formatDate(entry.at)}
-                </time>
-                <span>
-                  <JournalText entry={entry} />
-                </span>
+            {shown.map(({ day, lines }) => (
+              <li key={day}>
+                <h3 class="muted">
+                  <time dateTime={day}>{formatDay(day)}</time>
+                </h3>
+                <ul class="journal-lines">
+                  {lines.map((line) => (
+                    <li key={line.key}>
+                      <LineText line={line} />
+                    </li>
+                  ))}
+                </ul>
               </li>
             ))}
           </ol>
         )}
-        {entries.length > JOURNAL_SHOWN && (
+        {days.length > JOURNAL_SHOWN && (
           <button
             type="button"
             class="button-quiet journal-more"
             aria-expanded={all}
             onClick={() => setAll(!all)}
           >
-            {all ? "Show less" : `Show the whole journal (${entries.length})`}
+            {all ? "Show less" : `Show the whole journal (${plural(days.length, "day", "days")})`}
           </button>
         )}
       </div>
@@ -1309,7 +1366,16 @@ function useJournal(
     lists.settled &&
     progress.every((p) => p.kind !== "achievement" || !lists.failed.has(p.goal.titleId));
   const states = statesOf(progress, lists.lists);
-  const statesKey = JSON.stringify(states);
+  // Only whole games: finishing a single achievement you're hunting is said already.
+  const days = daysOf(
+    progress.flatMap((p) => {
+      const achievements = lists.lists.get(p.goal.titleId);
+      return p.kind === "game" && achievements
+        ? [{ key: p.key, name: p.goal.name, addedAt: p.goal.addedAt, achievements }]
+        : [];
+    }),
+  );
+  const statesKey = JSON.stringify([states, days]);
   useEffect(() => {
     if (!sure) return;
     const unlockedAt = new Map(
@@ -1319,14 +1385,31 @@ function useJournal(
           : [],
       ),
     );
+    const games = new Map(
+      progress.flatMap((p) => {
+        const list = lists.lists.get(p.goal.titleId);
+        return p.kind === "game" && list ? [[p.key, list] as const] : [];
+      }),
+    );
+    // Dated by the unlock that did it, where that's known.
+    const reached = (key: string, percent?: number) => {
+      const list = games.get(key);
+      return list ? reachedAt(list, percent) : unlockedAt.get(key);
+    };
     looking.current = looking.current.then(async () => {
       try {
         const journal = await library.journal();
-        const { changes, entries } = await journal.look(states, new Date().toISOString(), (key) =>
-          unlockedAt.get(key),
+        const { changes, entries } = await journal.look(
+          states,
+          new Date().toISOString(),
+          reached,
+          days,
         );
         setJournal(entries);
-        if (changes.length) setNews((before) => [...before, ...changes]);
+        // A day you've unlocked more on since takes the place of what was said about it.
+        const ids = new Set(changes.map(entryId));
+        if (changes.length)
+          setNews((before) => [...before.filter((e) => !ids.has(entryId(e))), ...changes]);
       } catch {
         // Couldn't save: it'll be looked at again next time.
       }
@@ -1366,6 +1449,14 @@ export function HuntPage({
     if (title && (g.kind === "achievement" || !isCompleted(title))) wanted.set(g.titleId, title);
     // Games you've not played yet aren't in your history: their lists say what's in them.
     if (!title && g.kind === "game") wanted.set(g.titleId, unplayedTitle(g));
+  }
+  // Finished games played while you were hunting them, last: the journal counts their days,
+  // the last one especially. Their lists are kept on the device, so this is quick after once.
+  for (const g of goals) {
+    const title = find(g);
+    if (g.kind === "game" && title && isCompleted(title) && !wanted.has(g.titleId))
+      if (title.lastPlayed && Date.parse(title.lastPlayed) >= Date.parse(g.addedAt))
+        wanted.set(g.titleId, title);
   }
   const loaded = useAchievementLists(library, wanted);
   const { lists } = loaded;
