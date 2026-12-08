@@ -102,14 +102,36 @@ it("counts achievements tagged neither Multiplayer nor Offline Co-op as single p
   expect(matchesTagFilter(["multiplayer", "coop"], ["single"])).toBe(true);
 });
 
+it("shows just the DLC, or multiplayer DLC: ticks add up within a group, groups both apply", () => {
+  const onlyDlc = ["base"] as const;
+  expect(matchesTagFilter(["dlc"], onlyDlc)).toBe(true);
+  expect(matchesTagFilter(["multiplayer", "dlc"], onlyDlc)).toBe(true);
+  expect(matchesTagFilter([], onlyDlc)).toBe(false);
+  expect(matchesTagFilter(["multiplayer"], onlyDlc)).toBe(false);
+
+  const multiplayerDlc = ["single", "coop", "base"] as const;
+  expect(matchesTagFilter(["multiplayer", "dlc"], multiplayerDlc)).toBe(true);
+  expect(matchesTagFilter(["multiplayer"], multiplayerDlc)).toBe(false);
+  expect(matchesTagFilter(["dlc"], multiplayerDlc)).toBe(false);
+
+  // Multiplayer or Offline Co-op: either will do, and one that's both still shows with one hidden.
+  expect(matchesTagFilter(["coop"], ["single"])).toBe(true);
+  expect(matchesTagFilter(["multiplayer", "coop"], ["single", "coop"])).toBe(true);
+
+  // Hiding the DLC leaves the base game.
+  expect(matchesTagFilter(["missable"], ["dlc"])).toBe(true);
+  expect(matchesTagFilter(["coop", "dlc"], ["dlc"])).toBe(false);
+});
+
 it("names the tag filter's choice", () => {
   expect(tagFilterSummary([])).toBe("All tags");
-  expect(tagFilterSummary(["dlc"])).toBe("Hiding DLC");
-  expect(tagFilterSummary(["single"])).toBe("Hiding Single player");
-  expect(tagFilterSummary(["coop", "dlc"])).toBe("Hiding 2 tags");
-  expect(tagFilterSummary(["single", "coop", "dlc"])).toBe("Only Multiplayer");
-  expect(tagFilterSummary(["multiplayer", "coop", "dlc"])).toBe("Only Single player");
-  expect(tagFilterSummary(["single", "multiplayer", "coop", "dlc"])).toBe("Hiding 4 tags");
+  expect(tagFilterSummary(["base"])).toBe("Only DLC");
+  expect(tagFilterSummary(["dlc"])).toBe("Only Base game");
+  expect(tagFilterSummary(["single", "coop"])).toBe("Only Multiplayer");
+  expect(tagFilterSummary(["multiplayer", "coop"])).toBe("Only Single player");
+  expect(tagFilterSummary(["single", "coop", "base"])).toBe("Multiplayer · DLC");
+  expect(tagFilterSummary(["coop"])).toBe("No Offline Co-op");
+  expect(tagFilterSummary(["coop", "dlc"])).toBe("Base game · No Offline Co-op");
 });
 
 it("says what's on show", () => {

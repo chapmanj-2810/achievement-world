@@ -172,6 +172,11 @@ input[type="search"], select {
 /* Floated, so it sits inside the menu like the options rather than on its border. */
 .dropdown-heading { float: left; width: 100%; padding: 0.3rem 0.65rem 0.2rem; font-size: 0.8rem; color: var(--ink-2); white-space: nowrap; }
 .dropdown-heading + * { clear: both; }
+/* Groups of options, each under its own heading, with a gap between them. */
+.dropdown-group { border: 0; margin: 0; padding: 0; min-width: 0; }
+.dropdown-group + .dropdown-group { margin-top: 0.4rem; padding-top: 0.3rem; border-top: 1px solid var(--border); }
+/* The last tick in a group stays: shown, but it can't be taken off. */
+.dropdown-option:has(input:disabled) { cursor: default; color: var(--ink-2); }
 /* At the right-hand end of the list's controls, so it opens leftwards. */
 .list-controls-right .dropdown-items { left: auto; right: 0; }
 

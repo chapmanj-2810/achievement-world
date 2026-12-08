@@ -9,8 +9,15 @@ import mythicStar from "./mythic.svg";
 import mythicLaurels from "./mythic-laurels.svg";
 
 const numbers = new Intl.NumberFormat("en-GB");
-const dates = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-const months = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric" });
+const dates = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+const months = new Intl.DateTimeFormat("en-GB", {
+  month: "short",
+  year: "numeric",
+});
 
 export const formatNumber = (n: number) => numbers.format(n);
 /** "03 Dec 2026". */
@@ -372,28 +379,50 @@ export function AchievementMenu({
   );
 }
 
+type CheckOptions<T> = readonly (readonly [T, string])[];
+
 /**
  * A dropdown of checkboxes: the button says `summary`; `onChange` gets what's ticked, in the
  * options' order. `heading`, if given, is shown above the options, as a reminder of what a
- * tick means.
+ * tick means. Or the options come in `groups`, each under its own heading, and each keeping
+ * at least one tick (its last can't be unticked).
  */
 export function CheckDropdown<T extends string>({
   label,
   summary,
   heading,
   options,
+  groups,
   ticked,
   onChange,
 }: {
   label: string;
   summary: string;
-  heading?: string;
-  options: readonly (readonly [T, string])[];
   ticked: readonly T[];
   onChange: (ticked: T[]) => void;
-}) {
+} & (
+  | { heading?: string; options: CheckOptions<T>; groups?: never }
+  | {
+      groups: readonly { heading: string; options: CheckOptions<T> }[];
+      heading?: never;
+      options?: never;
+    }
+)) {
+  const all = groups ? groups.flatMap((group) => group.options) : options;
   const toggle = (value: T, on: boolean) =>
-    onChange(options.map(([v]) => v).filter((v) => (v === value ? on : ticked.includes(v))));
+    onChange(all.map(([v]) => v).filter((v) => (v === value ? on : ticked.includes(v))));
+  const box = ([value, text]: readonly [T, string], locked = false) => (
+    <label class="menu-item dropdown-option" key={value}>
+      <input
+        type="checkbox"
+        value={value}
+        checked={ticked.includes(value)}
+        disabled={locked}
+        onChange={(event) => toggle(value, event.currentTarget.checked)}
+      />
+      {text}
+    </label>
+  );
   return (
     <details class="menu dropdown" data-menu>
       <summary class="dropdown-button">
@@ -402,17 +431,19 @@ export function CheckDropdown<T extends string>({
       </summary>
       <fieldset class="menu-items dropdown-items">
         <legend class={heading ? "dropdown-heading" : "visually-hidden"}>{heading ?? label}</legend>
-        {options.map(([value, text]) => (
-          <label class="menu-item dropdown-option" key={value}>
-            <input
-              type="checkbox"
-              value={value}
-              checked={ticked.includes(value)}
-              onChange={(event) => toggle(value, event.currentTarget.checked)}
-            />
-            {text}
-          </label>
-        ))}
+        {groups
+          ? groups.map((group) => {
+              const on = group.options.filter(([value]) => ticked.includes(value));
+              return (
+                <fieldset class="dropdown-group" key={group.heading}>
+                  <legend class="dropdown-heading">{group.heading}</legend>
+                  {group.options.map((option) =>
+                    box(option, on.length === 1 && on[0]?.[0] === option[0]),
+                  )}
+                </fieldset>
+              );
+            })
+          : options.map((option) => box(option))}
       </fieldset>
     </details>
   );
@@ -480,7 +511,11 @@ export function CarouselSection({
   children?: ComponentChildren;
 }) {
   const row = useRef<HTMLOListElement>(null);
-  const [ends, setEnds] = useState({ overflows: false, atStart: true, atEnd: true });
+  const [ends, setEnds] = useState({
+    overflows: false,
+    atStart: true,
+    atEnd: true,
+  });
   const update = useCallback(() => {
     const list = row.current;
     const max = list ? list.scrollWidth - list.clientWidth : 0;
@@ -501,7 +536,10 @@ export function CarouselSection({
   const page = (direction: number) => {
     const list = row.current;
     if (!list) return;
-    list.scrollBy({ left: direction * list.clientWidth, behavior: scrolling() });
+    list.scrollBy({
+      left: direction * list.clientWidth,
+      behavior: scrolling(),
+    });
   };
   return (
     <section class={className} aria-labelledby={`${id}-heading`} aria-busy={busy || undefined}>

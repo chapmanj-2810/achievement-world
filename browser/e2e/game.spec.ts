@@ -193,25 +193,50 @@ test("tagging achievements, and filtering by your tags", async ({ page }) => {
   await expect(page.getByText("Learn who you really are.")).toBeHidden();
   await page.keyboard.press("Escape");
 
-  // Everything shows to start with; untick a tag to hide achievements that have it.
+  // And one as DLC.
+  const legendary = page.locator(".achievement", { hasText: "Legendary" });
+  await page.getByLabel("More options for Legendary").click();
+  await legendary.getByRole("checkbox", { name: "DLC" }).check();
+  await page.keyboard.press("Escape");
+
+  // Everything shows to start with, in two groups: how you play, and what you need.
   await expect(filter.locator("summary")).toHaveText("Filter by your tags: All tags");
   await filter.locator("summary").click();
-  // Missable is for planning, so it's not there; Single player is: those tagged neither
-  // Multiplayer nor Offline Co-op.
-  await expect(filter.getByRole("checkbox")).toHaveCount(4);
-  const onlyMultiplayer = ["Single player", "Offline Co-op", "DLC"];
-  for (const name of onlyMultiplayer) await filter.getByRole("checkbox", { name }).uncheck();
+  // Missable is for planning, so it's not there; Single player and Base game are: those
+  // tagged neither Multiplayer nor Offline Co-op, and those not tagged DLC.
+  const play = filter.getByRole("group", { name: "How you play" });
+  const content = filter.getByRole("group", { name: "Content" });
+  await expect(play.getByRole("checkbox")).toHaveCount(3);
+  await expect(content.getByRole("checkbox")).toHaveCount(2);
+
+  // Just the DLC: the last tick in a group stays, so the list can't empty for no reason.
+  await content.getByRole("checkbox", { name: "Base game" }).uncheck();
+  expect(await rowNames(page)).toEqual(["Legendary"]);
+  await expect(filter.locator("summary")).toContainText("Only DLC");
+  await expect(content.getByRole("checkbox", { name: "DLC" })).toBeDisabled();
+  await content.getByRole("checkbox", { name: "Base game" }).check();
+  await expect(content.getByRole("checkbox", { name: "DLC" })).toBeEnabled();
+
+  // Within a group, ticks add up; across groups, both apply.
+  const onlyMultiplayer = ["Single player", "Offline Co-op"];
+  for (const name of onlyMultiplayer) await play.getByRole("checkbox", { name }).uncheck();
   expect(await rowNames(page)).toEqual(["Collector"]);
   await expect(filter.locator("summary")).toContainText("Only Multiplayer");
-  for (const name of onlyMultiplayer) await filter.getByRole("checkbox", { name }).check();
+  await content.getByRole("checkbox", { name: "Base game" }).uncheck();
+  await expect(page.getByText("No achievements match.")).toBeVisible();
+  await expect(filter.locator("summary")).toContainText("Multiplayer · DLC");
+  await content.getByRole("checkbox", { name: "Base game" }).check();
+  for (const name of onlyMultiplayer) await play.getByRole("checkbox", { name }).check();
   await expect(filter.locator("summary")).toContainText("All tags");
-  await filter.getByRole("checkbox", { name: "Multiplayer" }).uncheck();
+
+  await play.getByRole("checkbox", { name: "Multiplayer" }).uncheck();
   expect(await rowNames(page)).toEqual(["Legendary", "First Steps", "Secret achievement"]);
-  await expect(filter.locator("summary")).toContainText("Hiding Multiplayer");
+  await expect(filter.locator("summary")).toContainText("No Multiplayer");
   await expect(page.locator(".list-summary")).toContainText("3 achievements, hiding Multiplayer");
-  await filter.getByRole("checkbox", { name: "Offline Co-op" }).uncheck();
+  await play.getByRole("checkbox", { name: "Offline Co-op" }).uncheck();
   expect(await rowNames(page)).toEqual(["Legendary", "First Steps"]);
-  await expect(filter.locator("summary")).toContainText("Hiding 2 tags");
+  await expect(filter.locator("summary")).toContainText("Only Single player");
+  await expect(play.getByRole("checkbox", { name: "Single player" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Locked", exact: true }).click();
   await expect(page.getByText("No achievements match.")).toBeVisible();
